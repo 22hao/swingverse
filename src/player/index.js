@@ -1,0 +1,88 @@
+import * as T from 'three'
+import { cuttingTable } from './atelier.js'
+import { movement } from './movement.js'
+import { figure } from './figure.js'
+import { tailor, spool } from './tailor.js'
+import { hair, hairSpring } from './hair.js'
+import { shoes } from './shoes.js'
+import { print } from './print.js'
+import { denim } from './denim.js'
+import { layers, depth } from './layers.js'
+import { cavities } from './occlusion.js'
+import { droplets } from './wet.js'
+import { wallContacts } from './climb.js'
+
+const u = value => ({value})
+
+// Release the temporary cutting patterns and scan geometry before play.
+function assemble(asset, uniforms) {
+  const table = cuttingTable(asset)
+  uniforms.scan = u(table.source.material.map)
+  figure(table)
+  tailor(table)
+  hair(table)
+  shoes(table)
+  const actor = table.finish(layers(uniforms))
+  cavities(actor.geometry)
+  actor.castShadow = true
+  actor.customDepthMaterial = depth(uniforms)
+
+  // Track each outlet with the same two weights as the tailored cuff.
+  const exits = [1,-1].map(side => {
+    const {p,w} = spool(table,side)
+    const sockets = []
+    for(let i=0; i<w.length; i+=2){
+      const index = table.index[w[i]]
+      const point = p.clone().multiplyScalar(.001).applyMatrix4(actor.skeleton.boneInverses[index])
+      sockets.push({point,bone:table.bones[index],weight:w[i+1]})
+    }
+    return sockets
+  })
+  return { bones:table.bones, bind:table.bind, exits }
+}
+
+// Work in local space with the feet on the floor and forward along +Z.
+export function makePlayer(asset, shared = {}) {
+  const root = new T.Group()
+  root.name = 'Rook'
+  root.add(asset.scene)
+  const uniforms = {
+    sun:u(new T.Vector3(.26,.225,-.94).normalize()), paint:u(1), wind:u(.65),
+    night:u(0), lit:u(1), time:u(0), ...shared,
+    art:u(print()), twill:u(denim()),
+    look:u(new T.Vector4()), motion:u(new T.Vector4()), recognition:u(new T.Vector3()),
+    flow:u(new T.Vector3()), curlLag:u(new T.Vector3()), damp:u(new T.Vector2(-1e4,0))
+  }
+  const {bones,bind,exits} = assemble(asset,uniforms)
+  const feet = [new T.Vector3(), new T.Vector3()]
+  const eyes = new T.Vector3()
+  const table = {bones,bind}
+  const animate = movement({table,root,uniforms,feet,eyes})
+  const follow = hairSpring(table,root)
+  const wrists = [new T.Vector3(), new T.Vector3()]
+  const where = new T.Vector3()
+  const draft = new T.Vector3()
+  const up = new T.Vector3(0,1,0)
+  let spray
+  const player={root,update,feet,eyes,wrists,action:null,wallContacts:wallContacts(table)}
+  function update(t,dt,speed,reset,action) {
+    player.action=action
+    animate(t,dt,speed,reset,action)
+    follow(dt,reset,uniforms.curlLag.value)
+    const velocity = action?.velocity || where.set(0,0,speed).applyAxisAngle(up,root.rotation.y)
+    draft.lerp(velocity,reset ? 1 : 1-Math.exp(-dt*13))
+    uniforms.flow.value.copy(draft).applyAxisAngle(up,-root.rotation.y)
+    for(let i=0; i<2; i++) {
+      wrists[i].setScalar(0)
+      for(const {point,bone,weight} of exits[i]){
+        wrists[i].addScaledVector(where.copy(point).applyMatrix4(bone.matrixWorld),weight)
+      }
+    }
+    feet.stroke=0
+    if(action?.mode==='swim' || spray?.active || (reset && spray)) {
+      spray ??= droplets(root,bones,feet,uniforms)
+      spray.update(t,dt,reset,action)
+    }
+  }
+  return player
+}

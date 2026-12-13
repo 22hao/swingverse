@@ -1,0 +1,21 @@
+// Cloudflare Worker for the game. See "Deploy" in README.md.
+{
+  "name": "2-5d",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-10-15",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Optional: serve the game on your own domain.
+  // "routes": [{"pattern": "game.example.com", "custom_domain": true}],
+  // Optional play counts: create a D1 database with
+  // `npx wrangler d1 create 2-5d-play`, apply worker/play.sql, then uncomment
+  // this block with your database ID. Without it, /play answers 404.
+  // "d1_databases": [
+  //   {"binding": "PLAY", "database_name": "2-5d-play", "database_id": "<your-database-id>"}
+  // ],
+  "assets": {
+    "directory": "./out/edge",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  }
+}
