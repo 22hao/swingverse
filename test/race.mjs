@@ -228,13 +228,14 @@ async function visit({env={},touch=false,size=[960,540],init,storage={},subscrib
 let current
 const posts=(calls,path)=>calls.filter(c=>c.method==='POST'&&c.path===path)
 
-// `n` browsers that have each started a race, and one that only roamed, as
-// play counts would hold them, then the Worker's scheduled recount.
-async function raced(db,sql,n){
-  sql.exec(`WITH RECURSIVE k(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM k WHERE i<${n})
+// `n` browsers that have each started a race, and `roamed` that only
+// roamed, as play counts would hold them, then the Worker's scheduled
+// recount.
+async function raced(db,sql,n,roamed=1){
+  sql.exec(`WITH RECURSIVE k(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM k WHERE i<${n+roamed-1})
     INSERT INTO play_sessions SELECT 's'||i,'p'||i,'2026-12-12',0,0,'touch',1,0,60000,0,0,0,0,0,0,
       CASE WHEN i<${n} THEN 1 ELSE 0 END,0,0,0,0,0,0,0,0,0,'rook','dusk','white' FROM k`)
-  assert.equal(await recount(db),n)
+  assert.deepEqual(await recount(db),{racers:n,players:n+roamed})
 }
 
 async function desktop(){
@@ -457,9 +458,8 @@ async function desktop(){
   await page.waitForFunction(()=>document.querySelector('article.race .slice li.own .name')?.textContent==='Rook One')
   assert.deepEqual(await card('.slice .name').allTextContents(),['Swift','Wren','Rook One','Kite','Finch'])
   assert.equal(await card('.place').textContent(),'#3 all time')
-  // Nothing counted yet: no count beside the rank.
-  assert.equal(await card('.standing .of').textContent(),'')
-  assert(await card('.standing .of').isHidden(),'A count beside the rank with none stored')
+  // No count beside the rank: the card says only where the run stands.
+  assert.equal(await card('.standing .of').count(),0)
   // One submit for the run; nothing more was sent for it.
   assert.equal(posts(calls,'/race/submit').length,1)
   await shot('card-sent')
@@ -472,20 +472,30 @@ async function desktop(){
     ['1 Swift 0:09.00 '+dated(earlier),...['Wren 0:12.00','Rook One '+clock,'Kite 1:10.00','Finch 2:00.00']
       .map((r,i)=>i+2+' '+r+' '+dated(now))])
   assert.match(await card('.board .list li.own').innerText(),/^3\s+Rook One/)
-  // How many names the board holds, above the list.
+  // How many names the board holds, above the list, and nothing counted yet
+  // at the top.
   assert.equal(await card('.board .count').textContent(),'5 players')
+  assert(await card('.board .everyone').isHidden(),'A total showed with none stored')
   assert.equal(await card('.rename b').textContent(),'Rook One')
   // One board, all time: no tabs, and the list takes the focus.
   assert.equal(await card('.board .tabs').count(),0)
   assert.equal(await card('.list').getAttribute('role'),'region')
   assert(await card('.list').evaluate(e=>e===document.activeElement),'The list should hold the focus')
   await shot('board')
-  // Out of every player who has started a race, once the Worker has counted them.
-  await raced(db,sql,17573)
+  // Every player, raced or not, at the top over the board's line, once the
+  // Worker has counted them. The board's own line still counts only its
+  // names.
+  await raced(db,sql,17573,2771)
   await card('.back').click()
   await card('.trophy').click()
-  await page.waitForFunction(()=>document.querySelector('article.race .board .count').textContent==='Top 5 of 17,573')
-  assert.equal(await card('.board .count').evaluate(e=>getComputedStyle(e).textTransform),'uppercase')
+  await page.waitForFunction(()=>document.querySelector('article.race .board .everyone').textContent==='20,344 total players')
+  assert.equal(await card('.board .count').textContent(),'5 players')
+  assert(await card('.board .everyone').evaluate(e=>{
+    const head=document.querySelector('article.race .board>header'),count=document.querySelector('article.race .board .count')
+    return e.previousElementSibling===head&&e.getBoundingClientRect().bottom<=count.getBoundingClientRect().top
+  }),'The total is not at the top of the board')
+  assert.equal(await card('.board .everyone').evaluate(e=>getComputedStyle(e).textTransform),'uppercase')
+  assert.doesNotMatch(await card('.board').innerText(),/\bof [\d,]+/i)
   await shot('board-racers')
   // Names are text. Markup in a stored name is shown, not run.
   sql.prepare("UPDATE race_times SET name='<img src=x>' WHERE name='Kite'").run()
@@ -547,12 +557,13 @@ async function desktop(){
   assert.match(await card('.versus').textContent(),/^Best \d:[0-5]\d\.\d\d$/)
   await card('.place.rank').waitFor()
   assert.equal(await card('.place').textContent(),'#3 all time')
-  // Counted since: how many have raced, beside the rank, and the
-  // card still fits a desktop window.
-  await page.waitForFunction(()=>document.querySelector('article.race .standing .of').textContent==='Out of 17,573')
+  // Counted since: still no count beside the rank, and the card still fits
+  // a desktop window.
+  assert.equal(await card('.standing .of').count(),0)
+  assert.doesNotMatch(await card('.results').innerText(),/out of/i)
   for(const [width,height] of [[960,540],[1280,720],[1150,700]]){
     await page.setViewportSize({width,height})
-    for(const q of ['.standing .place','.standing .of','.who .change','.again','.roam'])await inView(card(q),`${width}x${height} card ${q}`)
+    for(const q of ['.standing .place','.who .change','.again','.roam'])await inView(card(q),`${width}x${height} card ${q}`)
     assert(await page.evaluate(()=>{const a=document.querySelector('article.race');return a.scrollHeight<=a.clientHeight+1}),
       `The results card scrolls at ${width}x${height}`)
     if(width===1280)await shot('card-racers')
@@ -727,6 +738,7 @@ async function outage(){
   // No count without a board to read it from.
   await card('.board .state .reload').waitFor()
   assert(await card('.board .count').isHidden(),'The count showed without a board')
+  assert(await card('.board .everyone').isHidden(),'The total showed without a board')
   await shot('outage-unsent')
   env.down=false
   await card('.offer').click()
@@ -798,12 +810,12 @@ async function touch(){
   await card('.place.rank').waitFor()
   assert.equal(await card('.place').textContent(),'#1 all time')
   await card('.slice li.own').waitFor()
-  // How many have raced, beside the rank.
-  await page.waitForFunction(()=>document.querySelector('article.race .standing .of').textContent==='Out of 17,573')
+  // No count beside the rank.
+  assert.equal(await card('.standing .of').count(),0)
   // A first finish opens an outfit: one line under the rank, and nothing pushed out.
   await card('.prize').waitFor()
   assert.match(await card('.prize').textContent(),/^New outfits? unlocked: [A-Z][a-z]+( & [A-Z][a-z]+)?$/)
-  for(const q of ['.results header','.clock','.standing','.standing .of','.prize','.slice','.who','footer'])await inView(card(q),'Portrait '+q)
+  for(const q of ['.results header','.clock','.standing','.prize','.slice','.who','footer'])await inView(card(q),'Portrait '+q)
   // The whole card fits: neither the page nor the dialog scrolls.
   assert(await page.evaluate(()=>{
     const d=document.querySelector('dialog'),s=document.scrollingElement
@@ -817,7 +829,7 @@ async function touch(){
     assert(await card(q).evaluate((e,[x,y])=>e.contains(document.elementFromPoint(x,y)),[box.x+box.width/2,box.y+box.height/2]),
       what+' is covered')
   }
-  const essentials=['.clock','.standing','.standing .of','.who .change','.again','.roam']
+  const essentials=['.clock','.standing','.who .change','.again','.roam']
   // The outfit line, where there is room for it; the smallest frames leave it out.
   async function prizeAt(at){
     if(await card('.prize').isVisible()){
@@ -899,11 +911,12 @@ async function touch(){
     document.querySelector('article.race #race-name').hidden)
   await card('.trophy').tap()
   await card('.board li.own').first().waitFor()
-  assert.match(await card('.board .count').textContent(),/^Top \d+ of 17,573$/)
-  for(const q of ['.board header','.count','.list','.list li.own','.rename'])await inView(card(q),'Portrait board '+q)
+  assert.equal(await card('.board .everyone').textContent(),'17,574 total players')
+  assert.match(await card('.board .count').textContent(),/^(Top \d+|\d+ players?)$/)
+  for(const q of ['.board header','.everyone','.count','.list','.list li.own','.rename'])await inView(card(q),'Portrait board '+q)
   await shot('touch-portrait-board')
   await page.setViewportSize({width:844,height:390})
-  for(const q of ['.board header','.count'])await inView(card(q),'Landscape board '+q)
+  for(const q of ['.board header','.everyone','.count'])await inView(card(q),'Landscape board '+q)
   await shot('touch-landscape-board')
   await card('.back').tap()
   for(const q of ['.results header','.clock','footer','.slice li.own','.who'])await inView(card(q),'Landscape '+q)

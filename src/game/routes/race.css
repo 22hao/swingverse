@@ -40,20 +40,6 @@
   clip-path:polygon(0 8%,100% 0,98.6% 90%,1% 100%);
 }
 .ink-controls .race .place.wait,.ink-controls .race .versus {color:#73444b}
-/* How many have raced, beside the rank and over the best time: two short
-   lines in the height of the rank, so the card grows no taller. */
-.ink-controls .race .standing:has(>.of:not(:empty)) {
-  display:grid;
-  grid-template-columns:auto minmax(0,1fr);
-  grid-template-areas:"place of" "place versus";
-  justify-items:start;
-  gap:3px 12px;
-}
-.ink-controls .race .standing>.place {grid-area:place}
-.ink-controls .race .standing>.versus {grid-area:versus;align-self:start}
-.ink-controls .race .of {grid-area:of;align-self:end;font:italic 800 16px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:#73444b;font-variant-numeric:tabular-nums}
-.ink-controls .race .of:empty {display:none}
-.ink-controls .race .of.held {visibility:hidden}
 .ink-controls .race .versus.ahead {
   color:var(--ink);
   background:#5fe3cb;
@@ -193,6 +179,8 @@
 }
 .ink-controls .race .list:focus-visible,.ink-controls.controller .race .list:focus {outline:2px solid var(--pop);outline-offset:2px}
 .ink-controls .race .list li:first-child {border-top:0}
+/* How many have played, at the top above any tabs. */
+.ink-controls .race .everyone {margin:-2px 0 0;font:italic 800 18px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:var(--ink);font-variant-numeric:tabular-nums}
 /* How many names the board holds, above its rows. */
 .ink-controls .race .count {margin-top:-4px;font:italic 800 16px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:#73444b;font-variant-numeric:tabular-nums}
 .ink-controls .race .state {padding:18px 6px;text-align:center;color:#73444b}
@@ -300,6 +288,7 @@
   .ink-controls .race footer button {min-height:40px}
   .ink-controls .race button {min-height:32px}
   .ink-controls .race .list {min-height:40px}
+  .ink-controls .race section.board:not([hidden]) {gap:6px}
 }
 /* With Get Updates under the card, short frames give way in this order:
    the rows around the player (to three, then none), the small line under

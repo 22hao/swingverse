@@ -13,6 +13,7 @@
 <body>
 <canvas id="scene" aria-label="Move with WASD, hold Shift to sprint, press Space to jump, hold E to swing, and press Escape for all controls."></canvas>
 <div id="dawn">
+  <h1 id="dawn-title">swingverse</h1>
   <svg viewBox="0 0 256 112" id="dawn-progress" role="progressbar" aria-label="Loading the city"
        aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
     <defs>
@@ -36,9 +37,20 @@
     <path fill="#8a536e" d="M23 83l161-3 52 1-40 2-101 1-18-1.8z"/>
     <path class="progress" fill="#ffcc8d" d="M23 81l170-1 43 2-57 1 12 1-168-1z"/>
   </svg>
+  <div id="dawn-percent" aria-hidden="true">0%</div>
   <div id="dawn-message" role="status"></div>
   <button type="button" hidden>Try again</button>
   <noscript>Enable JavaScript to play.</noscript>
 </div>
+<script>
+// The title and the percentage show once their type is ready, or in a
+// plain heavy italic if it is slow to come: never one face, then the other.
+(()=>{
+  const dawn=document.getElementById('dawn'),set=type=>{if(!dawn.dataset.type)dawn.dataset.type=type}
+  if(!document.fonts)return set('plain')
+  document.fonts.load("italic 800 1em 'Barlow Condensed'",'swingverse 0123456789%').then(f=>set(f.length?'ready':'plain'),()=>set('plain'))
+  setTimeout(()=>set('plain'),2500)
+})()
+</script>
 <script type="module" src="/src/main.js"></script>
 </body></html>

@@ -14,20 +14,16 @@ const today = ()=>new Date().toISOString().slice(0,10)
 // two, the leaderboard and the results card switch between them with tabs,
 // and the card gives the run's rank on each.
 export const shown = ['all']
-// The line above a board's rows: "Top 50 of 17,573", out of every player
-// who has started a race when the server says (`racers`, for the all-time
-// board), never fewer than the names on the board. Otherwise out of the
-// names the board holds, or "12 players" when they all fit, and nothing
-// when the server says neither.
-export const counted = (total,rows,racers)=>{
-  const n = Number.isSafeInteger(racers) && racers > rows ? Math.max(racers,Number.isSafeInteger(total) ? total : 0) : total
-  return !Number.isSafeInteger(n) || n < 1 ? '' :
-    n > rows ? 'Top '+rows+' of '+n.toLocaleString('en') : n.toLocaleString('en')+(n === 1 ? ' player' : ' players')
-}
-// Beside the rank on the results card: "Out of 17,573", the same count, only
-// when the server says, and never fewer than the names on the board.
-export const outOf = (racers,total)=>!Number.isSafeInteger(racers) || racers < 1 ? '' :
-  'Out of '+Math.max(racers,Number.isSafeInteger(total) ? total : 0).toLocaleString('en')
+// The line above a board's rows: "Top 50" when the board holds more names
+// than it shows, else how many it holds, "12 players", and nothing when the
+// server does not say.
+export const counted = (total,rows)=>!Number.isSafeInteger(total) || total < 1 ? '' :
+  total > rows ? 'Top '+rows : total.toLocaleString('en-US')+(total === 1 ? ' player' : ' players')
+// The line at the top of the leaderboard, above any tabs: "17,573 total
+// players", every browser that has played, when the server says
+// (`players`, one count for the whole game).
+export const everyone = players=>!Number.isSafeInteger(players) || players < 1 ? '' :
+  players.toLocaleString('en-US')+(players === 1 ? ' total player' : ' total players')
 // While the board is out of reach, look again this often; sooner while a
 // run the player has asked to send is waiting for it.
 const slow = 30000, soon = 10000

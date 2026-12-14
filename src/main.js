@@ -28,6 +28,7 @@ const canvas=document.getElementById('scene')
 const screen=document.getElementById('dawn')
 const dial=document.getElementById('dawn-progress')
 const message=document.getElementById('dawn-message')
+const percent=document.getElementById('dawn-percent')
 const params=new URLSearchParams(location.search)
 const proof=__CAPTURE__&&params.has('proof')
 // The capture target can also run the real loop and menus, to test them step by step.
@@ -41,6 +42,7 @@ function progress(value){
   const v=Math.max(Number(dial.getAttribute('aria-valuenow')),Math.round(value*100))
   dial.setAttribute('aria-valuenow',v)
   dial.style.setProperty('--fraction',v/100)
+  percent.textContent=v+'%'
 }
 
 function failed(reason,error){

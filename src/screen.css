@@ -1,3 +1,4 @@
+@import '@fontsource/barlow-condensed/latin-800-italic.css';
 html,body{
   background:#18152f;
   color:#ffedcf;
@@ -38,5 +39,19 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){
 #dawn-progress .progress{transform-origin:23px 82px;transform:scaleX(var(--fraction,.01));transition:transform .26s ease-out}
 #dawn-progress .sun{animation:sunrise 4.2s ease-out backwards}
 @keyframes sunrise {from{transform:translateY(38px)}}
+/* The game's name over the sunrise, and how far the loading has come under
+   it, in the type of the game's own headings. */
+#dawn-title{
+  margin:0 0 .1em;
+  font:italic 800 clamp(38px,4.8vw,64px)/.9 'Barlow Condensed',sans-serif;
+  letter-spacing:-.025em;
+  text-transform:uppercase;
+  color:#ffedcf;
+  text-shadow:-2px 1.5px #ff5367;
+}
+#dawn-percent{margin-top:.35em;font:italic 800 20px/1 'Barlow Condensed',sans-serif;color:#ffcc8d;font-variant-numeric:tabular-nums}
+#dawn:not([data-type]) :is(#dawn-title,#dawn-percent){visibility:hidden}
+#dawn[data-type="plain"] :is(#dawn-title,#dawn-percent){font-family:'Arial Narrow',sans-serif;font-stretch:condensed}
+#dawn.error #dawn-percent{display:none}
 #dawn button{font:inherit;border:none;background:#ffce94;color:#18152f;cursor:pointer;padding:.34em 1em;margin:.8em}
 @media(prefers-reduced-motion:reduce){#dawn-progress .sun{animation:none}}

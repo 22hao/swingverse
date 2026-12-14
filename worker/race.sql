@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS race_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL
 -- Players who may use a reserved name (see names.js), by hashed browser ID.
 -- Everyone else is refused those names. Rows are added by hand.
 CREATE TABLE IF NOT EXISTS race_owners (player_id TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (player_id, name)) WITHOUT ROWID;
--- Totals the board shows beside its rows, recounted on a schedule (see
--- "Race leaderboard" in README.md) so a board read looks up one row.
+-- Totals sent with the board, recounted on a schedule (see "Race
+-- leaderboard" in README.md) so a board read only looks them up.
 -- 'racers': browsers that have started a race, from play_sessions.
+-- 'players': browsers that have played at all, from play_sessions.
 CREATE TABLE IF NOT EXISTS race_stats (key TEXT PRIMARY KEY, value INTEGER NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;

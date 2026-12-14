@@ -7,7 +7,7 @@ import { icon, credit } from '../input/ink.js'
 import { title } from './course.js'
 import { time } from './hud.js'
 import { check, reasons, suggest, tidy, longest, plain } from './names.js'
-import { shown, counted, outOf } from './board.js'
+import { shown, counted, everyone } from './board.js'
 import { form } from '../signup.js'
 import { css } from '../../player/wardrobe.js'
 
@@ -42,7 +42,7 @@ const markup = `
       ${button('trophy','Board',marks.trophy,'data-go="board" aria-label="Leaderboard"')}
     </header>
     <div class="clock"><time></time></div>
-    <div class="standing" role="status"><span class="place"></span><span class="versus"></span><span class="of"></span></div>
+    <div class="standing" role="status"><span class="place"></span><span class="versus"></span></div>
     <p class="prize" role="status" hidden></p>
     <ol class="slice" aria-label="Around you on the board" hidden></ol>
     <form class="who" novalidate hidden>
@@ -64,6 +64,7 @@ const markup = `
       <h2 id="board-title">Leaderboard</h2>
       ${button('back','Back',marks.back)}
     </header>
+    <p class="everyone" hidden></p>
     ${tabs('full')}
     <div class="count" hidden></div>
     <div class="list" tabindex="0" role="${panel}" aria-label="${title} times">
@@ -92,11 +93,11 @@ export function racePanel({host,board,view,device,outfits}) {
   host.innerHTML = markup
   const get = q=>host.querySelector(q)
   const results = get('.results'), table = get('.board')
-  const clock = get('.clock time'), spot = get('.standing .place'), versus = get('.versus'), of = get('.standing .of'), prize = get('.prize')
+  const clock = get('.clock time'), spot = get('.standing .place'), versus = get('.versus'), prize = get('.prize')
   const who = get('.who'), field = get('#race-name'), keep = who.querySelector('.keep'), change = who.querySelector('.change')
   const slice = get('.slice'), say = get('.say'), again = get('.again'), trophy = get('.trophy')
   const list = get('.list ol'), state = get('.list .state'), pinned = get('.mine'), scroller = get('.list')
-  const unsent = get('.unsent'), count = get('.board .count')
+  const unsent = get('.unsent'), count = get('.board .count'), all = get('.board .everyone')
   // Get Updates, under the buttons, in a build that has it.
   const signup = __SIGNUP__ ? form('results') : null
   if (signup) get('.results .news').append(signup.node)
@@ -191,10 +192,6 @@ export function racePanel({host,board,view,device,outfits}) {
     }
     spot.textContent = text
     spot.className = 'place '+tone
-    // How many have raced, beside the rank. While the rank is on its way the
-    // line holds its place unseen, so the card does not move when it comes.
-    of.textContent = tone ? outOf(data?.racers,data?.boards.all?.total) : ''
-    of.className = 'of'+(tone === 'wait' ? ' held' : '')
   }
 
   // A few rows of the board around the player: two above and two below, or
@@ -415,8 +412,12 @@ export function racePanel({host,board,view,device,outfits}) {
   function paint() {
     for (const t of table.querySelectorAll('[role="tab"]')) t.setAttribute('aria-selected',String(t.dataset.tab === tab))
     list.replaceChildren()
-    count.textContent = data ? counted(data.boards[tab]?.total,data.boards[tab]?.rows?.length ?? 0,tab === 'all' ? data.racers : null) : ''
+    // How many names the board holds, over its rows, and over the tabs how
+    // many have played the game.
+    count.textContent = data ? counted(data.boards[tab]?.total,data.boards[tab]?.rows?.length ?? 0) : ''
     count.hidden = !count.textContent
+    all.textContent = everyone(data?.players)
+    all.hidden = !all.textContent
     pinned.replaceChildren()
     pinned.hidden = true
     const named = board.name

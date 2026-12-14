@@ -110,8 +110,9 @@ export default {
     }
     return response
   },
-  // The leaderboard's count of players who have started a race, recounted
-  // on the schedule in the Worker config (triggers.crons).
+  // The leaderboard's counts of players, all of them and those who have
+  // started a race, recounted on the schedule in the Worker config
+  // (triggers.crons).
   async scheduled(controller,env,ctx){
     ctx.waitUntil(recount(env.PLAY))
   }

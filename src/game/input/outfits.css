@@ -1,5 +1,5 @@
-/* The Character panel: in the pause card, to one side, so the figure stays
-   in view while a person or a set is tried on. Three swatches a row, each a 44 pixel target or
+/* The Character panel: in the pause card, placed just as the menu is, on
+   every screen, while a person or a set is tried on. Three swatches a row, each a 44 pixel target or
    larger, named, a locked one with what it asks for. */
 .ink-controls dialog:has(>.panel:not([hidden])>.outfits)::backdrop {background:#100c2418}
 .ink-controls .outfits {outline:none}
@@ -51,10 +51,6 @@
 .ink-controls .outfits .swatch .lock .line {fill:none;stroke:currentColor;stroke-width:2.6}
 .ink-controls .outfit-say {min-height:18px;margin:6px 0 0;font:500 14px/1.25 Barlow,sans-serif;text-align:center}
 .ink-controls .outfit-say.locked {color:#b3262d}
-/* Held upright, the card sits low, under the figure. */
-@media (max-width:539px) {
-  .ink-controls dialog:has(>.panel:not([hidden])>.outfits) {margin:auto auto 6px}
-}
 /* On a short screen held upright, closer set. */
 @media (max-width:539px) and (max-height:700px) {
   .ink-controls .outfits {padding-block:12px}
@@ -65,9 +61,8 @@
   .ink-controls .outfits .swatch i {width:40px;height:40px}
   .ink-controls .outfit-say {margin-top:2px}
 }
-/* On its side, the card keeps to the right and the figure to the left. */
+/* On its side, closer set. */
 @media (max-height:575px) and (min-width:540px) {
-  .ink-controls dialog:has(>.panel:not([hidden])>.outfits) {width:330px;margin:auto 12px auto auto}
   .ink-controls .outfits {display:block}
   .ink-controls .outfits h2 {font-size:28px}
   .ink-controls .outfits header {padding-bottom:7px}
@@ -77,9 +72,8 @@
   .ink-controls .outfits .swatch i {width:40px;height:40px}
   .ink-controls .outfit-say {margin-top:0}
 }
-/* A phone on its side: a wider card with all six outfits in one row. */
+/* A phone on its side: all six outfits in one row. */
 @media (max-height:440px) and (min-width:540px) {
-  .ink-controls dialog:has(>.panel:not([hidden])>.outfits) {width:440px}
   .ink-controls .wardrobe {grid-template-columns:repeat(6,minmax(0,1fr))}
   .ink-controls .outfits .swatch {min-height:76px}
   .ink-controls .outfits .swatch small {font-size:10.5px;white-space:normal;max-width:100%}
@@ -130,4 +124,13 @@
 @media (max-height:575px) and (min-width:540px) {
   .ink-controls .outfits .swatch.person {min-height:58px;padding-block:2px}
   .ink-controls .outfits .swatch.person i {width:40px;height:40px;margin-bottom:1px}
+}
+/* A small phone on its side: lower rows, so the whole panel fits. */
+@media (max-height:400px) and (min-width:540px) {
+  .ink-controls .outfits .swatch {min-height:64px}
+  .ink-controls .outfits .swatch.person {min-height:54px}
+  .ink-controls .outfits .swatch.web {min-height:48px}
+  .ink-controls .outfits .swatch i {width:34px;height:34px;margin-bottom:1px}
+  .ink-controls .outfits .swatch.person i {width:36px;height:36px}
+  .ink-controls .outfit-say {min-height:14px;font-size:13px;line-height:1.1}
 }
