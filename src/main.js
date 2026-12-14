@@ -18,7 +18,6 @@ import {graphics} from './graphics.js'
 import {vitals} from './vitals.js'
 import {leaderboard} from './game/routes/board.js'
 import {racePanel} from './game/routes/panel.js'
-import {summitLine} from './game/routes/today.js'
 
 const canvas=document.getElementById('scene')
 const screen=document.getElementById('dawn')
@@ -75,7 +74,6 @@ function realtime(ctx,game){
     assist:assist.on&&ui.device==='touch',tier:low?'low':'high',veteran:!!savedBest()}))
   // A finished run goes on the board from its results card.
   const board=leaderboard()
-  const today=summitLine(board)
   let card=0,tabbed=false
   const ui=controls(canvas,{
     sound,
@@ -228,7 +226,6 @@ function realtime(ctx,game){
     ui.sync({sound:sound.on,boundary:game.motor.action.boundary})
     const drawing=perf.now()
     game.render(n*beat,ui.hide)
-    today.show(race.ready&&!state.paused&&!ui.hide)
     frame.render=perf.now()-drawing
     if(n){
       // The governor sees the wall time between drawn frames and how much

@@ -44,7 +44,7 @@ Keyboard shortcuts:
 | F | Face the next checkpoint in a race (T works too) |
 | P or Esc | Pause |
 
-Sound and music are on from your first key or tap, and one **Sound** switch in the pause menu turns both off and on again; the browser remembers it. The pause menu offers each setting only where it does something; the controls themselves are on the strip shown at the start, a longer one on a wide desktop screen. In the pause menu, use the D-pad to move, A to select and B to resume. On a gamepad, View restarts on the summit, as R does. A gamepad that can rumble gives a short pulse on a catch, a corner, a launch, a hard landing and each checkpoint; **Vibration** in the pause menu, the same switch as on a phone, turns it off.
+Sound and music are on from your first key or tap, and one **Sound** switch in the pause menu turns both off and on again; the browser remembers it. The pause menu offers each setting only where it does something; on a keyboard or gamepad the controls themselves are on the strip shown at the start, a longer one on a wide desktop screen; a phone shows only its buttons. In the pause menu, use the D-pad to move, A to select and B to resume. On a gamepad, View restarts on the summit, as R does. A gamepad that can rumble gives a short pulse on a catch, a corner, a launch, a hard landing and each checkpoint; **Vibration** in the pause menu, the same switch as on a phone, turns it off.
 
 ### The race
 

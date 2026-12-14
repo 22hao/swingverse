@@ -21,7 +21,6 @@ function markup(options) {
           <span class="roomy">${key('F')} Face checkpoint</span>
           <span class="menu-key">${key('Esc')} Menu</span>
         </div>
-        <div class="thumbs">Hold ${icon('grip')} to swing<span> · Drag to aim</span> · ${icon('pause')} for Restart</div>
         <div class="gamepad">
           <span>${key('A')} Jump</span>
           <span>${key('RT')} Hold to swing</span>

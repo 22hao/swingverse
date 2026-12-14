@@ -29,7 +29,8 @@
   -webkit-tap-highlight-color:transparent;
 }
 .ink-controls [hidden],
-.ink-controls:not(.touch) :is(.thumbs,.pad),
+.ink-controls:not(.touch) .pad,
+.ink-controls.touch .cue,
 .ink-controls:not(.keys) .keys,
 .ink-controls:not(.controller) .gamepad,
 .ink-controls:not(.keys) button kbd {display:none!important}
@@ -104,7 +105,7 @@
   .ink-controls .cue .keys i {display:none}
 }
 @media (max-width:460px) {
-  .ink-controls .cue .thumbs span,.ink-controls .cue i {display:none}
+  .ink-controls .cue i {display:none}
 }
 @media (max-width:370px) {
   .ink-controls .cue {padding-inline:10px}

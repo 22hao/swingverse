@@ -4,7 +4,6 @@ import {race,digest,recount} from '../worker/race.js'
 import {version,rings,fastest,fastestRun,windows} from '../src/game/routes/course.js'
 import {check,tidy,suggest,plain} from '../src/game/routes/names.js'
 import {shown,counted,outOf} from '../src/game/routes/board.js'
-import {summit} from '../src/game/routes/today.js'
 import {database} from './d1.mjs'
 
 const origin='https://example.com'
@@ -187,7 +186,6 @@ test('the board shows each name once, at its best time, and ranks count names',a
   skip(10000)
   r=await run(a,'KESTREL',6050)
   assert.deepEqual([r.data.best.all,r.data.rank.all],[5900,1])
-  assert.deepEqual(summit((await board()).data),['Record','0:59.00','Kes Trel'])
 })
 
 test('a hidden row leaves its name\'s other rows, and a tie goes to the time set first',async()=>{
@@ -799,20 +797,14 @@ test('boards and tickets made before a physics change still work after it',async
   assert.deepEqual(rows().filter(r=>r.board==='all').map(r=>[r.name,r.physics]),[['Rook','2.6'],['Old Hand',null]])
 })
 
-test('the game shows the all-time board, and the summit reads its record',async()=>{
+test('the game shows the all-time board',async()=>{
   // The server keeps both boards; the game shows only the all-time one.
   assert.deepEqual(shown,['all'])
   const {run,board,skip}=site()
-  assert.deepEqual(summit(null),['No times yet','',''])
-  assert.deepEqual(summit((await board()).data),['No times yet','',''])
   await run(uuid(),'Rook',4000)
-  // A day later today's board has a slower best; the summit keeps the record.
   skip(86400000)
   await run(uuid(),'Wren',4500)
   const {data}=await board()
   assert.equal(data.boards.day.rows[0].name,'Wren')
-  assert.deepEqual(summit(data),['Record','0:40.00','Rook'])
-  // Today's board still reads as before, for when it is shown again.
-  assert.deepEqual(summit(data,'day'),['Best today','0:45.00','Wren'])
-  assert.deepEqual(summit({boards:{day:{rows:[]},all:{rows:[]}}},'day'),['No times yet today','',''])
+  assert.equal(data.boards.all.rows[0].name,'Rook')
 })

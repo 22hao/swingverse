@@ -245,9 +245,8 @@ async function desktop(){
   await hud('.hint').waitFor()
   assert.match(await hud('.hint').textContent(),/\w/)
   assert(await hud('.watch').isHidden(),'Clock shown in free roam')
-  // Under it, the all-time record from the board's first read.
-  await page.locator('.ink-today').waitFor()
-  assert.deepEqual(await page.locator('.ink-today span, .ink-today b').allTextContents(),['Record','0:09.00','Swift'])
+  // No record line on the summit.
+  assert.equal(await page.locator('.ink-today').count(),0)
   await shot('spawn')
   assert.equal(posts(calls,'/race/start').length,0)
   await page.locator('dialog [data-do="board"]').waitFor({state:'attached'})
@@ -267,7 +266,6 @@ async function desktop(){
   await page.waitForFunction(()=>document.querySelector('.ink-route time').textContent!=='0:00.00')
   // Nothing about the run is sent while it is flown.
   assert.equal(calls.filter(c=>c.method==='POST').length,0)
-  assert(await page.locator('.ink-today').isHidden(),'The record shown during a run')
   await shot('started')
   await rest(.9)
   await through(0)
@@ -905,15 +903,11 @@ async function touch(){
   await frames(2)
   assert(apart(await inView(hud('.map'),'Free roam map'),button),'The map is under the pause button')
   assert.equal(await marks(),0,'A checkpoint on the free-roam map')
-  // Back on the summit, the line under the start reads the new record.
+  // Back on the summit: no record line, and no controls line on touch.
   await restart()
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
-  await page.locator('.ink-today').waitFor()
-  const best=await page.locator('.ink-today span, .ink-today b').allTextContents()
-  assert.equal(best[0],'Record')
-  assert.match(best[1],/^\d:[0-5]\d\.\d\d$/)
-  assert.equal(best[2],'Thumbs')
-  await inView(page.locator('.ink-today'),'The record')
+  assert.equal(await page.locator('.ink-today').count(),0)
+  assert(await page.locator('.play .cue').isHidden(),'The controls line shown on touch')
   await shot('touch-landscape-summit')
   if(form){
     // The pause menu's Get Updates: a join there shows on the list in
