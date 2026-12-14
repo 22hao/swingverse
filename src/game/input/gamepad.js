@@ -6,13 +6,50 @@ const UP=1<<12, DOWN=1<<13, LEFT=1<<14, RIGHT=1<<15
 // Keep the menu responsive even when the simulation is paused.
 export function gamepad(on, state, held, ui, invoke) {
   let index, frame, previous = 0, blocked = 0
-  const pad = {x:0,y:0,run:false,dx:0,dy:0,zoom:0,reset,dispose:disconnect}
+  let lastMode = '', lastMove = null
+  const pad = {x:0,y:0,run:false,dx:0,dy:0,zoom:0,reset,dispose:disconnect,rumble,feel}
+
+  function rumble(strong = 0, weak = 0, duration = 60) {
+    if (index === undefined || ui.device !== 'gamepad') return
+    const g = navigator.getGamepads?.()[index]
+    const act = g?.connected && g.vibrationActuator
+    if (!act?.playEffect) return
+    try {
+      act.playEffect('dual-rumble', {
+        startDelay: 0,
+        duration,
+        weakMagnitude: Math.max(0, Math.min(1, weak)),
+        strongMagnitude: Math.max(0, Math.min(1, strong))
+      })?.catch?.(() => {})
+    } catch {}
+  }
+
+  function feel(action) {
+    if (!action) return
+    const { mode, move, impact } = action
+    if (move !== lastMove) {
+      if (move === 'corner') rumble(.45, .55, 95)
+      else if (move === 'launch') rumble(.3, .5, 70)
+      else if (move === 'zip' || move === 'point') rumble(.18, .45, 55)
+    }
+    if (mode !== lastMode) {
+      if (mode === 'swing') rumble(.18, .45, 55)
+      else if (mode === 'land' && impact > 8) {
+        const k = Math.min(1, (impact - 8) / 22)
+        rumble(.25 + .55 * k, .15 + .3 * k, 75)
+      }
+    }
+    lastMode = mode
+    lastMove = move
+  }
 
   function reset() {
     blocked |= previous
     previous = 0
     pad.x = pad.y = pad.dx = pad.dy = pad.zoom = 0
     pad.run = false
+    lastMode = ''
+    lastMove = null
   }
   function disconnect() {
     if (index === undefined) return

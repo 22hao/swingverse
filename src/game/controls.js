@@ -176,5 +176,6 @@ export function controls(canvas, config) {
     ui.dispose()
   }
 
-  return { read, look, reset, sync, menu:ui, get device(){return ui.device}, get hide() { return state.hide }, dispose }
+  return { read, look, reset, sync, menu:ui, rumble:pad.rumble, feel:pad.feel,
+    get device(){return ui.device}, get hide() { return state.hide }, dispose }
 }

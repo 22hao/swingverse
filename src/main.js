@@ -171,6 +171,7 @@ function realtime(ctx,game){
         report?.stage('input')
       }
       game.step(input,ui.look(beat))
+      ui.feel?.(game.motor.action)
       stats?.step(input,ui.device,game.motor.action,game.challengeOn,game.finished,beat,clock)
       pending-=beat
       n++
@@ -185,7 +186,10 @@ function realtime(ctx,game){
     }
     for(let news;(news=race.poll());){
       if(news.type==='start')card=0
-      else if(news.type==='pass')sound.effect((bell,out)=>chime(bell,out,news.index,news.last))
+      else if(news.type==='pass'){
+        sound.effect((bell,out)=>chime(bell,out,news.index,news.last))
+        ui.rumble?.(news.last?.55:.2,news.last?.85:.5,news.last?140:65)
+      }
       else if(news.type==='finish')card=game.t+.2
     }
     // The card comes up as the finish is crossed, once its flash has cleared.
