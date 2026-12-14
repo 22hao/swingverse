@@ -16,7 +16,7 @@ The look is inspired by the Spider-Verse films. This project is not affiliated w
 
 You start on top of the tallest tower. Hold **W + E** to leap and catch a line. It stays on for as long as you hold it: let go of **E** on the upswing to launch, and press it again to catch the next one. For a faster dive, sprint with **W + Shift**, jump with **Space** and hold **Q**, then switch to **E** near the rooftops and release on the upswing for height. Move into a wall to climb.
 
-Speed builds over a chain of well-timed releases: let go early on the upswing to be thrown forward, later to be thrown up. In the air your momentum is your own: the stick only bends the flight, so use a web zip to change direction, or to reach a roof edge ahead and spring off it. Near a building's corner, a hard turn on the line whips you round it at full speed. Fly into a wall and you run up it on the speed you brought. Land fast and you roll it out.
+Speed builds over a chain of well-timed releases: let go early on the upswing to be thrown forward, later to be thrown up. In the air your momentum is your own: the stick only bends the flight, so use a web zip to change direction, or to reach a roof edge ahead and spring off it. Near a building's corner, a hard turn on the line whips you round it at full speed. Fly into a wall and you run up it on the speed you brought. Meet one at a glance with no line on, on foot or in the air below swinging speed, and you run along it instead, keeping your pace and coming down slowly: **Space** kicks off it, away and up, letting the stick go hops off, and holding the stick into the wall climbs it. Land fast and you roll it out.
 
 | Action | Keyboard and mouse | Touch | Standard gamepad |
 | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ The race starts on the summit where you arrive, facing the river, and the clock 
 
 ## How it works
 
-- **Three.js 0.180** with hand-written GLSL. Every building, street, bridge, train and passer-by is generated at load time ([`src/world/`](src/world)). The [material](src/render/light.js) layers [surface patterns](src/render/swatches.js), [brush marks](src/render/paper.js), light and shadows in [`wash.frag`](src/render/wash.frag). The [final pass](src/render/finish.frag) adds ink, color separation and depth effects.
+- **Three.js 0.180** with hand-written GLSL. Every building, street, bridge, train and passer-by is generated at load time ([`src/world/`](src/world)). The [material](src/render/light.js) layers [surface patterns](src/render/swatches.js), [brush marks](src/render/paper.js), light and shadows in [`wash.frag`](src/render/wash.frag). The [final pass](src/render/finish.frag) adds ink, color separation and depth effects. Some districts ([`offloaded.js`](src/world/offloaded.js)) build in Web Workers while the main thread builds the rest; each joins the scene at its own place in the build order, so both ways make the same city ([`workshop.js`](src/world/workshop.js)).
 - **Player**: a rigged human model with a retargeted walk, re-dressed in code ([`src/player/`](src/player)). Swinging, climbing, parkour and swimming live in [`src/game/`](src/game).
 - **Audio**: the score, a bass-and-drums loop in half-time at 144 BPM, and the city sounds are synthesized offline in plain JavaScript ([`scripts/sound/`](scripts/sound)) and encoded to MP3 with FFmpeg. No samples.
 - **Vite** builds the client. The paintings ([`art/`](art)) and the character are packed into one binary scene file.
@@ -115,6 +115,8 @@ npm run test:footing   # movement and climbing against the real city geometry
 `npm run test:course` flies the race with two scripted pilots, a newcomer holding Swing and a practised one releasing on the upswing, zipping and swinging round corners, and fails if either cannot finish or the times drift out of range ([`test/course.mjs`](test/course.mjs)). Run it after moving a checkpoint or retuning the movement.
 
 `npm run test:race` builds `out/capture` and plays the race in a browser from the start to the leaderboard ([`test/race.mjs`](test/race.mjs)): a missed checkpoint, leaving the course, the run sent at the finish, the results card, names, play without a database, touch and gamepad.
+
+`npm run test:offload` builds `out/capture` and builds the city three times: with some districts in Web Workers (the default), with every district on the main thread (`?workers=0`), and as a browser without `OffscreenCanvas` would. It fails unless all three send the same vertex, index and light buffers to WebGL and make the same collision shapes and the same scene, and the first two the same atlases ([`test/offload.mjs`](test/offload.mjs)). Run it after changing a district that builds in a worker ([`src/world/offloaded.js`](src/world/offloaded.js)).
 
 `npm run test:footing` builds `out/capture`, which adds a deterministic `?proof` clock, and checks individual physics steps. [`scripts/replay.mjs`](scripts/replay.mjs) uses the same build to render scripted input to PNG frames; run it with `--help`.
 

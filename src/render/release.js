@@ -44,13 +44,16 @@ function staticBatch(mesh, shared) {
   // The renderer may request the sort centre after it has uploaded a mesh.
   ensureBounds(g)
   for (const a of attributes) a.onUpload(discardArray)
+  return true
 }
 
 // Register before the shadow bake, then separately for the new actor root.
 // Each source stays alive until its own first upload, including hidden LODs.
 // Editable atlases and meshes must set userData.dynamic or use DynamicDrawUsage.
 // The scene has one renderer. Context loss requires rebuilding it on reload.
-export function release(ctx, root = ctx.scene) {
+// Returns the meshes whose vertex sources are now dropped on upload. With
+// textures: false, atlases wait for a later call.
+export function release(ctx, root = ctx.scene, {textures = true} = {}) {
   const images = new Map(), meshes = [], seen = new Set(), shared = new Set()
   function register(texture, key) {
     if (!texture?.isTexture || texture.isRenderTargetTexture || texture.isDepthTexture) return
@@ -74,12 +77,12 @@ export function release(ctx, root = ctx.scene) {
         seen.add(a)
       }
     }
-    if (!o.material) return
+    if (!o.material || !textures) return
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       register(m.map)
       for (const [key, u] of Object.entries(m.uniforms ?? {})) register(u?.value, key)
     }
   })
   for (const texture of images.values()) if (texture) afterUpload(texture)
-  for (const mesh of meshes) staticBatch(mesh, shared)
+  return meshes.filter(mesh => staticBatch(mesh, shared))
 }

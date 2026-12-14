@@ -106,6 +106,27 @@ export function makeStage(canvas,{sky,art={},low=false,quality=createQuality({ti
       target.dispose()
     }
   }
+  // Send vertex buffers to the GPU without drawing: the renderer uploads a
+  // mesh's attributes while it lists it, even when its material is hidden.
+  // A source registered by release() is dropped as it is sent.
+  const unseen=new T.MeshBasicMaterial({visible:false})
+  ctx.send=meshes=>{
+    if(!meshes.length)return
+    const pass=new T.Scene(),sort=renderer.sortObjects,clear=renderer.autoClear
+    pass.matrixWorldAutoUpdate=false
+    for(const o of meshes){
+      const proxy=new T.Mesh(o.geometry,unseen)
+      proxy.frustumCulled=false
+      pass.add(proxy)
+    }
+    try{
+      renderer.sortObjects=renderer.autoClear=false
+      renderer.render(pass,camera)
+    }finally{
+      renderer.sortObjects=sort
+      renderer.autoClear=clear
+    }
+  }
   // A program's first use asks the driver about it, which waits for its link
   // on the main thread: a hitch of several milliseconds the first time each
   // material comes into view. Ask once for every program compiled so far,

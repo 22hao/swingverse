@@ -185,6 +185,67 @@ export async function checkFeel(page){
     assert(after.filter(p=>p.mode==='wall').length>45,`Did not hold the wall at the top of the run ${name}`)
   }
 
+  // A wall met at a glance is run along. A sprint held into the side of
+  // a block at 20 degrees steps up onto it without a jump, keeps its
+  // pace along it and holds its height. From there Jump kicks off, away
+  // and up with the pace kept, letting the stick go hops off, and the
+  // stick held into the wall climbs it.
+  {
+    const face=122.35, street=-19.06, glance=20*Math.PI/180
+    const spec={position:[face+6*Math.sin(glance),street,347-6*Math.cos(glance)],heading:-glance,
+      view:{yaw:Math.PI-glance,pitch:.1}}
+    const sprint={locked:true,y:1,run:true}
+    const on=p=>p.mode==='air'&&p.x-face<.15&&p.y>street+.2
+    const run=await fly(page,spec,Array.from({length:240},()=>sprint))
+    const start=run.findIndex(on)
+    assert(start>0&&start<40,'A sprint held into a wall at a glance never left the street: '+modes(run))
+    const span=run.slice(start).findIndex((p,i)=>!on(p)||i>6&&pace(run,start+i,1)<6), last=start+span-1
+    assert(span>120,`Wall run lasted only ${span/ticksPerSecond} s`)
+    assert(run.slice(0,last).every(p=>p.mode!=='wall'&&p.mode!=='vault'&&p.mode!=='jump'),
+      'The glance was climbed or jumped instead of run: '+modes(run.slice(0,last)))
+    const along=run[last].z-run[start].z, top=Math.max(...run.slice(start,last).map(p=>p.y))-street
+    assert(along>30&&pace(run,start+30)>12,`Wall run kept ${pace(run,start+30)} m/s and covered ${along} m`)
+    assert(top>.7&&top<1.8,`Wall run rose ${top} m off the street`)
+    assert(run[last].y-street>.7,`Wall run came back down to ${run[last].y-street} m above the street`)
+
+    const kick=await fly(page,spec,Array.from({length:start+120},(_,i)=>({...sprint,jump:i===start+30||i===start+31})))
+    const off=start+31, flight=kick.slice(off,off+45)
+    assert.equal(kick[off].mode,'jump','Jump did not kick off the wall')
+    assert(kick[off+30].x-face>3.5,`Kick carried only ${kick[off+30].x-face} m off the wall`)
+    assert(Math.max(...flight.map(p=>p.y))-kick[off-1].y>2.5,'Kick off the wall gave no height')
+    assert(pace(kick,off+20)>14,`Kick off the wall left ${pace(kick,off+20)} m/s`)
+
+    const loose=await fly(page,spec,Array.from({length:start+90},(_,i)=>i<start+30?sprint:{locked:true}))
+    const hop=loose.findIndex((p,i)=>i>=start+30&&p.mode==='jump')
+    assert(hop>0&&hop<start+45,'Letting the stick go did not hop off the wall: '+modes(loose.slice(start+30)))
+    assert(loose[hop+15].x-face>1,`The hop carried only ${loose[hop+15].x-face} m off the wall`)
+
+    const press=await fly(page,spec,Array.from({length:start+150},(_,i)=>i<start+30?sprint:{locked:true,x:1,run:true}))
+    const hands=press.findIndex((p,i)=>i>=start+30&&p.mode==='wall')
+    assert(hands>0&&hands<start+45,'The stick held into the wall did not turn the run into a climb: '+modes(press.slice(start+30)))
+    assert(press.at(-1).y>press[hands].y+8,`Climbed only ${press.at(-1).y-press[hands].y} m out of the wall run`)
+
+    // In the air the stick does not have to point at the wall. Drifting
+    // into it at 20 m/s while looking and steering down the street, or
+    // with the stick at rest, is run along and comes down slowly. With
+    // the line held, in a dive, or passing at swinging speed, the wall is
+    // only brushed and the fall goes on.
+    const drift=(speed,input,n=90)=>fly(page,{position:[face+1.5,11,350],heading:0,view:{yaw:Math.PI,pitch:.1},
+      warp:[face+1.5,11,350],velocity:[-Math.sin(glance)*speed,2,Math.cos(glance)*speed]},
+      Array.from({length:n},()=>input))
+    // Ticks spent against the wall coming down at a wall run's pace.
+    const riding=path=>path.filter((p,i)=>i>20&&p.mode==='air'&&p.x-face<.15&&(path[i-6].y-p.y)*ticksPerSecond/6<3.6).length
+    for(const [name,input] of [['steering down the street',{y:1}],['with the stick at rest',{}]]){
+      const path=await drift(20,input)
+      assert(riding(path)>55,`A glance at 20 m/s ${name} was not run along: ${riding(path)} ticks on the wall, ${modes(path)}`)
+      assert(pace(path,60)>14,`A wall run in the air ${name} kept ${pace(path,60)} m/s`)
+    }
+    for(const [name,speed,input] of [['at 45 m/s',45,{y:1}],['with the line held',25,{y:1,grip:true}],['in a dive',20,{y:1,dive:true}]]){
+      const path=await drift(speed,input)
+      assert(riding(path)<6,`A glance ${name} was run along for ${riding(path)} ticks`)
+    }
+  }
+
   // Corner swing: the same turn asked for with the swing button thrown
   // sideways on a phone, and with a direction key alone on a keyboard.
   // A thrown turn is a quarter turn whether the thumb flicks the button

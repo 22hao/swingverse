@@ -146,7 +146,9 @@ async function checkAssets(responses){
   for(const res of responses.filter(r=>pathOf(r).startsWith('/assets/'))){
     assert(assets.includes(pathOf(res)),'Wrong release asset '+pathOf(res))
     assert.match(res.headers()['cache-control'],/immutable/)
-    assert.equal(sha(await res.body()),hashes.get(pathOf(res)),'Content mismatch '+pathOf(res))
+    // A worker's script is gone with the worker: fetch it again.
+    const body=await res.body().catch(()=>null)??Buffer.from(await (await fetch(res.url())).arrayBuffer())
+    assert.equal(sha(body),hashes.get(pathOf(res)),'Content mismatch '+pathOf(res))
   }
 }
 

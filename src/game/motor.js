@@ -10,10 +10,11 @@ import { winds } from './motion/wind.js'
 import { zipline, ZIP } from './motion/zip.js'
 import { tether } from './motion/tether.js'
 import { stance } from './motion/stance.js'
+import { wallRun } from './motion/wallrun.js'
 
 // Bumped whenever a change to the movement would alter a timed run. Each
 // leaderboard row records the version it was set on; boards carry over.
-export const PHYSICS_VERSION = '2.5'
+export const PHYSICS_VERSION = '2.6'
 
 const G = 23.5
 const { clamp } = MathUtils
@@ -51,7 +52,7 @@ export function createMotor(ctx) {
     wall:null, support:null, grade:null, sample:null, impact:0, tension:0, dive:false, touchdown:Infinity, rise:0, crest:0,
     boundary:false, ascent:null, hoist:null, holdDist:0, releaseRise:0,
     move:null, moveAge:0, flow:0, releaseQuality:0, releaseAge:Infinity, hang:0, speed:0, swivel:0,
-    cornerLeft:null, cornerRight:null}
+    cornerLeft:null, cornerRight:null, runWall:null}
   const motor = {position:p, velocity:v, yaw:Math.PI, runSpeed:0, action, reset, step, cast:geo.cast}
   const river = waterAt && water(waterAt,feet,p,v,action)
   const canopy = awning(geo,p,v)
@@ -60,6 +61,7 @@ export function createMotor(ctx) {
   const walls = parkour(geo,feet,p,v,action,wind)
   const zip = zipline(geo,feet,p,v,action)
   const corner = tether(geo,feet,p,v,action)
+  const runner = wallRun(geo,feet,p,v,action,G)
   const intent = new Vector3(), heading = new Vector3(), forward = new Vector3()
   const course = new Vector3(), delta = new Vector3()
   const launch = new Vector3(), deck = new Vector3()
@@ -68,7 +70,7 @@ export function createMotor(ctx) {
   let blocked, apex, braced, heldDive, dropping, faceTime, lastFace
   let support, grace, buffer, leapTime, wallWait, lastJump, lastGrip, pushing, recast, toe
   let line, tapped, eta, slide, landed, flicked, level, stalled
-  let flick, flickAge, flickTry, view, viewHold, settle, settleYaw, lastView, drift, coast, cling, snag, crest
+  let flick, flickAge, flickTry, view, viewHold, settle, settleYaw, lastView, drift, coast, cling, snag, crest, shove
 
   // A move is the finer state within a mode: zip, point, launch, corner,
   // skid or roll. The mode itself stays one the rig already knows.
@@ -118,7 +120,7 @@ export function createMotor(ctx) {
     aiming = 0
     launch.set(0,0,0)
     lastJump = lastGrip = blocked = tapped = landed = flicked = coast = false
-    cling = snag = crest = 0
+    cling = snag = crest = shove = 0
     flick = flickAge = flickTry = settle = action.swivel = drift = 0
     viewHold = lastView = null
     line = null
@@ -146,6 +148,7 @@ export function createMotor(ctx) {
     rope.reset()
     canopy.clear()
     ascent.clear()
+    runner.clear()
     walls.reset()
     const swimming = river?.contact()
     if (swimming) {
@@ -396,6 +399,17 @@ export function createMotor(ctx) {
     }
     const {side:hit,corner} = result
     const flow = !input.walk && !input.dive && action.mode === 'ground' && support && !support.s?.dynamic
+    // A stride held into a wall at a glance steps up onto it and runs
+    // along it. The same wall needs a fresh approach before the next run.
+    runner.rest(hit?.s)
+    if (flow && hit && !corner && !grip && !input.grip && !blocked && !dropping && !input.jump && buffer <= 0 &&
+        wallWait <= 0 && flat(intent) > .3 && runner.start(hit,heading,false,pace0,true)) {
+      support = null
+      braced = pushing = grace = 0
+      mode('air')
+      move('wallrun')
+      return
+    }
     // Leave the first stride after landing and the initial impact alone.
     const blocker = flow && action.age >= .25 && hit && !corner && !blocked && !dropping && !input.jump && !input.grip &&
       input.y > 0 && aiming <= 0 ? hit.s : null
@@ -554,11 +568,24 @@ export function createMotor(ctx) {
   }
 
   function fly(dt,input,grip,pitch) {
+    if (runner.on) return wallFly(dt,input,grip)
     if (line === 'corner') return cornerFly(dt,input,grip)
     if (line) return zipFly(dt,grip)
     const {dive} = input
     cling = 0
     crest -= dt
+    // Fresh off a kick from a wall run, the stick cannot steer straight
+    // back into the wall: only its part along the wall counts.
+    if (shove > 0) {
+      shove -= dt
+      const back = -heading.dot(runner.normal)
+      if (grip || dive || action.anchor) shove = 0
+      else if (back > 0) {
+        heading.addScaledVector(runner.normal,back)
+        if (heading.lengthSq() < .09) heading.copy(runner.along)
+        heading.normalize()
+      }
+    }
     const before = v.length(), level = flat(v)
     const amount = flat(intent)
     // With the view in hand, by a captured mouse or a thumb on the swing
@@ -738,12 +765,24 @@ export function createMotor(ctx) {
       const prior = action.anchor
       if (ascent.enter(side,heading,input.run) && (prior !== action.anchor || !prior))
         mode(action.anchor ? 'swing' : 'air')
-    } else if (!grip && !dive && !head && !floor && !rising && !scramble(side,speedIn) &&
-        crest > 0 && side && intent.lengthSq() < .01 &&
-        catchWall(side,false,false,into.set(-side.nx,0,-side.nz))) {
-      crest = 0
-      cling = 1.1
-      return
+    } else if (!grip && !dive && !head && !floor && !rising && !scramble(side,speedIn)) {
+      if (crest > 0 && side && intent.lengthSq() < .01 &&
+          catchWall(side,false,false,into.set(-side.nx,0,-side.nz))) {
+        crest = 0
+        cling = 1.1
+        return
+      }
+      // A wall met at a glance with no line on is run along, whatever
+      // the stick is doing short of pulling away. Above swinging speed
+      // the wall is only brushed, as before.
+      if (side && !coast && !action.anchor && !input.grip && !blocked && !dropping && wallWait <= 0 && buffer <= 0 &&
+          side.speed < .7*speedIn && runner.start(side,heading,intent.lengthSq() < .0025,speedIn,false)) {
+        grace = 0
+        mode('air')
+        move('wallrun')
+        action.touchdown = eta = Infinity
+        return
+      }
     }
     if (action.anchor && !rope.visible()) {
       rope.release(.13)
@@ -778,6 +817,7 @@ export function createMotor(ctx) {
     rope.release()
     endLine()
     support = floor
+    shove = 0
     mode('land')
     action.impact = impact
     motor.runSpeed = slide = Math.hypot(v.x-support.vx,v.z-support.vz)
@@ -797,6 +837,51 @@ export function createMotor(ctx) {
     coast = true
     if (action.mode !== 'air') mode('air')
     return true
+  }
+
+  // Along a wall: Jump kicks off it, away and up, with the speed kept.
+  // So does letting the stick go, more gently, and so does the run when
+  // its time is up. The stick held into the wall takes it in the hands
+  // to climb, the line or a dive lets go.
+  function wallFly(dt,input,grip) {
+    action.touchdown = eta = Infinity
+    const still = intent.lengthSq() < .0025
+    let how = runner.wants(dt,heading,still)
+    if (buffer > 0) how = 'kick'
+    else if (grip || input.dive) how = 'away'
+    if (how === 'climb') {
+      const {face,normal} = runner
+      if (catchWall({s:face,nx:normal.x,nz:normal.z,speed:flat(v)},false,false,heading)) {
+        runner.leave('climb')
+        return
+      }
+      how = null
+    }
+    if (!how) {
+      const going = runner.run(dt)
+      if (going === true && !river?.contact()) return
+      if (going === 'over' && !river?.contact()) how = 'hop'
+      else {
+        runner.leave()
+        if (going?.support) land(going.support,going.impact)
+        else {
+          mode('air')
+          wallWait = .2
+        }
+        return
+      }
+    }
+    runner.leave(how)
+    wallWait = .25
+    if (how === 'away') {
+      dropping = !!input.dive
+      mode('air')
+      return
+    }
+    buffer = 0
+    zip.restore()
+    takeOff(v.y)
+    shove = how === 'kick' ? .5 : .35
   }
 
   // Spring off a perch. A jump timed to the arrival earns the full boost.
@@ -1091,6 +1176,7 @@ export function createMotor(ctx) {
     zip.tick(dt)
     action.moveAge += dt
     lastGrip = held
+    if (action.anchor || action.mode === 'swim') runner.rest()
     if (action.mode === 'swim') {
       swim(dt,input,grip,cast)
       platform()
@@ -1157,7 +1243,7 @@ export function createMotor(ctx) {
     // A jump with nothing underfoot is a web zip: to a perch ahead if
     // there is one, otherwise a flat burst along the heading.
     if (tapped && !support && grace <= 0 && !line && !action.anchor && !action.ascent && !action.lip &&
-        leapTime > .22 && eta > .2 && zip.ready()) {
+        !runner.on && leapTime > .22 && eta > .2 && zip.ready()) {
       buffer = 0
       ascent.clear()
       rope.release()

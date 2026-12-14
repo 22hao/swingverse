@@ -194,6 +194,11 @@ function mainland(ctx,skyline){
   mesh.name='Distant shore'
   mesh.renderOrder=6
   ctx.scene.add(mesh)
+  return {mesh,boxes}
+}
+
+// Show a mesh only while one of its boxes is in view.
+export function boxed({mesh,boxes}){
   return frustum=>{
     mesh.visible=false
     for(const box of boxes)if(frustum.intersectsBox(box)){
@@ -239,14 +244,7 @@ export function vast(ctx,lit,skyline){
     mesh.frustumCulled=false
     mesh.renderOrder=5
     ctx.scene.add(mesh)
-    const boxes=part.boxes
-    return frustum=>{
-      mesh.visible=false
-      for(const box of boxes)if(frustum.intersectsBox(box)){
-        mesh.visible=true
-        break
-      }
-    }
+    return {mesh,boxes:part.boxes}
   })
   return [ground,...trims]
 }

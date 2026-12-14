@@ -1,5 +1,6 @@
 import {Box3, DynamicDrawUsage, Frustum, Matrix4, Vector3} from 'three'
 import {ensureBounds} from '../../render/bounds.js'
+import {attachment} from '../attach.js'
 
 // Batch groups contain a lot of cornices and piers with perfectly flat backs.
 // Each can be rejected once the eye leaves its block on the opposite side.
@@ -37,7 +38,29 @@ function groups(g,breaks) {
 
 // Keep the complete index for the static shadow bake. Only the renderer's
 // live copy changes, and only for large blocks with front-face culling.
+// One view serves every district on a stage.
+// The measuring is done where the mesh is built (in a worker, if that is
+// where the district builds), the hooking up on the stage.
+const views=new WeakMap()
+const watching=attachment('street view',(ctx,...watched)=>{
+  if(!views.has(ctx))views.set(ctx,stage(ctx))
+  views.get(ctx)(...watched)
+},survey)
+
+function survey(mesh,levels,breaks) {
+  const g=mesh.geometry
+  ensureBounds(g)
+  const src=g.index.array.slice()
+  const faces=directions(g,src), parts=groups(g,breaks)
+  g.index.setUsage(DynamicDrawUsage)
+  return [mesh,levels,src,faces,parts]
+}
+
 export function streetView(ctx) {
+  return (mesh,levels=[],breaks=[])=>watching(ctx,mesh,levels,breaks)
+}
+
+function stage(ctx) {
   const list=[]
   const clip=new Matrix4(), frustum=new Frustum()
   const temp={2:new Uint16Array(0),4:new Uint32Array(0)}
@@ -45,18 +68,14 @@ export function streetView(ctx) {
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     for(const show of list)show(camera.position)
   })
-  return (mesh,levels=[],breaks=[])=>{
+  return (mesh,levels,src,faces,parts)=>{
     const g=mesh.geometry
-    ensureBounds(g)
     const {index,boundingBox:box,boundingSphere:{center}}=g
     // A tower roof can be more than 140 m above its own centre. Keep fine
     // detail both around the entrances and when landing on an upper deck.
     const halfHeight=Math.max(0,(box.max.y-box.min.y)*.5-34)
-    const src=index.array.slice(), faces=directions(g,src)
-    const parts=groups(g,breaks)
     const stride=src.BYTES_PER_ELEMENT
     if(temp[stride].length<src.length)temp[stride]=new src.constructor(src.length)
-    index.setUsage(DynamicDrawUsage)
     let limit=-1,version=0,used=0
     list.push(eye=>{
       mesh.visible=frustum.intersectsBox(box)

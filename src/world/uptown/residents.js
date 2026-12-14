@@ -1,6 +1,7 @@
 import { DoubleSide, DynamicDrawUsage, Frustum, InstancedBufferAttribute, InstancedMesh,
   Matrix4, Sphere, Vector3 } from 'three'
 import { ranges } from '../ranges.js'
+import { attachment } from '../attach.js'
 import { Batch, rng } from '../batch.js'
 import { panel, course } from './relief.js'
 
@@ -33,9 +34,9 @@ function stampBook(kit) {
     }
   }
   function build() {
-    const {ctx}=kit, frustum=new Frustum(),clip=new Matrix4(),last=new Matrix4()
+    const {ctx}=kit
     const material=ctx.material({side:DoubleSide,name:'Window hardware'})
-    const copies=[]
+    const sets=[]
     for(const {name,geo,distance,list} of pages) {
       if(!list.length)continue
       const mesh=new InstancedMesh(geo,material,list.length)
@@ -47,6 +48,18 @@ function stampBook(kit) {
         .setUsage(DynamicDrawUsage)
       mesh.count=0
       ctx.scene.add(mesh)
+      sets.push({mesh,distance,list})
+    }
+    show(ctx,sets)
+  }
+  return {stamp,build}
+}
+
+// On the stage, place the copies near the camera and in view.
+const show=attachment('uptown hardware',(ctx,sets)=>{
+    const frustum=new Frustum(),clip=new Matrix4(),last=new Matrix4()
+    const copies=[]
+    for(const {mesh,distance,list} of sets) {
       const active=new Uint16Array(list.length)
       const groups=ranges(list,32,(box,q)=>box.expandByPoint(q.sphere.center))
       for(const {box} of groups)box.expandByScalar(distance+.001)
@@ -84,9 +97,7 @@ function stampBook(kit) {
       frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth)
       for(const show of copies)show(camera.position)
     })
-  }
-  return {stamp,build}
-}
+})
 
 function coldAir(b) {
   // Pressed steel case, painted wire grille and folded weather flange.

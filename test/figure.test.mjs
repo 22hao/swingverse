@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {cadence,poseHold} from '../src/player/cadence.js'
 import {moves,moveOf,landingOf,director} from '../src/player/phases.js'
 import {createScene} from '../src/sound/scene.js'
+import {windup} from '../src/player/windup.js'
+import {hang,hangShapes} from '../src/player/hang.js'
 
 const vector=()=>({x:0,y:0,z:0,set(x,y,z){this.x=x;this.y=y;this.z=z}})
 function figure(){
@@ -88,7 +90,7 @@ test('landings are graded by the fall and the speed along the roof',()=>{
 
 test('each move the motor names is drawn by one set of poses',()=>{
   const v={x:0,y:0,z:0,lengthSq:()=>0}
-  assert.deepEqual(Object.keys(moves).sort(),['corner','launch','perch','point','roll','skid','zip'])
+  assert.deepEqual(Object.keys(moves).sort(),['corner','launch','perch','point','roll','skid','wallrun','zip'])
   assert.equal(moveOf({mode:'swing',anchor:{},hand:1}),null)
   assert.equal(moveOf({mode:'air',anchor:{},move:'zip'}),'zip')
   assert.equal(moveOf({mode:'air',anchor:{},move:'point'}),'point')
@@ -99,6 +101,8 @@ test('each move the motor names is drawn by one set of poses',()=>{
   assert.equal(moveOf({mode:'ground',move:'skid'}),'skid')
   assert.equal(moveOf({mode:'land',move:'roll'}),'roll')
   assert.equal(moveOf({mode:'air',move:'roll'}),null)
+  assert.equal(moveOf({mode:'air',move:'wallrun',runWall:{x:1,y:0,z:0}}),'wallrun')
+  assert.equal(moveOf({mode:'air',move:'wallrun',runWall:null}),null,'A wall run needs its wall')
   assert.equal(moveOf({mode:'air',move:'toString'}),null,'An unknown name is no move')
 
   const direct=director()
@@ -126,6 +130,7 @@ test('each move the motor names is drawn by one set of poses',()=>{
   assert.equal(perch(pulled,1/60,false).windup,true)
   pulled.mode='ground'
   assert.equal(perch(pulled,1/60,false).windup,true)
+  assert.equal(perch(pulled,1/60,false).perched,true)
   pulled.velocity={x:0,y:0,z:3}
   assert.equal(perch(pulled,1/60,false).windup,false,'A step off the point stands her up')
   pulled.velocity={x:0,y:0,z:0}
@@ -171,4 +176,67 @@ test('landings and flourishes are heard',()=>{
   const cast=listen(Array.from({length:40},()=>swing(-12)))
   assert(arc.has('cloth1')||arc.has('cloth2')||arc.has('cloth3')||arc.has('cloth4'),'The bottom of a fast arc is heard')
   assert(![...cast].some(name=>name.startsWith('cloth')))
+})
+
+test('pulled onto a perch she is in the crouch at once, with no breath in before it',()=>{
+  // A wind-up asked for on a roof breathes in, rises a little, then drops.
+  const asked=windup(),first=[]
+  for(let i=0;i<30;i++)first.push({...asked(1/60,false,true,false,1)})
+  assert(first[4].lift>.2&&first[4].press<.05,'The wind-up starts with a rise')
+  assert(first.at(-1).press>.8)
+  // Arriving down, the first pose is already the low one and never rises.
+  const arrived=windup(),held=[]
+  for(let i=0;i<30;i++)held.push({...arrived(1/60,false,true,false,1,true)})
+  assert(held[0].press>.8&&held[0].weight===1,'Down on the first frame: '+held[0].press.toFixed(2))
+  assert(held.every(pose=>pose.lift<.01&&pose.press>.8),'and she does not stand up out of it')
+  // Let go, it releases as any wind-up does.
+  let pose
+  for(let i=0;i<40;i++)pose=arrived(1/60,false,false,false,1,true)
+  assert.equal(pose,null)
+})
+
+test('the shape held between two lines never freezes',()=>{
+  const turn=()=>({clone:turn,multiply(){return this}})
+  const limbs={}
+  const top=hang({spine(){},pelvis:{set(){}},pitch:turn,yaw:turn,roll:turn,
+    leg(side,frame,...angles){limbs['leg'+side]=angles},arm(side,...angles){limbs['arm'+side]=angles}})
+  for(let shape=0;shape<hangShapes;shape++){
+    // Weightless at the top of the arc for a second: only the clock moves.
+    const drawn=[]
+    for(let i=0;i<60;i++){
+      top.draw({hand:1,variation:.37,age:.3+i/60,vy:20},{x:0,y:1,z:30},0,shape)
+      drawn.push([limbs.leg1[0],limbs.leg1[3],limbs['leg-1'][0],limbs['leg-1'][3],limbs.arm1[0],limbs['arm-1'][0]])
+    }
+    for(let i=15;i<60;i++){
+      const travel=Math.max(...drawn[i].map((angle,k)=>Math.abs(angle-drawn[i-15][k])))
+      assert(travel>4,`Shape ${shape} stood still for a quarter of a second at ${(i/60).toFixed(2)} s`)
+    }
+    for(let i=1;i<60;i++)for(let k=0;k<6;k++)
+      assert(Math.abs(drawn[i][k]-drawn[i-1][k])<2.6,`Shape ${shape} jerks at ${(i/60).toFixed(2)} s`)
+    assert(drawn.every(row=>row[1]>=4&&row[3]>=4),'No knee bends backwards')
+  }
+})
+
+test('the held shape is three-quarters on at the top and lies into a fast, flat flight',()=>{
+  const turn=()=>({clone:turn,multiply(){return this}})
+  const turns=[],leans=[]
+  const top=hang({spine(){},pelvis:{set(){}},roll:turn,leg(){},arm(){},
+    yaw(angle){turns.push(angle);return turn()},pitch(angle){leans.push(angle);return turn()}})
+  // The first turn and the first lean drawn are those of the whole figure.
+  const drawn=(beat,v)=>{
+    turns.length=leans.length=0
+    top.draw({variation:.5,age:1,...beat},v,0,0)
+    return {round:turns[0],lean:leans[0]}
+  }
+  for(const hand of [1,-1]){
+    const rising=drawn({hand,vy:30},{x:0,y:22,z:30}),crest=drawn({hand,vy:30},{x:0,y:0,z:30})
+    const reach=drawn({hand,vy:30},{x:0,y:-14,z:30})
+    assert(hand*crest.round>40,'Turned toward the old hand at the top: '+crest.round.toFixed(0))
+    assert(hand*rising.round<hand*crest.round-20,'and still coming round on the way up')
+    assert.equal(Math.abs(reach.round),0,'Square to the course again as the next hand goes up')
+  }
+  const slow=drawn({hand:1,vy:10},{x:0,y:0,z:25}),fast=drawn({hand:1,vy:10},{x:0,y:0,z:80})
+  const high=drawn({hand:1,vy:40},{x:0,y:0,z:80})
+  assert(fast.lean-slow.lean>30,'A fast, flat flight lays her forward: '+(fast.lean-slow.lean).toFixed(0))
+  assert(high.lean-slow.lean>10&&high.lean<fast.lean-10,'and a high arc at the same speed by less')
 })

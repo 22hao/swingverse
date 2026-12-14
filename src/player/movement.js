@@ -811,6 +811,7 @@ export function movement({table,root,uniforms,feet,eyes}) {
   // figure is handed back.
   const whole=table.bones.map(b=>({b,q:Q(),p:V()}))
   let stunt=null,stuntAge=0,stuntSide=1,stuntTravel=0,stuntDepth=0,skid=0,rolled=false,paced=false
+  let struck=0,struckAt=-Infinity
   const stageLook=new T.Vector4(),stageMotion=new T.Vector4()
   function threePoint(weight,rise) {
     if(weight>=1) return fly.threePoint(stuntAge,stuntSide,stuntDepth,rise)
@@ -879,7 +880,12 @@ export function movement({table,root,uniforms,feet,eyes}) {
     const age=action?.age??0
     const takeoff=!begin && !airborne && traveling ? supportLeg(legs,feet) : 0
     const beat=rig.beat=perform(t,dt,travelSpeed,begin,action,takeoff)
-    if(touch) impact=contact(action,beat,travelSpeed)
+    if(touch) {
+      impact=contact(action,beat,travelSpeed)
+      // How hard she came down, and when: a jump straight out of it rebounds.
+      struck=smooth(20,36,action.impact??0)
+      struckAt=t
+    }
     // Hand the figure back from a finished roll through a short blend.
     if(stunt && (begin || inAir || stunt==='roll' && stuntAge<0)) {
       if(!begin && !inAir) blend=transition(t-dt,true,.19,null,0)
@@ -913,12 +919,18 @@ export function movement({table,root,uniforms,feet,eyes}) {
       }
       const pushTime=beat.chain ? .186 : beat.origin==='bound' ? .113 : beat.origin==='run' ? .119 : .125
       const coil=launch && !traveling && ready ? smooth(0,.878,ready.press) : 0
-      const span=launch ? mix(pushTime,.143,coil) : next==='swing' ? .121 : landing ? .157-.042*impact.force : .169
+      // Thrown back up within a moment of a hard landing, she folds to the
+      // roof first and uncoils from it: see spring() in acrobat.js.
+      const rebound=launch && mode==='land' && !begin ? struck*(1-smooth(.12,.3,t-struckAt)) : 0
+      rig.rebound=launch ? rebound : 0
+      const span=launch ? mix(mix(pushTime,.143,coil),.05,rebound) : next==='swing' ? .121 : landing ? .157-.042*impact.force : .169
       // A narrow ledge can register for one tick as the dive crosses it.
       // Carry the whole pose through contact if neither sole is in reach.
       const gap=touch && airborne && beat.origin==='release' ? min(feet[0].y,feet[1].y)-previousRoot.y : 0
       const catchUp=gap>.14
-      blend=transition(t-dt,inAir||catchUp||!!stunt,catchUp ? .096+.126*smooth(.2,1.6,gap) : stunt ? .085 : span,launch,coil)
+      // A roll or a three-point landing is drawn whole on the tick of the
+      // impact: that is the frame the picture holds.
+      blend=transition(t-dt,inAir||catchUp||!!stunt,catchUp ? .096+.126*smooth(.2,1.6,gap) : stunt ? .012 : span,launch,coil)
     }
     if(touch) {
       const along=V(sin(root.rotation.y),0,cos(root.rotation.y))
@@ -1134,7 +1146,7 @@ export function movement({table,root,uniforms,feet,eyes}) {
       if(beam)center.addScaledVector(beam.offset,-carry)
       hip.slerp(touchPose.rotation,carry*(1-smooth(.78,1.54,hip.angleTo(touchPose.rotation))))
     }
-    ready=prepare(dt,init||beam,action?.windup && !active && !beam,active,stopSide)
+    ready=prepare(dt,init||beam,action?.windup && !active && !beam,active,stopSide,action?.perched)
     if(ready)setWeight(ready,center,hip,sight)
     feet.contact=touch&&!begin ? lead : 0
     if(curb) {

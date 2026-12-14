@@ -4,14 +4,20 @@ import { X, Y, Z, PI, sin, cos, min, max, smooth, mix } from './atelier.js'
 const turn=(axis,a)=>new Quaternion().setFromAxisAngle(axis,a)
 
 // Let the eyes lead the inhale, then drop the hips while the wrists
-// finish their backswing. Keep breathing through a long hold.
+// finish their backswing. Keep breathing through a long hold. Arriving
+// `down`, pulled onto a perch, she is in the crouch already: there is no
+// breath in and no rise before it.
+const DOWN=.46
 export function windup() {
   let age=0, release=0, lead
   const pose={}
-  return (dt,reset,held,running,front)=>{
+  return (dt,reset,held,running,front,down=false)=>{
     if(reset)age=release=0
     if(held) {
-      if(!age)lead=front
+      if(!age) {
+        lead=front
+        if(down)age=DOWN
+      }
       age+=dt
       release=max(0,release-dt/.19)
     } else if(age) {

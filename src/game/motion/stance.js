@@ -8,8 +8,9 @@
 // corner  whipping round a building's edge     (anchor is the corner)
 // skid    feet planted, sliding to a stop
 // roll    a fast landing rolled out
+// wallrun running along a wall met at a glance (`action.runWall` is its normal)
 const poses = {
-  zip:'air', point:'air', launch:'jump', corner:'swing', skid:'land', roll:'land'
+  zip:'air', point:'air', launch:'jump', corner:'swing', skid:'land', roll:'land', wallrun:'air'
 }
 
 export const stance = move => poses[move]

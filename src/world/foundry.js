@@ -7,6 +7,7 @@ import { ironwork } from './foundry/ironwork.js'
 import { creepers } from './foundry/creepers.js'
 import { yard } from './foundry/yard.js'
 import { postOffice } from './foundry/post.js'
+import { attachment } from './attach.js'
 
 const halls=[
   {
@@ -74,6 +75,11 @@ export function foundry(ctx) {
   const leaves=job.leaves.build(ctx,{name:'Foundry • ivy',shadow:false})
   const fittings=job.fittings.build(ctx,{name:'Foundry • dock hardware',shadow:false})
   const slats=job.slats.build(ctx,{name:'Foundry • shutter paint',map:postOffice(),shadow:false})
+  near(ctx,paving,fittings,slats,leaves,steel)
+}
+
+// The yard's small parts show only near the camera, on the stage.
+const near=attachment('foundry yard',(ctx,paving,fittings,slats,leaves,steel)=>{
   ctx.tick((t,dt,camera)=>{
     const p=camera.position
     const range=(p.x-12)**2+(p.z+2)**2+(p.y+8)**2
@@ -82,4 +88,4 @@ export function foundry(ctx) {
     leaves.visible=range<98**2
     steel.visible=range<179**2
   })
-}
+})

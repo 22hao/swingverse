@@ -402,6 +402,27 @@ export function acrobat({rig,root,uniforms}) {
       turn+=6*shock
       bankIn-=7*shock
     }
+    // Through the bottom of a big arc the line carries many times her
+    // weight. It draws her out long, from the fist to the toes, with the
+    // free arm left behind, until the rise lets the knee drive through.
+    const heavy=smooth(4,12,v.lengthSq()/(9.8*max(12,anchor.length())))
+    const drawn=heavy*smooth(.5,.85,line.y)*catchUp*(1-smooth(2,20,v.y)*smooth(.25,-.25,line.z))
+    if(drawn>0) {
+      const most=.8*drawn
+      shortLift=mix(shortLift,14,most)
+      shortKnee=mix(shortKnee,26,most)
+      shortOpen=mix(shortOpen,9,drawn)
+      shortToe=mix(shortToe,34,drawn)
+      longLift=mix(longLift,-12,drawn)
+      longKnee=mix(longKnee,10,drawn)
+      longOpen=mix(longOpen,7,drawn)
+      longToe=mix(longToe,38,drawn)
+      reach=mix(reach,-58,most)
+      spread=mix(spread,24,most)
+      elbow=mix(elbow,12,most)
+      bend=mix(bend,9,drawn)
+      fold=mix(fold,-6,drawn)
+    }
     // Wrapped round the corner of a building, the whole figure lies in
     // toward the wall. The outside leg sweeps wide and the eyes are
     // already down the next street.
@@ -664,7 +685,10 @@ export function acrobat({rig,root,uniforms}) {
     if(beat.origin==='release') {
       const carry=arc.weight(beat,v)*(1-brake)*(1-dive)
       overlay(carry,highRelease,beat,v)
-      const open=top.weight(beat,v,action)*(1-brake)*(1-dive)*(1-.85*carry)*(1-freefall)
+      // The carry is the follow-through of the release. Past the first part
+      // of the rise the held shape takes the arc, whatever its size.
+      const risen=1-v.y/max(12,beat.vy)
+      const open=top.weight(beat,v,action)*(1-brake)*(1-dive)*(1-.85*carry*smooth(.4,.1,risen))*(1-freefall)
       overlay(open,crest,beat,v)
       if(trick) overlay(sin(PI*smooth(0,1,trickTime/trickSpan))**.6*(1-brake),drawIn,beat,v)
     }
@@ -732,7 +756,7 @@ export function acrobat({rig,root,uniforms}) {
   // Riding a steep line is faster than running. The legs take short
   // pushes on the wall, with a long trailing heel between contacts.
   // Anticipate the next high catch before the current strand releases.
-  let risePhase=0
+  let risePhase=0, lineless=0
   function ascend(age,dt,first,v,action,beat) {
     const h=hand
     const wall=action.holdDist||.35
@@ -785,6 +809,16 @@ export function acrobat({rig,root,uniforms}) {
     const search=V(-h*(.285+.142*(1-reach)+.063*wide),
       1.09+.466*reach+.34*next-.102*contact,min(.358,wall-.053)-.129*(1-reach)-.146*next)
     plant(-h,search,false,1-reach)
+    // Longer than the gap between two lines with nothing in hand, the wall
+    // is being run. Both arms drive against the legs while there is speed,
+    // and the palms find the wall as it goes.
+    lineless=anchor || first ? 0 : lineless+dt
+    const bare=smooth(.1,.3,lineless)
+    overlay(bare,()=>plant(h,V(h*(.285+.142*reach+.063*wide),1.09+.466*(1-reach)-.102*contact,
+      min(.358,wall-.053)-.129*reach),false,reach))
+    overlay(bare*smooth(9,24,v.y),()=>{
+      for(const side of [h,-h]) arm(side,2-52*side*drive,13,7,84-16*side*drive,.6,9,-9)
+    })
     aimX=-.29*next*h+.13*drive
     aimY=.67
     furrow=-.47-.16*contact
@@ -1097,11 +1131,67 @@ export function acrobat({rig,root,uniforms}) {
     jolt=.3-1.1*yank+.5*arrive
   }
 
+  // Along a wall on her shoes. The body leans out from the brick over the
+  // feet, the near hand trails on it and the far elbow drives the stride.
+  let wallStride=0, wallSide=0, kickSide=0
+  function wallrun(dt,first,v,action) {
+    const away=aside.set(action.runWall.x,0,action.runWall.z).applyAxisAngle(Y,-root.rotation.y)
+    const w=away.x>0 ? -1 : 1
+    wallSide=w
+    const quick=smooth(6,30,Math.hypot(v.x,v.z))
+    wallStride=first ? 0 : wallStride+dt*TAU*(2.1+1.4*quick)
+    const drive=sin(wallStride), swing=cos(wallStride)
+    const out=31+11*quick
+    const base=roll(w*out).multiply(pitch(13+11*quick))
+    const hip=base.clone().multiply(roll(-w*5*swing)).multiply(yaw(15*drive))
+    const back=base.clone().multiply(pitch(7)).multiply(yaw(-19*drive))
+    const head=roll(.45*w*out).multiply(pitch(4+6*quick)).multiply(yaw(-w*7))
+    // Far enough from the wall for the shoes to land on it under the lean.
+    pelvis.set(-w*max(0,.86*sin(out*D)-.38),.74+.08*Math.abs(drive),-.04)
+    spine(hip,back,head)
+    // From behind, a stride is depth. What reads is one leg long to the
+    // brick while the other knee comes up high and out from the wall.
+    for(const side of [1,-1]) {
+      const s=side*drive, c=side*swing, up=max(0,s)
+      leg(side,base,17+58*s,side===w ? 6 : 7+17*up,5+9*up,64+51*c,19-13*s,-side*w*6)
+    }
+    arm(w,-31+9*drive,52,-6,17+7*swing,.07,14,-22)
+    arm(-w,4+47*w*drive,15,9,82+13*w*drive,.6,9,-9)
+    aimX=-.2*w
+    aimY=.12
+    furrow=-.42
+    drag=.3*w
+    jolt=.25*swing
+  }
+
+  // Off the wall. The leg on the brick drives straight out into it, the
+  // other knee comes up across her and the far arm is thrown the way she
+  // is going.
+  function kick(beat,v) {
+    const w=kickSide
+    const u=smooth(0,.1,beat.age), settle=smooth(.16,.4,beat.age)
+    const base=roll(w*mix(38,16,settle)).multiply(pitch(9-13*u))
+    const hip=base.clone().multiply(yaw(-w*14*u))
+    const back=base.clone().multiply(pitch(-9*u)).multiply(yaw(w*10*u))
+    const head=roll(.4*w*mix(38,16,settle)).multiply(pitch(3)).multiply(yaw(-w*16))
+    pelvis.set(-w*.12*(1-u),mix(.78,.93,u),-.04)
+    spine(hip,back,head)
+    leg(w,base,mix(46,-9,u),mix(8,39,u),4,mix(101,5,u),mix(4,37,u),-6)
+    leg(-w,base,mix(40,81,u),14,9,mix(76,106,u),9,5)
+    arm(w,mix(-31,-48,u),mix(52,69,u),-6,mix(17,7,u),.3,14,-22)
+    arm(-w,mix(20,136,u),mix(15,37,u),5,mix(82,19,u),.4,9,-9)
+    aimX=-.3*w
+    aimY=.3
+    furrow=-.5
+    drag=-.3*w
+    jolt=1-1.5*u
+  }
+
   // Off a perch like a dart. Uncoil from the heels through the crown,
   // both arms thrown straight back along the ribs.
-  function spring(beat,v) {
+  function spring(beat,v,held=0) {
     const h=beat.foot
-    const u=smooth(0,.16,beat.age), settle=smooth(.2,.5,beat.age)
+    const u=smooth(.03*held,.16-.05*held,beat.age), settle=smooth(.2,.5,beat.age)
     const climb=Math.atan2(max(0,v.y),max(4,Math.hypot(v.x,v.z)))/D
     const lean=mix(57,clamp(80-climb,16,72),u)
     const base=roll(-13*bank+h*4*u).multiply(pitch(lean))
@@ -1109,6 +1199,9 @@ export function acrobat({rig,root,uniforms}) {
     const back=base.clone().multiply(pitch(mix(27,-14+5*settle,u))).multiply(yaw(-h*6*u))
     const head=roll(-6*bank).multiply(pitch(mix(34,lean-55,u))).multiply(yaw(11*bank))
     pelvis.set(-h*.015,mix(.63,.94,u),-.05)
+    // Out of a hard landing the motor is already on its way up. The hips
+    // stay down by the roof for the first ticks and then overtake it.
+    if(held) pelvis.y-=held*min(1.3,max(0,v.y)*beat.age)*(1-smooth(.03,.12,beat.age))
     spine(hip,back,head)
     leg(h,base,mix(97,-19+6*settle,u),7,5,mix(127,6+9*settle,u),mix(-8,39,u),4)
     leg(-h,base,mix(106,-3+13*settle,u),8,7,mix(132,17+24*settle,u),mix(-5,35,u),-4)
@@ -1154,7 +1247,8 @@ export function acrobat({rig,root,uniforms}) {
   // the opposite palm on the roof, the free arm thrown back, then the eyes
   // come up first.
   function threePoint(age,h,depth,rise) {
-    const low=smooth(0,.085,age)*(1-rise)
+    // Down at once: the picture holds the frame of the impact.
+    const low=smooth(-.05,.017,age)*(1-rise)
     const up=smooth(.17,.36,age)
     pelvis.set(-h*.04*low,mix(.86,.455-.04*depth,low),-.07*low)
     const hip=roll(-h*7*low).multiply(pitch(8+27*low)).multiply(yaw(h*18*low))
@@ -1207,6 +1301,8 @@ export function acrobat({rig,root,uniforms}) {
     const abort=somersault && (descend || (action.touchdown??Infinity)<.43)
     const move=action.move||null
     const change=abort || hoist!==riding || mode!==action.mode || (reach!==0 && reach!==hand) || move!==lastMove
+    if(action.mode!=='jump') kickSide=0
+    else if(lastMove==='wallrun' && move!=='wallrun') kickSide=wallSide
     lastMove=move
     if(reset) nextTurn=surfaced=-Infinity
     if(!reset && mode==='swim' && action.mode==='jump')surfaced=t
@@ -1323,6 +1419,7 @@ export function acrobat({rig,root,uniforms}) {
       const expression=swim(t,dt,reset||change,v,bank,action)
       ;({aimX,aimY,furrow,drag,jolt}=expression)
     } else if((move==='zip' || move==='point') && action.anchor) zip(action.moveAge??age,v,action,beat,move==='point')
+    else if(move==='wallrun' && action.runWall) wallrun(dt,reset||change,v,action)
     else if(hoist) ascend(age,dt,first,v,action,beat)
     else if(mode==='swing') {
       const tension=action.tension??1
@@ -1343,6 +1440,11 @@ export function acrobat({rig,root,uniforms}) {
       v.y=falling
       floatPose(t,v,action,beat)
       if(move==='launch') overlay(1-smooth(.3,.58,beat.age),spring,beat,v)
+      else if(mode==='jump' && kickSide) overlay(1-smooth(.2,.42,beat.age),kick,beat,v)
+      else if(mode==='jump' && rig.rebound>0) {
+        const held=rig.rebound
+        overlay(held*(1-smooth(.15,.34,beat.age)),(b,w)=>spring(b,w,held),beat,v)
+      }
     }
     look.set(aimX,aimY,look.z,furrow)
     const pace=v.length()

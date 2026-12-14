@@ -9,7 +9,8 @@ import frag from './wash.frag?raw'
 
 export function paintStudio(ctx) {
   const u=ctx.u
-  u.strokeSheet={value:paper()}
+  // A stage that already has the sheet (a worker's stand-in) keeps it.
+  u.strokeSheet??={value:paper()}
   const array=()=>Array.from({length:6},()=>new T.Vector4())
   u.lightCount={value:0}
   u.lantern={value:array()}

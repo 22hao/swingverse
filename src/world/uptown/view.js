@@ -1,4 +1,5 @@
 import { Box3, DynamicDrawUsage, Frustum, Matrix4 } from 'three'
+import { attachment } from '../attach.js'
 
 // Silhouette, in bins of azimuth and increasing horizontal distance. Each
 // cell is a lower bound on the angle up to an opaque roof, so it is safe
@@ -157,7 +158,8 @@ function tree(parts) {
 // Leave the complete mesh in place for the static shadow bake. Each
 // material then gets one compact draw list, rebuilt only on visibility
 // changes. The vertex data stays immutable and can be released on upload.
-function page(mesh,sections,frustum,sky) {
+// Measured where the mesh is built; paged on the stage.
+function survey({mesh,sections}) {
   const g=mesh.geometry
   const groups=[[],[],[],[]]
   for(const section of sections) {
@@ -175,6 +177,11 @@ function page(mesh,sections,frustum,sky) {
     s.offset=-1
     s.show=-1
   }
+  return {mesh,sections,roots,src}
+}
+
+function page({mesh,sections,roots,src},frustum,sky) {
+  const g=mesh.geometry, index=g.index
   let frame=0,prior=0,count,changed,reach=1
   const planes=frustum.planes
   function visit(q,p,mask) {
@@ -228,7 +235,18 @@ function page(mesh,sections,frustum,sky) {
   }
 }
 
+// Collect the elevations of one build, then hook them up on the stage. A
+// section keeps only the plain measurements of the front it faces.
+const plain=f=>f&&{x:f.x,z:f.z,nx:f.nx,nz:f.nz,width:f.width,r:f.r&&{base:f.r.base,top:f.r.top}}
 export function sightlines(ctx,sites) {
+  const sheets=[]
+  return {
+    watch:(mesh,sections)=>{sheets.push({mesh,sections:sections.map(s=>({...s,front:plain(s.front)}))})},
+    done:()=>look(ctx,sites.map(({x,z,w,d,top})=>({x,z,w,d,top})),sheets)
+  }
+}
+
+const look=attachment('uptown sightlines',(ctx,sites,sheets)=>{
   const view=new Matrix4(), last=new Matrix4(), frustum=new Frustum(), sky=horizon(sites)
   const pages=[]
   let detail=1
@@ -242,5 +260,5 @@ export function sightlines(ctx,sites) {
     sky.set(camera.position)
     for(const render of pages)render(camera.position,k)
   })
-  return (mesh,sections)=>pages.push(page(mesh,sections,frustum,sky))
-}
+  for(const sheet of sheets)pages.push(page(sheet,frustum,sky))
+},(sites,sheets)=>[sites,sheets.map(survey)])

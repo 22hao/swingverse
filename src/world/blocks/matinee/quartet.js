@@ -1,5 +1,6 @@
 import {DynamicDrawUsage,ShapeUtils,Vector2} from 'three'
 import {Batch} from '../../batch.js'
+import {attachment} from '../../attach.js'
 import {afterHours,session} from '../../../sound/scene.js'
 
 // Shadow play behind the ground-glass sash. Each drawing is cut in the
@@ -102,6 +103,11 @@ function musicians(b) {
 export function quartet(ctx) {
   const b=new Batch(),parts=musicians(b)
   const band=b.build(ctx,{name:'The late set',dynamic:true,shadow:false})
+  play(ctx,band,parts)
+}
+
+// The drawings move on the stage, in time with the score.
+const play=attachment('late set',(ctx,band,parts)=>{
   const positions=band.geometry.attributes.position
   positions.setUsage(DynamicDrawUsage)
   const original=positions.array.slice()
@@ -166,4 +172,4 @@ export function quartet(ctx) {
     const tick=Math.floor((t+(ctx.scoreOffset??0))*16)
     if(tick!==last)pose((last=tick)/16)
   })
-}
+})

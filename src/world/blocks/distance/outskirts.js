@@ -6,7 +6,8 @@ import { avenue } from './avenue.js'
 import { skylineBlock } from './skyline.js'
 import { distantAir } from './dissolve.js'
 import { slipways } from './slipways.js'
-import { vast } from './vast.js'
+import { vast,boxed } from './vast.js'
+import { attachment } from '../../attach.js'
 import { annex } from '../../street/map.js'
 
 // Allow the whole orbit of the camera around a player at any edge.
@@ -65,6 +66,11 @@ function strip(ctx,material,pieces,near){
     for(let j=r.first;j<r.end;j++)r.box.expandByPoint(p.fromBufferAttribute(position,indices[j]))
   }
   if(near)streetIndices(geometry,ranges)
+  return {mesh,ranges,near}
+}
+
+function trimmed({mesh,ranges,near}){
+  const {geometry}=mesh
   return (frustum,camera)=>{
     const skip=near && geometry.boundingBox.distanceToPoint(camera.position)>328*camera.projectionMatrix.elements[5]
     let first=Infinity,last=0
@@ -139,6 +145,13 @@ export function outskirts(ctx,atlas,washes,tiles){
     }
     banks.push(strip(ctx,material,row,true),strip(ctx,material,district,false))
   }
+  view(ctx,skyline,banks)
+}
+
+// The outer city follows the camera on the stage: each bank shows only the
+// parts in view, and the haze only when the horizon is.
+const view=attachment('outskirts',(ctx,skyline,banks)=>{
+  const trims=banks.map(bank=>bank.ranges?trimmed(bank):boxed(bank))
   const frustum=new Frustum(),clip=new Matrix4()
   ctx.tick((t,dt,camera)=>{
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth)
@@ -148,6 +161,6 @@ export function outskirts(ctx,atlas,washes,tiles){
     const w=1/projection[0],h=1/projection[5],span=Math.hypot(1,w,h)
     const extent=Math.abs(world[1])*w+Math.abs(world[5])*h
     skyline.visible=-world[9]+extent>=-.16*span && -world[9]-extent<=.063*span
-    for(const trim of banks)trim(frustum,camera)
+    for(const trim of trims)trim(frustum,camera)
   })
-}
+})

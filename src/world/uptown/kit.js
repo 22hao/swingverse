@@ -37,14 +37,15 @@ export function makeKit(ctx,sites=lots()) {
   }
   const {wall,finish}=cladding(ctx,layer,draw)
   function build() {
-    const watch=sightlines(ctx,sites)
+    const view=sightlines(ctx,sites)
     for(const [name,{b,options,sections}] of layers) {
       if(!b.indexCount)continue
       const mesh=b.build(ctx,options)
       finish(name,mesh)
-      watch(mesh,sections)
+      view.watch(mesh,sections)
     }
     layers.clear()
+    view.done()
   }
   return {ctx,lots:sites,draw,face,layer,wall,build}
 }

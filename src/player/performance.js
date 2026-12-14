@@ -194,6 +194,8 @@ export function freeFlight({spine,pelvis,leg,arm,pitch,yaw,roll,prepare}) {
     const rebound=Math.min(1,beat.chain*.6)
     const stretch=1-.42*smooth(10,3,y)*(edge||released?0:1)
     const settle=brake*(1-.9*smooth(0,5,v.y))
+    // A long drop is met with the knees already giving and the chest over them.
+    const gather=settle*smooth(22,42,-v.y)*smooth(.2,.06,action.touchdown??Infinity)
     const open=1-settle
     const pace=age+speedUp
     const duration=.164+.061*z+(style===1?-.026:0)
@@ -223,7 +225,7 @@ export function freeFlight({spine,pelvis,leg,arm,pitch,yaw,roll,prepare}) {
     const anticipation=smooth(4,-4,v.y)
     const balance=fast*fall
     const lean=mix(mix(torso[0]+6*fast-(still?6:0)+4*rebound,
-      33+42*fast,fall),18+4*rush,settle)
+      33+42*fast,fall),18+4*rush,settle)+17*gather
     const banked=(torso[1]+tilt*5+wind*4*drop)*open
     const cant=h*banked-side*21*open
     const turn=torso[2]+6*tilt-7*rebound-4*rush
@@ -235,8 +237,8 @@ export function freeFlight({spine,pelvis,leg,arm,pitch,yaw,roll,prepare}) {
       .4*lean-22+19*anticipation),12,settle))).multiply(yaw(15*side+h*torso[4]*open))
     const lift=sin(PI*sat(pace/.39))
     pelvis.set(-h*(.032+.021*tilt)*open,
-      mix(.899+.03*lift+.022*wind*drop,.84-.025*smooth(0,1.28,speed),settle),
-      mix(-.064*fast-.096*balance,-.054,settle))
+      mix(.899+.03*lift+.022*wind*drop,.84-.025*smooth(0,1.28,speed),settle)-.21*gather,
+      mix(-.064*fast-.096*balance,-.054,settle)-.05*gather)
     spine(hip,chest,head)
 
     const heel=sin(PI*sat((pace-.128)/.41))

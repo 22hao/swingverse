@@ -11,6 +11,7 @@
 //   point    swing     acrobat zip(), arriving   anchor (the perch), hand
 //   corner   swing     acrobat swing(), banked   anchor (the corner), hand, tension
 //   launch   jump      acrobat spring()          velocity
+//   wallrun  air       acrobat wallrun()         runWall (the wall's normal), velocity
 //   perch    ground    the wind-up crouch
 //   skid     ground    movement, braking legs    velocity
 //   roll     land      acrobat tumble()          velocity
@@ -22,6 +23,7 @@ export const moves = {
   point:  {as:'swing', when:onLine},
   corner: {as:'swing', when:onLine},
   launch: {when:a=>a.mode==='jump' || a.mode==='air'},
+  wallrun:{when:a=>a.mode==='air' && !!a.runWall},
   perch:  {when:onFoot},
   skid:   {when:onFoot},
   roll:   {when:onFoot}
@@ -80,6 +82,7 @@ export function director() {
     else if (last==='point' && !move) perched = true
     view.move = last = move
     view.windup = action.windup || move==='perch' || perched
+    view.perched = perched
     return view
   }
 }

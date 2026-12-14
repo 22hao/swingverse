@@ -19,6 +19,7 @@
     "test:footing": "vite build --mode capture && node scripts/replay.mjs --footing --size 800x450",
     "test:race": "vite build --mode capture && node test/race.mjs",
     "test:course": "vite build --mode capture && node test/course.mjs",
+    "test:offload": "vite build --mode capture && node test/offload.mjs",
     "capture": "vite build --mode capture",
     "edge": "npm run pack && vite build --mode edge",
     "deploy": "npm run edge && npx wrangler@4.173.1 deploy"

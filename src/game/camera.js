@@ -33,8 +33,7 @@ export function createLens(camera,motor,ctx={}){
   const up=new Vector3(),right=new Vector3(),centre=new Vector3()
   let shield,height,ground,shock,lastYaw,captured=false,panRate,tiltSpeed,reachSpeed,bankLimit
   let rush,plunge,curl,previousProbe,tip,following,override,reframe,stepHeight
-  let sag,ease,grab,line,lineAge,heed,regard,cap,slack
-  const rushAt=new Vector3()
+  let sag,ease,grab,line,lineAge,heed,regard,slack,bend,duck,roof,roofed,span,below,aloft
   const lens={look,reset,update,yaw:0,pitch:0,focus:5.24,flight:0,speed:0}
 
   function reset(state={}){
@@ -47,8 +46,9 @@ export function createLens(camera,motor,ctx={}){
     panRate=tiltSpeed=reachSpeed=0
     nudge.set(0,0,0)
     rush=plunge=curl=tip=reframe=0
-    sag=ease=grab=lineAge=heed=regard=slack=0
-    cap=maxPitch
+    sag=ease=grab=lineAge=heed=regard=slack=bend=duck=roofed=roof=aloft=0
+    below=false
+    span=6
     line=null
     following=override=false
     captured=false
@@ -195,36 +195,97 @@ export function createLens(camera,motor,ctx={}){
     const focusRate=incline>tip?(tip<0?4.15:3.31):5.35+1.75*pull
     tip+=clamp(approach(tip,incline,focusRate,dt)-tip,-(1.81+.48*pull)*dt,1.49*dt)
     // A long fall tips the view steeply down, at the street. In a race the
-    // way on is ahead: hold the next mark, and the skyline with it, inside
-    // the upper part of the frame. Like the tip, this turns the eye only:
-    // the heading, the steering and the choice of anchor stay the
-    // player's, and a hand on the view takes it straight back.
+    // way on is ahead: hold the next mark inside a band of the frame, under
+    // its upper edge and over the figure's head. Like the tip, this turns
+    // the eye only: the heading, the steering and the choice of anchor stay
+    // the player's, and a hand on the view takes it straight back.
     let keen=0
+    aloft=aerial?aloft+dt:0
     if(mark&&!instant&&aerial){
       const from=camera.position
       const mx=mark.x-from.x,mz=mark.z-from.z
-      const ahead=-(mx*sy+mz*cy)
-      // The middle seven tenths of the frame's height.
-      const half=Math.atan(.7*Math.tan(camera.fov*Math.PI/360))
-      const limit=max(.3,half-Math.atan2(mark.y-from.y,max(ahead,20)))
-      // Take up a first mark where it is. A new one, somewhere else, is
-      // a jump to spread over the next moments.
-      if(regard<.01)slack=0
-      else if(abs(limit-cap)>.04)slack+=cap-limit
-      cap=limit
-      // A mark off to the side or behind is the player's to turn to.
-      keen=smoothstep(ahead/max(Math.hypot(mx,mz),.001),.2,.62)*smoothstep(pitchRest,.36,1.18)
+      const away=Math.hypot(mx,mz)
+      // How far the mark stands above the eye's own level. Taken over the
+      // ground between them, it reads the same before a turn toward the
+      // mark as after it.
+      const rise=Math.atan2(mark.y-from.y,max(away,20))
+      const frame=Math.tan(camera.fov*Math.PI/360)
+      const view=pitch+tip
+      // Too late to matter in the last moment before it: fly through on
+      // a steady view.
+      if(regard<.01||away>.35*max(planar,20)){
+        // No higher than seven tenths of the way up: a mark far below lifts
+        // the eye out of a dive, and one overhead tips it back. Close to,
+        // a ring is large: its middle comes down so its top stays in.
+        const high=.7-.2*(1-smoothstep(away,40,110))
+        let want=min(0,max(-.4,Math.atan(high*frame)-rise)-view)
+        // No lower than just over the head: a ring is flown through, and
+        // its opening has to show past the figure. Not for one passing
+        // underneath, which a look straight down would only chase.
+        // Far off and almost straight down when it is first seen, it cannot
+        // be lifted over the head: it shows under the shoes instead, until
+        // it can.
+        if(want===0&&!captured){
+          const over=Math.atan(.4*frame)-rise
+          below=Math.hypot(away,mark.y-from.y)>70&&(below?over>1.05:regard<.01&&over>1.15)
+          // A look straight down makes her a dot on the street. It is kept
+          // for a fall and for a mark she is closing on, which has to show
+          // past her to be flown through. Hanging or climbing over a mark,
+          // the view stays off the plan and the arrow at the frame's edge
+          // points the way down.
+          const closing=(mx*v.x+mz*v.z)/max(away,1)
+          const deep=.8+.35*max(smoothstep(-v.y,12,30),smoothstep(closing,8,24))
+          want=below?min(deep,Math.atan(-.45*frame)-rise)-view
+            :max(0,min(deep,over)-view)*(1-smoothstep(-rise,.8,1.1)*(1-smoothstep(away,30,70)))
+          // Stepping off an edge is not yet a flight: the look down comes
+          // in over the first second in the air, not as the feet leave.
+          if(want>0)want*=smoothstep(aloft,.3,1.2)
+        }else below=false
+        // With the mouse captured the pitch is the player's own choice: take
+        // back no more than the fall added to it.
+        if(captured)want=max(want,-max(0,tip))
+        // Take up a first mark where it is. A new one, somewhere else, is
+        // a jump to spread over the next moments.
+        if(regard<.01)slack=0
+        else if(abs(want-bend)>.04)slack+=bend-want
+        bend=want
+      }
+      // A mark behind is the player's to turn to.
+      keen=smoothstep(-(mx*sy+mz*cy)/max(away,.001),.1,.55)*smoothstep(pitchRest,.36,1.18)
     }
     regard=instant?0:approach(regard,keen,keen>regard?6:3.5,dt)
     slack=approach(slack,0,3,dt)
-    const view=pitch+tip
-    // With the mouse captured the pitch is the player's own choice: take
-    // back no more than the fall added to it.
-    const turn=max(min(0,cap+slack-view),captured?-max(0,tip):-Infinity)
     // However the mark moves, the eye turns no faster than a head.
-    heed=instant?0:heed+clamp(turn*regard-heed,-2.6*dt,2.6*dt)
+    heed=instant?0:heed+clamp((bend+slack)*regard-heed,-2.6*dt,2.6*dt)
     if(abs(heed)<1e-6)heed=0
-    const sight=pitch+tip+heed
+    // A race can lead under a bridge deck or an elevated track. Look for
+    // what will be overhead in the next moments and bring the eye down
+    // under it beforehand, where it keeps the gap in view. Left high, the
+    // boom meets the deck and can only pull in to a close-up.
+    let cover=Infinity
+    if((mark||roofed>0)&&!instant&&aerial&&speed>15){
+      for(let i=0;i<3;i++){
+        const seconds=i*.2
+        feet.set(p.x+v.x*seconds,p.y+1.2+v.y*seconds,p.z+v.z*seconds)
+        if(i){
+          // A wall in the way is not a ceiling.
+          end.set(p.x,p.y+1.2,p.z)
+          const run=end.distanceTo(feet)
+          if(motor.cast(end,feet,.2)<run-.001)break
+        }
+        end.copy(feet);end.y+=7
+        const gap=motor.cast(feet,end,.2)
+        if(gap<6.99)cover=min(cover,gap)
+      }
+    }
+    if(cover<Infinity){
+      roof=Math.asin(clamp((cover-.3)/span,-.25,1))
+      // The eye trails the figure out from under it.
+      roofed=span/max(planar,10)+.12
+    }else roofed-=dt
+    duck=instant?0:duck+clamp((roofed>0?min(0,roof-pitch-tip-heed):0)-duck,-3.2*dt,1.6*dt)
+    if(abs(duck)<1e-6)duck=0
+    const sight=pitch+tip+heed+duck
     const close=1-smoothstep(zoom,1.3,3.85)
     const portrait=1-smoothstep(camera.aspect,.58,1.49)
     const sprint=smoothstep(planar,8,17.4)*(1-flight)*(swim?0:1)
@@ -290,6 +351,7 @@ export function createLens(camera,motor,ctx={}){
     const momentum=clamp(panRate*.75+.25*rotating,-4,4)
     lastYaw=yaw
     const length=want-slide
+    span=length
     // A low, nearly horizontal orbit at the waterline. Let the user look
     // up again as soon as the camera will clear a crest.
     function floorAngle(){
@@ -486,6 +548,8 @@ export function createLens(camera,motor,ctx={}){
     // rising onto the canvas just before the runner drops under it.
     const canopy=v.y<0&&a.mode==='air'?smoothstep(p.distanceTo(motor.position),.05,.8):0
     if(canopy&&v.y< -6&&sight+tilt>.4)target=sight
+    // Under a deck there is nothing to gain by rising to look over it.
+    if(duck< -.02)target=sight
     const desired=min(maxPitch-sight,max(0,target-sight))
     if(desired>tilt)wait=.059
     else wait-=dt
@@ -691,13 +755,6 @@ export function createLens(camera,motor,ctx={}){
     lens.rise=angle-reframe
     lens.arm=arm
     camera.updateMatrixWorld()
-    // At the peak of a run the picture draws its speed lines toward
-    // where she is heading, for as long as the peak lasts.
-    const peak=ctx.actor?.pace?.peak??0
-    if(peak>.05&&aerial&&speed>12&&ctx.flourish){
-      rushAt.copy(v).multiplyScalar(60/speed).add(camera.position)
-      ctx.flourish('lines',rushAt,.62*peak)
-    }
   }
   reset()
   return lens
