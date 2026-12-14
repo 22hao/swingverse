@@ -1,7 +1,7 @@
 // Leaderboard names: what a player may type and what the board will accept.
 // The game uses it to tidy the name field and the Worker runs the same checks
 // again on every name it stores. The refused words are in words.js.
-import { anywhere, whole } from './words.js'
+import { anywhere, spared, whole } from './words.js'
 
 export const shortest = 3, longest = 12
 
@@ -15,6 +15,7 @@ export const tidy = raw => fold(raw).replace(/[^A-Za-z0-9 _-]+/g,'').replace(/^ 
 const stretch = word => word.replace(/(.)(?=(.?))/g,(m,c,next)=>c === next ? c : c+'+')
 const inside = new RegExp(anywhere.map(stretch).join('|'))
 const exact = new RegExp('^(?:'+whole.map(stretch).join('|')+')$')
+const spare = new RegExp('^(?:'+spared.join('|')+')')
 // Not a place for adverts, links or pretending to speak for the game.
 const links = /https?|^www|dotcom|dotgg|dotnet|dotorg|discord|telegram|onlyfans|whatsapp/
 const linkEnd = /^www[ _-]|[ _-](?:dot[ _-]?)?(?:com|net|org|gg|io|xyz|ly|tv)$/
@@ -29,16 +30,20 @@ export const plain = name => squash(String(name).toLowerCase())
 
 // A name is read several ways: digits as letters, with 1 as i and then as l,
 // the same with digits at the ends of a word left off, and digits as gaps
-// between words. Words end at anything but a letter and where camelCase
-// starts a new one. Each word is checked against the whole list, and all the
-// letters run together against both lists.
+// between words; and each of those again with v read as u. Words end at
+// anything but a letter and where camelCase starts a new one. Each word is
+// checked against the whole list, and all the letters run together against
+// both lists, with a spared real word that starts a word taken out for the
+// anywhere one.
 function foul(raw) {
   const humps = fold(raw).replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase()
   const ends = humps.replace(/(?<![a-z\d@$])\d+|\d+(?![a-z\d@$])/g,' ')
   const read = (text,one) => text.replace(/[\d@$]/g,c=>c === '1' ? one : leet[c])
-  for (const text of [humps,ends].flatMap(text=>['i','l'].map(one=>read(text,one))).concat(humps)) {
+  const texts = [humps,ends].flatMap(text=>['i','l'].map(one=>read(text,one))).concat(humps)
+  for (const text of texts.concat(texts.map(text=>text.replace(/v/g,'u')))) {
     const words = text.split(/[^a-z]+/).filter(Boolean), joined = words.join('')
-    if (inside.test(joined) || exact.test(joined) || words.some(word=>exact.test(word))) return true
+    if (inside.test(words.map(word=>word.replace(spare,' ')).join('')) || exact.test(joined) || words.some(word=>exact.test(word)))
+      return true
   }
   return false
 }

@@ -8,6 +8,24 @@ const uuid=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 const day=86400000
 const date=ms=>new Date(ms).toISOString().slice(0,10)
 const rows=50, deep=1000
+// The physics version a run was set on, as the game reports it, or null.
+const physicsOf=p=>typeof p.physics==='string'&&/^\d{1,3}(\.\d{1,3}){0,3}$/.test(p.physics)?p.physics:null
+// A run goes into both boards at once. Each row keeps the splits, input and
+// physics of its best time. A database made before rows recorded their
+// physics keeps working, without it, until its column is added: see
+// "Race leaderboard" in README.md.
+const store=withPhysics=>{
+  const fields=['route','board','player_id','name','time_cs','splits','input_type','run','hidden','set_at','changed_at',
+    ...withPhysics?['physics']:[]]
+  const marks='('+fields.map(()=>'?').join(',')+')'
+  const best=field=>`${field}=CASE WHEN excluded.time_cs<race_times.time_cs THEN excluded.${field} ELSE race_times.${field} END`
+  return `INSERT INTO race_times (${fields.join(',')}) VALUES ${marks},${marks}
+    ON CONFLICT(route,board,player_id) DO UPDATE SET
+      name=excluded.name,run=excluded.run,changed_at=excluded.changed_at,hidden=MAX(race_times.hidden,excluded.hidden),
+      ${['splits','input_type','set_at',...withPhysics?['physics']:[]].map(best).join(',\n      ')},
+      time_cs=MIN(race_times.time_cs,excluded.time_cs)`
+}
+const insert=store(true),legacy=store(false)
 // A ticket is good for two hours, a run may take up to an hour, and a
 // browser may post every few seconds.
 const tokenLife=7200000, slowest=360000, pause=8
@@ -164,8 +182,9 @@ const forms=name=>[plain(name),...['i','l'].map(one=>plain(name).replace(/\d/g,d
 
 async function submit(p,db,now,limiter){
   if(p?.route!==version)return json(400,{error:'version',route:version})
+  // A page loaded before runs recorded their physics sends none.
   if(p?.v!==1||typeof p.id!=='string'||!uuid.test(p.id)||
-    !['keyboard','touch','gamepad'].includes(p.input)||Object.keys(p).length!==7)return json(400,{error:'run'})
+    !['keyboard','touch','gamepad'].includes(p.input)||Object.keys(p).length!==7+('physics' in p))return json(400,{error:'run'})
   const named=check(p.name)
   if(named.error)return json(422,{error:'name',reason:named.error})
   if(!plausible(p.splits))return json(400,{error:'run'})
@@ -188,15 +207,13 @@ async function submit(p,db,now,limiter){
   if(mine.results.some(r=>seconds-r.changed_at<pause))return json(429,{error:'busy'})
   const hidden=+(shut||mine.results.some(r=>r.hidden))
   const row=name=>[version,name,player,named.name,time,JSON.stringify(p.splits),p.input,start.run,hidden,seconds,seconds]
-  await db.prepare(`INSERT INTO race_times
-    (route,board,player_id,name,time_cs,splits,input_type,run,hidden,set_at,changed_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?),(?,?,?,?,?,?,?,?,?,?,?)
-    ON CONFLICT(route,board,player_id) DO UPDATE SET
-      name=excluded.name,run=excluded.run,changed_at=excluded.changed_at,hidden=MAX(race_times.hidden,excluded.hidden),
-      splits=CASE WHEN excluded.time_cs<race_times.time_cs THEN excluded.splits ELSE race_times.splits END,
-      input_type=CASE WHEN excluded.time_cs<race_times.time_cs THEN excluded.input_type ELSE race_times.input_type END,
-      set_at=CASE WHEN excluded.time_cs<race_times.time_cs THEN excluded.set_at ELSE race_times.set_at END,
-      time_cs=MIN(race_times.time_cs,excluded.time_cs)`).bind(...row(today),...row('all')).run()
+  const physics=physicsOf(p)
+  try{
+    await db.prepare(insert).bind(...row(today),physics,...row('all'),physics).run()
+  }catch(error){
+    if(!/physics/.test(String(error?.message)))throw error
+    await db.prepare(legacy).bind(...row(today),...row('all')).run()
+  }
   // Clear a few old daily boards on a browser's first time of the day.
   if(!old[today])await db.prepare(`DELETE FROM race_times WHERE board<? AND rowid IN
     (SELECT rowid FROM race_times WHERE board<? LIMIT 200)`).bind(date(now-keep*day),date(now-keep*day)).run().catch(()=>{})

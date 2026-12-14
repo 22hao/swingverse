@@ -2,7 +2,7 @@
 // database behind the Worker the board reports itself absent and the race
 // keeps to local best times. A finished run is sent from its results card,
 // under the player's name; nothing about a player is sent before.
-import { version } from './course.js'
+import { version, physics } from './course.js'
 import { check } from './names.js'
 
 const racerKey = 'swing-racer'
@@ -149,7 +149,7 @@ export function leaderboard() {
           reply = {status:0,data:{error:status === 'stale' ? 'version' : 'offline'}}
           break
         }
-        reply = await call('/race/submit',{v:1,route:version,id,name,token:result.ticket,splits:result.splits,input})
+        reply = await call('/race/submit',{v:1,route:version,id,name,token:result.ticket,splits:result.splits,input,physics})
         // A ticket from before a server restart, or two hours old: a new one.
         if (reply.data?.error !== 'token') break
         result.ticket = null

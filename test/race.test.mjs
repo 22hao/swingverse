@@ -521,13 +521,98 @@ test('play counts take every ring start, finish and share, and an older database
   }
 })
 
-test('the course version follows the movement version',async()=>{
+test('the board keeps its key when the movement changes, and so do the floors',async()=>{
   const {readFileSync}=await import('node:fs')
-  const {physics}=await import('../src/game/routes/course.js')
+  const course=await import('../src/game/routes/course.js')
   const motor=readFileSync(new URL('../src/game/motor.js',import.meta.url),'utf8')
-  assert.equal(motor.match(/PHYSICS_VERSION\s*=\s*'([^']+)'/)?.[1],physics,
-    'Copy PHYSICS_VERSION into course.js: boards and best times are kept per version')
-  assert.ok(version.endsWith('-p'+physics))
+  assert.equal(motor.match(/PHYSICS_VERSION\s*=\s*'([^']+)'/)?.[1],course.physics,
+    'Copy PHYSICS_VERSION into course.js: each board row records the physics it was set on')
+  // The key is a constant of its own, the one every board and stored best
+  // has used since it was made. A physics change leaves it alone.
+  assert.equal(version,'loop-15-p2.5')
+  const source=readFileSync(new URL('../src/game/routes/course.js',import.meta.url),'utf8')
+  const other=await import('data:text/javascript,'+encodeURIComponent(
+    source.replace(/export const physics = '[^']*'/,"export const physics = '9.9'")))
+  assert.equal(other.physics,'9.9')
+  assert.equal(other.version,version)
+  // The server's floors come from the course and topSpeed only.
+  assert.deepEqual([other.fastest,other.fastestRun,other.topSpeed,other.pace],
+    [course.fastest,course.fastestRun,course.topSpeed,course.pace])
+  // They sit far above anything the movement can do in the air.
+  const cap=Number(motor.match(/v\.clampLength\(0,(\d+)\)/)?.[1])
+  assert.ok(cap>0&&cap<=.6*course.topSpeed,'the floors must stay far beyond the movement\'s top speed')
+})
+
+test('a run records the physics it was set on, and keeps the board without it',async()=>{
+  const {run,rows,skip,sql,board}=site()
+  const physics=id=>rows().filter(r=>r.player_id===id).map(r=>r.physics)
+  const a=uuid(),b=uuid(),c=uuid()
+  assert.equal((await run(a,'Rook',5000,{physics:'2.6'})).status,200)
+  assert.deepEqual(physics(await digest(a)),['2.6','2.6'])
+  // A page from before runs recorded their physics sends none.
+  skip(10000)
+  assert.equal((await run(b,'Wren',5100)).status,200)
+  assert.deepEqual(physics(await digest(b)),[null,null])
+  // Anything that is not a short version is stored as unknown, never refused.
+  for(const bad of ['2.6; DROP TABLE race_times','abc','1.2.3.4.5','12345',' 2.6','',2.6,null,{},['2.6']]){
+    skip(10000)
+    const r=await run(c,'Heron',5200,{physics:bad})
+    assert.equal(r.status,200,JSON.stringify(bad))
+    assert.deepEqual(physics(await digest(c)),[null,null],JSON.stringify(bad))
+  }
+  // The physics follows the row's best time, as its splits do.
+  skip(10000)
+  await run(a,'Rook',5500,{physics:'2.7'})
+  assert.deepEqual(physics(await digest(a)),['2.6','2.6'])
+  skip(10000)
+  await run(a,'Rook',4800,{physics:'2.7'})
+  assert.deepEqual(physics(await digest(a)),['2.7','2.7'])
+  assert.equal(rows().length,6)
+  // Two keys more than a run has are still refused.
+  skip(10000)
+  assert.equal((await run(a,'Rook',4700,{physics:'2.7',extra:1})).status,400)
+  // A database made before the column: the run still goes on the board.
+  sql.exec('ALTER TABLE race_times DROP COLUMN physics')
+  skip(10000)
+  const r=await run(a,'Rook',4600,{physics:'2.7'})
+  assert.equal(r.status,200)
+  assert.deepEqual(r.data.best,{day:4600,all:4600})
+  skip(10000)
+  assert.equal((await run(uuid(),'Kestrel',4500)).status,200)
+  assert.equal(rows().length,8)
+  assert.ok(rows().every(r=>!('physics' in r)))
+  const {data}=await board()
+  assert.deepEqual(data.boards.all.rows.map(r=>[r.name,r.time]),
+    [['Kestrel',4500],['Rook',4600],['Wren',5100],['Heron',5200]])
+})
+
+test('only a missing physics column falls back; any other failure answers busy',async()=>{
+  const {run,rows,env}=site()
+  const db=env.PLAY,tried=[]
+  env.PLAY={prepare:q=>{
+    if(!q.startsWith('INSERT INTO race_times'))return db.prepare(q)
+    tried.push(q.includes('physics'))
+    return {bind:()=>({run:async()=>{throw new Error('D1_ERROR: database is locked: SQLITE_BUSY')}})}
+  }}
+  assert.deepEqual(await run(uuid(),'Rook',5000,{physics:'2.6'}).then(r=>[r.status,r.data]),[503,{error:'busy'}])
+  assert.deepEqual(tried,[true])
+  assert.deepEqual(rows(),[])
+})
+
+test('boards and tickets made before a physics change still work after it',async()=>{
+  // Rows set under the board's key before the physics was recorded, as the
+  // live board holds them, are served as they are; a ticket asked for with
+  // the same key is good for a run that records the new physics.
+  const {call,sql,run,rows,board}=site()
+  const key='loop-15-p2.5'
+  sql.prepare(`INSERT INTO race_times (route,board,player_id,name,time_cs,splits,input_type,run,hidden,set_at,changed_at)
+    VALUES (?,'all','old','Old Hand',6000,'[]','touch','r',0,?,?)`).run(key,noon/1000-86400,noon/1000-86400)
+  const before=(await call('/race/board?route='+key)).data
+  assert.deepEqual(before.boards.all.rows,[{name:'Old Hand',time:6000,date:'2026-12-11'}])
+  const {data:{token}}=await call('/race/start',{v:1,route:key})
+  assert.equal((await run(uuid(),'Rook',5000,{physics:'2.6',token})).status,200)
+  assert.deepEqual((await board()).data.boards.all.rows.map(r=>[r.name,r.time]),[['Rook',5000],['Old Hand',6000]])
+  assert.deepEqual(rows().filter(r=>r.board==='all').map(r=>[r.name,r.physics]),[['Rook','2.6'],['Old Hand',null]])
 })
 
 test('the game shows the all-time board, and the summit reads its record',async()=>{

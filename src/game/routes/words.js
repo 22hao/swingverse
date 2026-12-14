@@ -8,20 +8,27 @@
 const turn = s => s.replace(/[a-z]/g,c=>String.fromCharCode((c.charCodeAt(0)-84)%26+97))
 const list = s => turn(s.trim()).split(/\s+/)
 
-// Slurs, hate terms and words no ordinary name contains: refused anywhere
-// in a name, even across spaces. Keep these long enough that a real name
-// never holds one by chance.
+// Slurs, hate terms and words no ordinary word or name contains: refused
+// anywhere in a name, even across spaces. Each was checked against an
+// English dictionary and long lists of first names and surnames; the real
+// ones that hold an entry are spared below.
 export const anywhere = list(`
-shpx cuhpx avtt snttbg jrgonpx gbjryurnq enturnq wvtnobb genaal furznyr ergneq fcnfgvp fynagrlr
-arbanmv uvgyre xxx fjnfgvxn juvgrcbjre fvrturvy ovgpu ovngpu juber onfgneq nffubyr nefrubyr fuvgurnq
-qvpxurnq ohyyfuvg qhzonff wnpxnff jnaxre pbpxfhpx chffl phzfubg oybjwbo unaqwbo evzwbo ohxxnxr
-tnatonat tbngfr qvyqb wvmm intvan crqbcuvy cnrqbcuvy zbyrfg vaprfg ahgfnpx onyyfnpx obyybpx uragnv
-puvyqcbea`)
+shpx cuhpx spx avtt snttbg jrgonpx gbjryurnq enturnq wvtnobb genaal furznyr ergneq fcnfgvp fynagrlr
+anmv uvgyre xxx fjnfgvxn juvgrcbjre fvrturvy qnexvr cvxrl ovgpu ovngpu juber fyhg phag cbea
+jnax onfgneq nffubyr nefrubyr fuvgurnq fuvggl qvpxurnq ohyyfuvg qhzonff wnpxnff pbpxfhpx gbffre
+chffl gvggl gvggvrf phzfubg oybjwbo unaqwbo evzwbo ohxxnxr tnatonat tbngfr qvyqb wvmm intvan
+crqbcuvy cnrqbcuvy zbyrfg vaprfg ahgfnpx onyyfnpx obyybpx uragnv`)
+
+// Real words and names that hold one of the entries above. At the start of
+// a word they are read as a gap, so Scunthorpe and Nazir stay and anything
+// added to them is still checked.
+export const spared = `
+scunthorpe placunt agaporn poorness pornchai pornthip pornthep pornsak pornpan pornpimol swank twank wankel schwank
+slutsk slutzk niggard whittler ignazio inazio nazir nazim nazih nazik nazia ashkenazi eskenazi monazi phenazin snazzi`.trim().split(/\s+/)
 
 // Ordinary swear words and short slurs: refused only as a whole name or a
-// word of one, so Scunthorpe, Dickens, Cassandra and Sussex stay fine.
+// word of one, so Dickens, Cassandra, Sussex and Fukuoka stay fine.
 export const whole = list(`
-nff nffrf nefr nany nahf ohgg phz phzf pbpx pbpxf qvpx qvpxf phag phagf fuvg fuvgf fuvggl fug gvg
-gvgf gvggl gvggvrf obbo obbof frk frkl cvff cravf gjng jnax fyhg fyhgf cbea cbeab encr encrq encvfg
-pyvg ubr ubrf snt sntf ubzb qlxr fcvp puvax xvxr pbba tbbx cnxv arteb anmv anmvf wnc jbc ornare
-qnexvr zvys cevpx fgsh shx spx shd gubg xlf vfvf nmm chfl snc gbffre cbbs cvxrl fzhg crqb puvaxf`)
+nff nffrf nefr nany nahf ohgg phz phzf pbpx pbpxf qvpx qvpxf fuvg fuvgf fug gvg gvgf obbo obbof frk
+frkl cvff cravf gjng encr encrq encvfg pyvg ubr ubrf snt sntf ubzb qlxr fcvp puvax puvaxf xvxr pbba
+tbbx cnxv arteb wnc jbc ornare zvys cevpx fgsh shx shd gubg xlf vfvf nmm chfl snc cbbs fzhg crqb`)

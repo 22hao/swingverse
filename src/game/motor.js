@@ -11,8 +11,8 @@ import { zipline, ZIP } from './motion/zip.js'
 import { tether } from './motion/tether.js'
 import { stance } from './motion/stance.js'
 
-// Bumped whenever a change to the movement would alter a timed run, so
-// saved times and leaderboards can be kept apart by it.
+// Bumped whenever a change to the movement would alter a timed run. Each
+// leaderboard row records the version it was set on; boards carry over.
 export const PHYSICS_VERSION = '2.5'
 
 const G = 23.5

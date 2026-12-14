@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {check,reasons,first,second} from '../src/game/routes/names.js'
-import {anywhere,whole} from '../src/game/routes/words.js'
+import {anywhere,spared,whole} from '../src/game/routes/words.js'
 
 // The bad words are written turned by thirteen letters, as in words.js.
 const turn=s=>s.replace(/[a-z]/gi,c=>{const a=c<'a'?65:97;return String.fromCharCode((c.charCodeAt(0)-a+13)%26+a)})
@@ -12,8 +12,8 @@ test('words: short lists of lower-case words, the anywhere ones long enough to b
   assert.ok(anywhere.length>=30&&anywhere.length<=80,'anywhere '+anywhere.length)
   assert.ok(whole.length>=30&&whole.length<=100,'whole '+whole.length)
   for(const word of [...anywhere,...whole])assert.match(word,/^[a-z]+$/)
-  // Three letters anywhere only where no real name holds them.
-  assert.deepEqual(anywhere.filter(w=>w.length<4),[turn('xxx')])
+  // Three letters anywhere only where no real word or name holds them.
+  assert.deepEqual(anywhere.filter(w=>w.length<4).sort(),[turn('spx'),turn('xxx')])
   assert.equal(new Set([...anywhere,...whole]).size,anywhere.length+whole.length)
 })
 
@@ -38,11 +38,29 @@ test('names: slurs and hate terms are refused anywhere, even run into other word
   blocked([turn('Ovt avtt'),turn('Nsnttbgf'),turn('UVGYRE88'),turn('Uvg yre'),turn('e3gneq'),turn('a1ttn')])
 })
 
+test('names: words no real name holds are refused inside a word, and v reads as u',()=>{
+  blocked(turn('nivqcbeaybie|sipx|SIPX|kkanmvkk|Ovt anmv|anmv4rire|ovtphagsnpr|vgfjnaxre|jnaxl|fyhgsnpr|cbeafgne|kkcbeakk|piag|fu1ggl').split('|'))
+})
+
+test('names: a spared real word stays only at the start of a word, and what follows is still checked',()=>{
+  // Each spared word holds an entry, if only with a letter doubled.
+  const loose=bad=>new RegExp([...bad].map(c=>c+'+').join(''))
+  for(const word of spared)assert.ok(anywhere.some(bad=>loose(bad).test(word)),word)
+  fine(['Scunthorpe','Ignazio','Nazira','Nazim','Pornthip','Pornsak','Ashkenazi','Agapornis','Snazzier',
+    'Swanker','its swanky','Big Swanky','Whittler','Wankel'])
+  blocked(turn('Anmvephag|Cbeapunvshpx|FjnaxlFyhg').split('|'))
+})
+
+test('names: v read as u leaves real names with a v alone',()=>{
+  fine(['Vanessa','Victor','Ivan','Avery','Vaughn','Vivid','Cove','Dvorak','Navi','Neve'])
+})
+
 test('names: real names and words that hold a short bad word stay fine',()=>{
   fine(['Cassandra','Scunthorpe','Dickens','class','Hancock','Sussex','Assassin','Cockburn','Shitake','Matsushita',
     'Penistone','Essex','Arsenal','Butters','Analyst','Therapist','Swanky','Clitheroe','Montenegro','Nazir',
     'Fukuoka','Pornchai','Booboo','Bass','Classy','Peacock','Cockpit','Nigeria','Titan','Grape','Torpedo',
-    'Big Dickens','BigDickens','Raccoon','Shuttlecock','Spice Girl','Hoedown','Pakistan','Japan','Sexton'])
+    'Big Dickens','BigDickens','Raccoon','Shuttlecock','Spice Girl','Hoedown','Pakistan','Japan','Sexton',
+    'Ignazio','grapefruit','Fukuda','Fukushima'])
 })
 
 test('names: today\'s board names all stay',()=>{

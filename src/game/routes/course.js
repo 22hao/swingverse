@@ -1,13 +1,17 @@
 // The race, in one place. Distances are metres. This file has no imports:
 // the game and the Worker's leaderboard both read it.
 //
-// Bump `version` whenever a checkpoint moves, a radius changes or the movement is
-// retuned. Local best times and the leaderboard are kept per version, so old
-// times never compete with runs on a different course or different physics.
 // The movement's own version (PHYSICS_VERSION in motor.js), copied here so
 // the Worker needs nothing from the game. A test keeps the two in step.
+// Retuning the movement bumps this, and only this: the leaderboard and best
+// times carry over, and every board row records the physics it was set on.
 export const physics = '2.5'
-export const version = 'loop-15-p'+physics
+// The key of the leaderboard and of the best times kept in the browser. It
+// changes only when the course itself changes so that old times can no
+// longer be compared, and a fresh board is wanted. It still reads "p2.5"
+// from when it was made from the physics version; it no longer follows it,
+// so every board and stored best stays where it is.
+export const version = 'loop-15-p2.5'
 export const title = 'Summit Run'
 
 // The race starts on the summit roof: the clock runs from the moment you
@@ -56,8 +60,10 @@ export const windows = {novice:[60,90],expert:[40,50]}
 export const margin = 3
 // The server's floors for a genuine run. They exist to refuse nonsense, never
 // a fast player, so they sit far beyond what the movement can do (it caps
-// speed in the air at 114 m/s, and a long swing from a dive adds a little):
-// no run crosses the clear gap from one checkpoint's edge to the next, taken
+// speed in the air at 114 m/s, and a long swing from a dive adds a little).
+// They come from the course alone, never from `physics`: a retuned movement
+// keeps them for as long as its top speed stays far below this one.
+// No run crosses the clear gap from one checkpoint's edge to the next, taken
 // flat, faster than this...
 export const topSpeed = 200
 // ...and no whole run averages more than this over all of those gaps.

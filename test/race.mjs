@@ -268,7 +268,7 @@ async function desktop(){
   assert.equal(posts(calls,'/race/start').length,1)
   const sent=posts(calls,'/race/submit')
   assert.equal(sent.length,1)
-  assert.deepEqual(Object.keys(sent[0].body).sort(),['id','input','name','route','splits','token','v'])
+  assert.deepEqual(Object.keys(sent[0].body).sort(),['id','input','name','physics','route','splits','token','v'])
   assert.equal(sent[0].body.name,suggested)
   assert.equal(sent[0].body.splits.length,rings.length)
   const mine=sql.prepare("SELECT * FROM race_times WHERE name=? ORDER BY board").all(suggested)
