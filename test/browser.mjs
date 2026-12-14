@@ -282,8 +282,9 @@ async function checkShare(){
     const metas=async path=>{
       const response=await page.request.get(new URL(path,root).href,{maxRedirects:0})
       assert.equal(response.status(),200,path)
-      // Only the card's page may be framed.
-      assert.equal(response.headers()['x-frame-options'],path==='/x'?undefined:'DENY',path)
+      // Both pages may be framed, by themselves and by X.
+      assert.equal(response.headers()['x-frame-options'],undefined,path)
+      assert.match(response.headers()['content-security-policy'],/^frame-ancestors 'self' https:\/\/x\.com /,path)
       const html=await response.text(),tags={}
       for(const [,key,content] of html.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]*)">/g))tags[key]=content
       tags.canonical=html.match(/<link rel="canonical" href="([^"]+)">/)?.[1]

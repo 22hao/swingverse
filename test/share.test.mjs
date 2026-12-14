@@ -21,15 +21,29 @@ const get=(path,method='GET')=>worker.fetch(new Request('https://example.com'+pa
 
 const framing=response=>[response.headers.get('content-security-policy'),response.headers.get('x-frame-options')]
 
-test('only the card page may be framed, by itself and by X',async()=>{
-  assert.equal(embedders,"'self' https://x.com https://twitter.com")
-  const response=await get('/x')
-  assert.equal(response.status,200)
-  assert.deepEqual(framing(response),['frame-ancestors '+embedders,null])
-  for(const path of ['/','/index.html','/share.jpg','/favicon.ico','/manifest.webmanifest','/assets/index-abc123.js',
+test('only the pages may be framed, by themselves and by X',async()=>{
+  assert.equal(embedders,"'self' https://x.com https://twitter.com https://*.x.com https://*.twitter.com")
+  for(const path of ['/x','/','/index.html']){
+    const response=await get(path)
+    assert.equal(response.status,200,path)
+    assert.deepEqual(framing(response),['frame-ancestors '+embedders,null],path)
+  }
+  for(const path of ['/share.jpg','/favicon.ico','/manifest.webmanifest','/assets/index-abc123.js',
     '/x.html','/x/','/embed','/missing']){
     assert.deepEqual(framing(await get(path)),["frame-ancestors 'none'",'DENY'],path)
   }
+})
+
+test('in a frame the main page is the card page',async()=>{
+  const frame=path=>worker.fetch(new Request('https://example.com'+path,{headers:{'Sec-Fetch-Dest':'iframe'}}),{ASSETS})
+  for(const path of ['/','/index.html','/x']){
+    const response=await frame(path)
+    assert.equal(await response.text(),files['/x'],path)
+    assert.equal(response.headers.get('cache-control'),'no-cache',path)
+    assert.match(response.headers.get('content-type'),/^text\/html/,path)
+  }
+  assert.equal(await (await get('/')).text(),files['/index.html'])
+  assert.match((await get('/')).headers.get('vary'),/Sec-Fetch-Dest/)
 })
 
 test('the pages are revalidated',async()=>{

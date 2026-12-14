@@ -46,15 +46,18 @@ const fixed={
   // serves x.html for /x.
   '/x':['/x','text/html; charset=utf-8','no-cache']
 }
-// Only the card's page may be framed, by itself and by X, which plays it
-// inside a post. Nothing else may be framed.
-export const embedders="'self' https://x.com https://twitter.com"
+// The pages may be framed by themselves and by X, which plays the game
+// inside a post: the card's page, and the main page for posts made while it
+// carried the card. Nothing else may be framed.
+export const embedders="'self' https://x.com https://twitter.com https://*.x.com https://*.twitter.com"
 
 async function serve(request,env,url,path){
   const entry=path==='/'||path==='/index.html'
   if(/^\/scene\/[0-9a-f]{16}-\d+$/.test(path))return scene(request,env,url)
   const asset=/^\/assets\/[\w-]+\.(js|css|woff2?|mp3)$/.test(path)
-  const file=Object.hasOwn(fixed,path)?fixed[path]:null
+  // In a frame the main page is the card's page, which waits for a tap.
+  const framed=entry&&request.headers.get('Sec-Fetch-Dest')==='iframe'
+  const file=framed?fixed['/x']:Object.hasOwn(fixed,path)?fixed[path]:null
   if(!(entry||asset||file)||!['GET','HEAD'].includes(request.method))return new Response(null,{status:404})
   const source=await env.ASSETS.fetch(file?new Request(new URL(file[0],url),request):request)
   const response=new Response(source.body,source)
@@ -94,8 +97,9 @@ export default {
     const response=await serve(request,env,url,path)
     response.headers.set('X-Content-Type-Options','nosniff')
     response.headers.set('Referrer-Policy','strict-origin-when-cross-origin')
-    if(path==='/x'){
+    if(path==='/'||path==='/index.html'||path==='/x'){
       response.headers.set('Content-Security-Policy','frame-ancestors '+embedders)
+      response.headers.append('Vary','Sec-Fetch-Dest')
     }else{
       response.headers.set('Content-Security-Policy',"frame-ancestors 'none'")
       response.headers.set('X-Frame-Options','DENY')
