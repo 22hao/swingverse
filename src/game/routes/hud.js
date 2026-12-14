@@ -189,7 +189,7 @@ export const gap = n=>(n>0?'+':n<0?'\u2212':'')+(Math.abs(n)/100).toFixed(2)
 const text = (node,value)=>{ if (node.textContent!==value) node.textContent=value }
 
 // When the run last arrived on the summit, on the run's own clock. A new
-// arrival is what brings the day's best back on the summit for a while.
+// arrival is what brings the board's best back on the summit for a while.
 let arrival = null
 export const arrived = ()=>arrival
 

@@ -91,7 +91,7 @@ export async function picture({frame,result,name,rank}) {
   text(clock,62,438,196,'#ef6161')
   text(clock,54,430,196,'#ffedcf')
   // A typed name is drawn as text. Nothing a player enters is ever markup.
-  const line = [name,rank ? '#'+rank+' today' : ''].filter(Boolean).join('  ·  ').toUpperCase()
+  const line = [name,rank].filter(Boolean).join('  ·  ').toUpperCase()
   if (line) text(line,58,496,40,'#ffedcf')
   c.font = 'italic 800 40px '+face
   const w = c.measureText(site).width

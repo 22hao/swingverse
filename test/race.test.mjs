@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {race,digest} from '../worker/race.js'
 import {version,rings,fastest,fastestRun,windows} from '../src/game/routes/course.js'
 import {check,tidy,suggest,plain} from '../src/game/routes/names.js'
+import {shown} from '../src/game/routes/board.js'
+import {summit} from '../src/game/routes/today.js'
 import {database} from './d1.mjs'
 
 const origin='https://example.com'
@@ -402,4 +404,22 @@ test('the course version follows the movement version',async()=>{
   assert.equal(motor.match(/PHYSICS_VERSION\s*=\s*'([^']+)'/)?.[1],physics,
     'Copy PHYSICS_VERSION into course.js: boards and best times are kept per version')
   assert.ok(version.endsWith('-p'+physics))
+})
+
+test('the game shows the all-time board, and the summit reads its record',async()=>{
+  // The server keeps both boards; the game shows only the all-time one.
+  assert.deepEqual(shown,['all'])
+  const {run,board,skip}=site()
+  assert.deepEqual(summit(null),['No times yet','',''])
+  assert.deepEqual(summit((await board()).data),['No times yet','',''])
+  await run(uuid(),'Rook',4000)
+  // A day later today's board has a slower best; the summit keeps the record.
+  skip(86400000)
+  await run(uuid(),'Wren',4500)
+  const {data}=await board()
+  assert.equal(data.boards.day.rows[0].name,'Wren')
+  assert.deepEqual(summit(data),['Record','0:40.00','Rook'])
+  // Today's board still reads as before, for when it is shown again.
+  assert.deepEqual(summit(data,'day'),['Best today','0:45.00','Wren'])
+  assert.deepEqual(summit({boards:{day:{rows:[]},all:{rows:[]}}},'day'),['No times yet today','',''])
 })

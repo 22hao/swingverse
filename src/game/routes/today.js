@@ -1,11 +1,20 @@
-// One small line on the summit before the leap: the best time on today's
-// board and who set it. It reads the board's last answer and asks for
-// nothing, so it never holds up the start. It stays a few seconds, then
-// fades, and comes back on the next arrival on the summit.
+// One small line on the summit before the leap: the best time on the board
+// and who set it. It reads the board's last answer and asks for nothing, so
+// it never holds up the start. It stays a few seconds, then fades, and comes
+// back on the next arrival on the summit.
 import { time, arrived } from './hud.js'
+import { shown } from './board.js'
 
 // Milliseconds on screen before it fades.
 const hold = 4500
+
+// The line's words from a board answer: the label, the time and the name.
+export function summit(read,board=shown[0]) {
+  const best = read?.boards?.[board]?.rows?.[0]
+  const day = board === 'day'
+  if (!best) return [day ? 'No times yet today' : 'No times yet','','']
+  return [day ? 'Best today' : 'Record',time(best.time),best.name]
+}
 
 const style = `
 .ink-today {
@@ -58,10 +67,10 @@ export function summitLine(board) {
   // Set as text: a name is never markup.
   function fill() {
     read = board.latest
-    const best = read?.boards?.day?.rows?.[0]
-    root.querySelector('.label').textContent = best ? 'Best today' : 'No times yet today'
-    root.querySelector('b').textContent = best ? time(best.time) : ''
-    root.querySelector('.name').textContent = best ? best.name : ''
+    const [label,best,name] = summit(read)
+    root.querySelector('.label').textContent = label
+    root.querySelector('b').textContent = best
+    root.querySelector('.name').textContent = name
   }
 
   // Called every drawn frame; touches the page only when something changed.

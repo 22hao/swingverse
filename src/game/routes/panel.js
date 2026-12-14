@@ -6,6 +6,7 @@ import { title, legs } from './course.js'
 import { time, gap } from './hud.js'
 import { check, reasons, suggest, tidy, longest } from './names.js'
 import { picture, blob, send, copy, save, post } from './share.js'
+import { shown } from './board.js'
 
 const glyph = path => '<svg aria-hidden="true" viewBox="0 0 24 24">'+path+'</svg>'
 const marks = {
@@ -25,11 +26,15 @@ const place = rank=>rank ? '#'+rank : '#1000+'
 // What the letter wheel on a gamepad turns through. The last is "no letter".
 const wheel = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-'
 
-const tabs = cls=>`
+// Each board by name, and after a rank.
+const boards = {day:['Today',' today'],all:['All time',' all time']}
+// Tabs only when there is more than one board to show.
+const switched = shown.length > 1
+const tabs = cls=>switched ? `
     <div class="tabs ${cls}" role="tablist" aria-label="Board">
-      <button type="button" role="tab" data-tab="day" aria-selected="true">Today</button>
-      <button type="button" role="tab" data-tab="all" aria-selected="false">All time</button>
-    </div>`
+      ${shown.map((b,i)=>`<button type="button" role="tab" data-tab="${b}" aria-selected="${!i}">${boards[b][0]}</button>`).join('')}
+    </div>` : ''
+const panel = switched ? 'tabpanel' : 'region'
 const markup = `
   <section class="results" aria-labelledby="race-title">
     <header>
@@ -51,7 +56,7 @@ const markup = `
     </div>
     <div class="standings" hidden>
       ${tabs('mini')}
-      <div class="ranks" tabindex="0" role="tabpanel" aria-label="${title} times">
+      <div class="ranks" tabindex="0" role="${panel}" aria-label="${title} times">
         <ol></ol>
         <div class="state" role="status"></div>
       </div>
@@ -79,7 +84,7 @@ const markup = `
       ${button('back','Back',marks.back)}
     </header>
     ${tabs('full')}
-    <div class="list" tabindex="0" role="tabpanel" aria-label="${title} times">
+    <div class="list" tabindex="0" role="${panel}" aria-label="${title} times">
       <ol></ol>
       <div class="state" role="status"></div>
     </div>
@@ -114,7 +119,7 @@ export function racePanel({host,board,view,device,frame,shared}) {
   const list = get('.list ol'), state = get('.list .state'), pinned = get('.mine'), scroller = get('.list')
   const unsent = get('.unsent')
   const rename = get('.rename'), renameField = rename.elements.name
-  let result, data, loading, tab = 'day', cardTab = 'day', origin = 'menu', counted = false
+  let result, data, loading, tab = shown[0], cardTab = shown[0], origin = 'menu', counted = false
   let file, making, opened = 0, caret = 0, typed = false
 
   // Every name on screen is set as text, never as markup.
@@ -200,18 +205,18 @@ export function racePanel({host,board,view,device,frame,shared}) {
     const parts = []
     if (result.sent) {
       // The ranks the board gave when it took the run.
-      const {day,all} = board.own
-      if (day) parts.push(place(day.rank)+' today')
-      if (all) parts.push(place(all.rank)+' all time')
+      for (const b of shown) if (board.own[b]) parts.push(place(board.own[b].rank)+boards[b][1])
       if (parts.length) tell(parts.join('  ·  '),'rank')
       return
     }
     // A run waiting to be sent keeps saying so until it is.
     if (!data || board.status !== 'on' || result.failed) return
-    const day = placed('day'), all = placed('all')
-    const would = day.rows[day.at]?.would
-    if (day.at >= 0) parts.push((day.rank ? '#'+day.rank : 'Outside the top 50')+' today')
-    if (all.at >= 0) parts.push((all.rank ? '#'+all.rank : 'outside the top 50')+' all time')
+    const at = shown.map(b=>placed(b))
+    const would = at[0].rows[at[0].at]?.would
+    shown.forEach((b,i)=>{
+      const {at:where,rank} = at[i]
+      if (where >= 0) parts.push((rank ? '#'+rank : 'outside the top 50')+boards[b][1])
+    })
     tell((would ? 'Would be ' : 'Your best stays ')+parts.join('  ·  '),'would')
   }
 
@@ -250,8 +255,9 @@ export function racePanel({host,board,view,device,frame,shared}) {
   function prepare() {
     file = null
     const current = result
-    const {day} = board.own
-    making = picture({frame:frame(),result,name:result.sent ? board.name : '',rank:result.sent ? day?.rank ?? null : null})
+    const own = board.own[shown[0]]
+    making = picture({frame:frame(),result,name:result.sent ? board.name : '',
+      rank:result.sent && own?.rank ? '#'+own.rank+boards[shown[0]][1] : ''})
       .then(blob).then(b=>{
         if (b && current === result) file = new File([b],title.toLowerCase().replace(/\W+/g,'-')+'-'+time(result.time).replace(/\D/g,'-')+'.jpg',{type:'image/jpeg'})
         return file
@@ -273,7 +279,7 @@ export function racePanel({host,board,view,device,frame,shared}) {
     typed = false
     opened = performance.now()
     origin = 'results'
-    cardTab = 'day'
+    cardTab = shown[0]
     heading.textContent = result.record && result.previous ? 'New best' : 'Finish'
     clock.textContent = time(result.time)
     const {previous} = result
@@ -452,7 +458,7 @@ export function racePanel({host,board,view,device,frame,shared}) {
     data = null
     fetchBoard().then(paint)
     paint()
-    queueMicrotask(()=>table.querySelector('[aria-selected="true"]').focus({preventScroll:true}))
+    queueMicrotask(()=>(table.querySelector('[aria-selected="true"]') || scroller).focus({preventScroll:true}))
   }
 
   function editing(on) {

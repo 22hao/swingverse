@@ -161,13 +161,18 @@ const posts=(calls,path)=>calls.filter(c=>c.method==='POST'&&c.path===path)
 
 async function desktop(){
   const {db,sql}=database()
-  // Three earlier players, so a rank means something.
+  // Three earlier players today, so a rank means something, and a faster
+  // one from days ago, on the all-time board only: the board the game shows.
   const now=Math.floor(Date.now()/1000),today=new Date().toISOString().slice(0,10)
+  const seed=(board,id,name,time,at=now)=>sql.prepare(`INSERT INTO race_times (route,board,player_id,name,time_cs,splits,input_type,run,set_at,changed_at)
+      VALUES (?,?,?,?,?,'[]','keyboard','seed',?,?)`).run(version,board,id,name,time,at,at)
   for(const board of [today,'all'])['Wren',1200,'Kite',7000,'Finch',12000].forEach((v,i,a)=>{
     if(i%2)return
-    sql.prepare(`INSERT INTO race_times (route,board,player_id,name,time_cs,splits,input_type,run,set_at,changed_at)
-      VALUES (?,?,?,?,?,'[]','keyboard','seed',?,?)`).run(version,board,'seed-'+i,v,a[i+1],now,now)
+    seed(board,'seed-'+i,v,a[i+1])
   })
+  const earlier=now-3*86400
+  seed('all','seed-swift','Swift',900,earlier)
+  const dated=at=>new Date(at*1000).toLocaleDateString('en',{day:'numeric',month:'short',timeZone:'UTC'})
   const game=await visit({env:{PLAY:db},init:()=>{
     // No share sheet on this machine: the fallbacks must appear.
     delete Navigator.prototype.share
@@ -184,9 +189,9 @@ async function desktop(){
   await hud('.hint').waitFor()
   assert.match(await hud('.hint').textContent(),/\w/)
   assert(await hud('.watch').isHidden(),'Clock shown in free roam')
-  // Under it, the best time today from the board's first read.
+  // Under it, the all-time record from the board's first read.
   await page.locator('.ink-today').waitFor()
-  assert.deepEqual(await page.locator('.ink-today span, .ink-today b').allTextContents(),['Best today','0:12.00','Wren'])
+  assert.deepEqual(await page.locator('.ink-today span, .ink-today b').allTextContents(),['Record','0:09.00','Swift'])
   await shot('spawn')
   assert.equal(posts(calls,'/race/start').length,0)
   await page.locator('dialog [data-do="board"]').waitFor({state:'attached'})
@@ -206,7 +211,7 @@ async function desktop(){
   await page.waitForFunction(()=>document.querySelector('.ink-route time').textContent!=='0:00.00')
   // Nothing about the run is sent while it is flown.
   assert.equal(calls.filter(c=>c.method==='POST').length,0)
-  assert(await page.locator('.ink-today').isHidden(),'Best today shown during a run')
+  assert(await page.locator('.ink-today').isHidden(),'The record shown during a run')
   await shot('started')
   await rest(.9)
   await through(0)
@@ -263,13 +268,15 @@ async function desktop(){
   assert.equal(await card('.legs li').count(),legs.length)
   assert.equal(await card('.ticks i').count(),rings.length)
   assert.equal(await card('.legs li').last().locator('.time').textContent(),clock)
-  // Today's board straight away, with this run where it would stand.
+  // The all-time board straight away, with no tabs and this run where it would stand.
   await card('.ranks li.would').waitFor()
   const suggested=await card('#race-name').inputValue()
   assert.match(suggested,/^[A-Z][a-z]+[A-Z][a-z]+$/)
-  assert.deepEqual(await card('.ranks .name').allTextContents(),['Wren',suggested,'Kite','Finch'])
+  assert.deepEqual(await card('.ranks .name').allTextContents(),['Swift','Wren',suggested,'Kite','Finch'])
   assert.equal(await card('.ranks li.would .time').textContent(),clock)
-  assert.equal(await card('.say').textContent(),'Would be #2 today  ·  #2 all time')
+  assert.equal(await card('.say').textContent(),'Would be #3 all time')
+  assert.equal(await card('.tabs').count(),0)
+  assert.equal(await card('.ranks').getAttribute('role'),'region')
   // A name is suggested, and nothing has been sent about this player.
   assert.equal(posts(calls,'/race/submit').length,0)
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE run!='seed'").get().n,0)
@@ -313,7 +320,7 @@ async function desktop(){
   assert.equal(await card('.ranks li.would .name').textContent(),'Rook One')
   await field.press('Enter')
   await card('.say.rank').waitFor()
-  assert.equal(await card('.say').textContent(),'#2 today  ·  #2 all time')
+  assert.equal(await card('.say').textContent(),'#3 all time')
   assert(await card('.entry').isHidden())
   const sent=posts(calls,'/race/submit').slice(1)
   assert.equal(sent.length,1)
@@ -327,11 +334,8 @@ async function desktop(){
   assert.notEqual(mine[0].player_id,sent[0].body.id)
   // The board on the card now holds the player's own row, highlighted.
   await card('.ranks li.own:not(.would)').waitFor()
-  assert.deepEqual(await card('.ranks .name').allTextContents(),['Wren','Rook One','Kite','Finch'])
+  assert.deepEqual(await card('.ranks .name').allTextContents(),['Swift','Wren','Rook One','Kite','Finch'])
   assert.equal(await card('.ranks li.own .time').textContent(),clock)
-  await card('.mini [data-tab="all"]').click()
-  assert.deepEqual(await card('.ranks .name').allTextContents(),['Wren','Rook One','Kite','Finch'])
-  await card('.mini [data-tab="day"]').click()
   await shot('card-sent')
   log('Results card, name rules and submit passed:',clock)
 
@@ -339,17 +343,17 @@ async function desktop(){
   await card('.trophy').click()
   await card('.board li.own').first().waitFor()
   assert.deepEqual(await card('.board .list li').evaluateAll(rows=>rows.map(r=>r.innerText.replace(/\s+/g,' '))),
-    [1,2,3,4].map((n,i)=>n+' '+['Wren 0:12.00','Rook One '+clock,'Kite 1:10.00','Finch 2:00.00'][i]+' '+
-      new Date().toLocaleDateString('en',{day:'numeric',month:'short',timeZone:'UTC'})))
-  assert.match(await card('.board .mine li').innerText(),/^2\s+Rook One/)
+    ['1 Swift 0:09.00 '+dated(earlier),...['Wren 0:12.00','Rook One '+clock,'Kite 1:10.00','Finch 2:00.00']
+      .map((r,i)=>i+2+' '+r+' '+dated(now))])
+  assert.match(await card('.board .mine li').innerText(),/^3\s+Rook One/)
   assert.equal(await card('.rename b').textContent(),'Rook One')
+  // One board, all time: no tabs, and the list takes the focus.
+  assert.equal(await card('.board .tabs').count(),0)
+  assert.equal(await card('.list').getAttribute('role'),'region')
+  assert(await card('.list').evaluate(e=>e===document.activeElement),'The list should hold the focus')
   await shot('board')
-  await card('.full [data-tab="all"]').click()
-  assert.equal(await card('.full [data-tab="all"]').getAttribute('aria-selected'),'true')
-  assert.equal(await card('.board .list li').count(),4)
   // Names are text. Markup in a stored name is shown, not run.
   sql.prepare("UPDATE race_times SET name='<img src=x>' WHERE name='Kite'").run()
-  await card('.full [data-tab="day"]').click()
   await card('.back').click()
   await card('.trophy').click()
   await page.waitForFunction(()=>[...document.querySelectorAll('article.race .board .name')].some(n=>n.textContent==='<img src=x>'))
@@ -372,7 +376,7 @@ async function desktop(){
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE name='Rook Two'").get().n,2)
   await card('.back').click()
   await card('.results').waitFor()
-  log('Leaderboard tabs, own row, text-only names and rename passed')
+  log('Leaderboard, own row, text-only names and rename passed')
 
   // Share: with no share sheet, offer the link, the picture and a post.
   await card('.share').click()
@@ -414,7 +418,7 @@ async function desktop(){
   assert.equal(posts(calls,'/race/submit')[2].body.id,sent[0].body.id)
   assert.deepEqual(sql.prepare("SELECT board,time_cs FROM race_times WHERE name='Rook Two' ORDER BY board").all()
     .map(r=>r.time_cs),Array(2).fill(posts(calls,'/race/submit')[2].body.splits.at(-1)))
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times").get().n,8)
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times").get().n,9)
   log('Second finish prefilled, sent once and replaced the entry:',second)
 
   // A slower run still offers the name and Submit; the board keeps the best.
@@ -425,7 +429,7 @@ async function desktop(){
   assert(await card('.entry').isVisible(),'A slower run hid the name entry')
   assert.equal(await card('#race-name').inputValue(),'Rook Two')
   assert.match(await card('.versus').textContent(),/^Best  \d:[0-5]\d\.\d\d$/)
-  await page.waitForFunction(()=>/^Your best stays #2 today/.test(document.querySelector('article.race .say').textContent))
+  await page.waitForFunction(()=>/^Your best stays #3 all time$/.test(document.querySelector('article.race .say').textContent))
   assert.equal(await card('.ranks li.would').count(),0)
   // Free roam closes the card and clears the clock.
   await card('[data-do="resume"]').click()
@@ -493,7 +497,7 @@ async function outage(){
   env.down=false
   await card('.send').click()
   await card('.say.rank').waitFor()
-  assert.equal(await card('.say').textContent(),'#1 today  ·  #1 all time')
+  assert.equal(await card('.say').textContent(),'#1 all time')
   await card('.ranks li.own:not(.would)').waitFor()
   assert.deepEqual(await card('.ranks .name').allTextContents(),['Comeback'])
   assert(await card('.entry').isHidden())
@@ -510,7 +514,7 @@ async function outage(){
   await says(/^Couldn’t reach the leaderboard/)
   env.down=false
   await page.waitForFunction(()=>document.querySelector('article.race .say.rank'),null,{timeout:40000})
-  assert.equal(await card('.say').textContent(),'#1 today  ·  #1 all time')
+  assert.equal(await card('.say').textContent(),'#1 all time')
   log('Board back: the waiting run went by itself')
 
   // 3. The ticket arrives, the submit does not, and the server restarts with
@@ -622,7 +626,7 @@ async function touch(){
   }),'The results card does not fit a phone held upright')
   // An empty board: this run would be the first.
   await card('.ranks li.would').waitFor()
-  assert.equal(await card('.say').textContent(),'Would be #1 today  ·  #1 all time')
+  assert.equal(await card('.say').textContent(),'Would be #1 all time')
   // A field under sixteen pixels makes a phone zoom the page on focus.
   assert(await card('#race-name').evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=16)
   for(const q of ['.send','.again','.share','.roam'])assert((await card(q).boundingBox()).height>=44,q+' is too small to tap')
@@ -634,10 +638,10 @@ async function touch(){
   assert.deepEqual(await card('.results header').boundingBox(),before)
   await card('.send').tap()
   await card('.say.rank').waitFor()
-  assert.equal(await card('.say').textContent(),'#1 today  ·  #1 all time')
+  assert.equal(await card('.say').textContent(),'#1 all time')
   await card('.trophy').tap()
   await card('.board li.own').first().waitFor()
-  for(const q of ['.board header','.tabs.full','.list','.mine','.rename'])await inView(card(q),'Portrait board '+q)
+  for(const q of ['.board header','.list','.mine','.rename'])await inView(card(q),'Portrait board '+q)
   await shot('touch-portrait-board')
   await page.setViewportSize({width:844,height:390})
   await inView(card('.board header'),'Landscape board header')
@@ -650,15 +654,15 @@ async function touch(){
   await card('.roam').tap()
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await inView(chip,'Landscape race button')
-  // Back on the summit, the line under the start reads the new best.
+  // Back on the summit, the line under the start reads the new record.
   await chip.tap()
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   await page.locator('.ink-today').waitFor()
   const best=await page.locator('.ink-today span, .ink-today b').allTextContents()
-  assert.equal(best[0],'Best today')
+  assert.equal(best[0],'Record')
   assert.match(best[1],/^\d:[0-5]\d\.\d\d$/)
   assert.equal(best[2],'Thumbs')
-  await inView(page.locator('.ink-today'),'Best today')
+  await inView(page.locator('.ink-today'),'The record')
   await shot('touch-landscape-summit')
   await game.done()
   log('Touch in both orientations passed')
@@ -704,13 +708,11 @@ async function gamepad(){
   assert.equal(posts(calls,'/race/submit')[0].body.name,'B-C')
   assert.equal(posts(calls,'/race/submit')[0].body.input,'gamepad')
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE name='B-C' AND input_type='gamepad'").get().n,2)
-  // Up to the trophy, into the board, across the tabs and back out with B.
+  // Up to the trophy, into the board, where the list holds the focus, and back out with B.
   for(let i=0;i<8&&!await card('.trophy').evaluate(e=>e===document.activeElement);i++)await press(UP)
   await press(A)
   await card('.board li.own').first().waitFor()
-  assert.equal(await card('.full [data-tab="day"]').evaluate(e=>e===document.activeElement),true)
-  await press(RIGHT,A)
-  assert.equal(await card('.full [data-tab="all"]').getAttribute('aria-selected'),'true')
+  assert.equal(await card('.list').evaluate(e=>e===document.activeElement),true)
   await press(B)
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await game.done()

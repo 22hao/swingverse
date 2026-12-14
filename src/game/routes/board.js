@@ -9,6 +9,11 @@ const racerKey = 'swing-racer'
 const mineKey = 'swing-race-'+version
 const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 const today = ()=>new Date().toISOString().slice(0,10)
+// The boards the game shows, of the two the server keeps: 'day', today's,
+// and 'all'. The first is the one shown on opening and on the summit; with
+// two, the leaderboard and the results card switch between them with tabs,
+// and the card gives the run's rank on each.
+export const shown = ['all']
 // While the board is out of reach, look again this often; sooner while a
 // run the player has asked to send is waiting for it.
 const slow = 30000, soon = 10000
@@ -209,6 +214,6 @@ export function leaderboard() {
       const o = own(), t = held?.result.time
       return held && !held.result.sent && !(t >= (o.day?.time ?? Infinity) && t >= (o.all?.time ?? Infinity)) ? held : null
     },
-    // The last board read: the top of today's list for the summit.
+    // The last board read: the top of the first board shown, for the summit.
     get latest(){return latest}}
 }
