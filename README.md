@@ -183,6 +183,14 @@ npx wrangler d1 execute swing-play --remote --command "INSERT OR IGNORE INTO rac
 
 Boards show the change within ten seconds. `UPDATE race_times SET hidden=0 ...` and `DELETE FROM race_bans ...` undo it.
 
+**Reserved names.** A few names that would speak for the game (admin, moderator, official, staff and the like, listed in [`names.js`](src/game/routes/names.js)) are refused to everyone except a browser listed for that name in the `race_owners` table. The list lives only in the database, never in the code. The game sends a reserved name like any other and the Worker decides, comparing names as the boards do; without the table no one is listed. The word list still applies to a listed browser. To let a browser use a reserved name, add its hashed ID, as its rows in `race_times` hold it, with the name:
+
+```sh
+npx wrangler d1 execute swing-play --remote --command "INSERT OR IGNORE INTO race_owners (player_id,name) SELECT DISTINCT player_id,'admin' FROM race_times WHERE name='Some Name'"
+```
+
+`DELETE FROM race_owners ...` takes the name back; the browser's rows keep the name until it sends another.
+
 **Course versions.** The checkpoints live in [`course.js`](src/game/routes/course.js). Bump its `version` whenever one moves or the movement is retuned: best times and boards are kept per version, so old times never compete with a different course.
 
 ## Layout

@@ -151,6 +151,14 @@ async function body(request,limit=1024){
 
 const banned=(db,...entries)=>db.prepare(`SELECT entry FROM race_bans WHERE entry IN (${entries.map(()=>'?').join(',')})`)
   .bind(...entries).all()
+// A reserved name is taken only by a player listed for it, compared as
+// plain() reads names. Without the table there is no one listed.
+async function owns(db,player,name){
+  try{
+    const {results}=await db.prepare('SELECT name FROM race_owners WHERE player_id=?').bind(player).all()
+    return results.some(r=>plain(r.name)===plain(name))
+  }catch{return false}
+}
 // The stored form of a name, and the form with digits read as letters.
 const forms=name=>[plain(name),...['i','l'].map(one=>plain(name).replace(/\d/g,d=>d==='1'?one:'o_zeasgtbg'[d]))]
 
@@ -168,11 +176,12 @@ async function submit(p,db,now,limiter){
   const player=await digest(p.id)
   if(limiter&&!(await limiter.limit({key:player})).success)return json(429,{error:'busy'})
   const today=date(now),time=p.splits.at(-1),seconds=Math.floor(now/1000)
-  const [bans,mine]=await Promise.all([banned(db,player,...forms(named.name)),
+  const [bans,mine,allowed]=await Promise.all([banned(db,player,...forms(named.name)),
     db.prepare(`SELECT board,time_cs,run,hidden,changed_at FROM race_times WHERE route=? AND player_id=? AND board IN (?,'all')`)
-      .bind(version,player,today).all()])
+      .bind(version,player,today).all(),
+    !named.reserved||owns(db,player,named.name)])
   const shut=bans.results.some(b=>b.entry===player)
-  if(bans.results.some(b=>b.entry!==player))return json(422,{error:'name',reason:'blocked'})
+  if(!allowed||bans.results.some(b=>b.entry!==player))return json(422,{error:'name',reason:'blocked'})
   const old=Object.fromEntries(mine.results.map(r=>[r.board,r]))
   // A run goes on the board once, and one browser cannot post in a burst.
   if(mine.results.some(r=>r.run===start.run))return json(409,{error:'sent'})
@@ -205,8 +214,8 @@ async function rename(p,db,now,limiter){
   if(named.error)return json(422,{error:'name',reason:named.error})
   const player=await digest(p.id)
   if(limiter&&!(await limiter.limit({key:player})).success)return json(429,{error:'busy'})
-  const bans=await banned(db,...forms(named.name))
-  if(bans.results.length)return json(422,{error:'name',reason:'blocked'})
+  const [bans,allowed]=await Promise.all([banned(db,...forms(named.name)),!named.reserved||owns(db,player,named.name)])
+  if(!allowed||bans.results.length)return json(422,{error:'name',reason:'blocked'})
   const seconds=Math.floor(now/1000)
   const result=await db.prepare('UPDATE race_times SET name=?,changed_at=? WHERE player_id=? AND changed_at<=?')
     .bind(named.name,seconds,player,seconds-pause).run()

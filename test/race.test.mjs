@@ -65,7 +65,10 @@ test('names: blocklist sees through case, repeats, leetspeak and separators',()=
     assert.deepEqual(check(fine),{name:fine})
   for(const link of ['www site','site com','mysite_gg','discord gg','my dot com','httpfoo','telegram-me'])
     assert.equal(check(link).error,'link',link)
-  for(const taken of ['Admin','moderator','Official','earthtojake'])assert.equal(check(taken).error,'blocked')
+  // A reserved name is the server's to allow: it passes the check, marked.
+  for(const taken of ['Admin','moderator','Official','earthtojake','Sup_port'])
+    assert.deepEqual(check(taken),{name:taken,reserved:true})
+  assert.deepEqual(check('Admins'),{name:'Admins'})
   assert.equal(plain('Bad_Name 1'),'badname1')
 })
 
@@ -267,6 +270,44 @@ test('hidden entries and banned names or browsers never show',async()=>{
   // The rank a hidden player is told does not count other hidden rows.
   const rename=await call('/race/name',{v:1,id:a,name:'Mallory'})
   assert.equal(rename.status,422)
+})
+
+test('a reserved name is refused unless the database lists the player for it',async()=>{
+  const {run,call,board,skip,sql,rows}=site()
+  const listed=uuid(),other=uuid(),late=uuid()
+  sql.prepare('INSERT INTO race_owners (player_id,name) VALUES (?,?)').run(await digest(listed),'admin')
+  sql.prepare('INSERT INTO race_owners (player_id,name) VALUES (?,?)').run(await digest(late),'Sup_Port')
+  const refused=r=>assert.deepEqual([r.status,r.data],[422,{error:'name',reason:'blocked'}])
+  // Anyone else is refused, on a run and on a rename.
+  refused(await run(other,'Admin',4000))
+  assert.deepEqual(rows(),[])
+  assert.equal((await run(other,'Rook',4000)).status,200)
+  skip(10000)
+  refused(await call('/race/name',{v:1,id:other,name:'Admin'}))
+  refused(await call('/race/name',{v:1,id:other,name:'Support'}))
+  // The listed player takes the name, in any spelling of it, and only that reserved name.
+  let r=await run(listed,'Admin',3900)
+  assert.deepEqual([r.status,r.data.name,r.data.rank.all],[200,'Admin',1])
+  skip(10000)
+  refused(await run(listed,'Official',3800))
+  assert.deepEqual((await board()).data.boards.all.rows.map(r=>r.name),['Admin','Rook'])
+  // A listed player is held to the words like everyone else.
+  const turn=s=>s.replace(/[a-z]/gi,c=>{const a=c<'a'?65:97;return String.fromCharCode((c.charCodeAt(0)-a+13)%26+a)})
+  sql.prepare('INSERT INTO race_owners (player_id,name) VALUES (?,?)').run(await digest(listed),turn('fuvg'))
+  refused(await run(listed,turn('Fuvg'),3800))
+  skip(10000)
+  refused(await call('/race/name',{v:1,id:listed,name:turn('Ovt Fuvg')}))
+  // A rename to a reserved name, for the player listed for it.
+  await run(late,'Wren',4100)
+  skip(10000)
+  assert.deepEqual((await call('/race/name',{v:1,id:late,name:'support'})).data,{name:'support',rows:2})
+  assert.deepEqual((await board()).data.boards.all.rows.map(r=>r.name),['Admin','Rook','support'])
+  // Without the table no one is listed: refused, not an error.
+  sql.exec('DROP TABLE race_owners')
+  skip(10000)
+  refused(await run(listed,'Admin',3700))
+  refused(await call('/race/name',{v:1,id:late,name:'Sup-port'}))
+  assert.equal((await run(listed,'Rook Two',3700)).status,200)
 })
 
 test('a refused word keeps the run: the same run goes on under another name',async()=>{

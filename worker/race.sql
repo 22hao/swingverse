@@ -21,3 +21,6 @@ CREATE INDEX IF NOT EXISTS race_players ON race_times(player_id);
 CREATE TABLE IF NOT EXISTS race_bans (entry TEXT PRIMARY KEY) WITHOUT ROWID;
 -- The key that signs start tokens. Made by the Worker on first use.
 CREATE TABLE IF NOT EXISTS race_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+-- Players who may use a reserved name (see names.js), by hashed browser ID.
+-- Everyone else is refused those names. Rows are added by hand.
+CREATE TABLE IF NOT EXISTS race_owners (player_id TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (player_id, name)) WITHOUT ROWID;

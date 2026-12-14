@@ -43,7 +43,10 @@ function foul(raw) {
   return false
 }
 
-// Returns the accepted name, or the reason to ask for another.
+// Returns the accepted name, or the reason to ask for another. A reserved
+// name that passes every other check comes back as {name, reserved: true}:
+// only the server knows who may use one, so the game sends it and the
+// Worker refuses it unless the player is listed for that name.
 export function check(raw) {
   const name = fold(raw).trim()
   // Refused words first, so f.u.c.k is told the same as the plain word.
@@ -54,7 +57,7 @@ export function check(raw) {
   if ((name.match(/[A-Za-z0-9]/g) || []).length < 2) return {error:'letters'}
   const lower = name.toLowerCase(), joined = squash(lower)
   if (links.test(joined) || linkEnd.test(lower)) return {error:'link'}
-  if (reserved.test(joined)) return {error:'blocked'}
+  if (reserved.test(joined)) return {name,reserved:true}
   return {name}
 }
 
