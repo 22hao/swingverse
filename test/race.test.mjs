@@ -184,6 +184,27 @@ test('hidden entries and banned names or browsers never show',async()=>{
   assert.equal(rename.status,422)
 })
 
+test('a refused word keeps the run: the same run goes on under another name',async()=>{
+  const {call,rows,board}=site()
+  const turn=s=>s.replace(/[a-z]/gi,c=>{const a=c<'a'?65:97;return String.fromCharCode((c.charCodeAt(0)-a+13)%26+a)})
+  const id=uuid()
+  const {data:{token}}=await call('/race/start',{v:1,route:version})
+  const send=name=>call('/race/submit',{v:1,route:version,id,name,token,splits:splits(4000),input:'touch'})
+  for(const name of turn('Ovt fuvg|Shpx_Lbh|n$$|kK_avttn_Kk|f.u.v.g').split('|')){
+    const r=await send(name)
+    assert.equal(r.status,422,turn(name))
+    assert.deepEqual(r.data,{error:'name',reason:'blocked'})
+  }
+  assert.deepEqual(rows(),[])
+  const r=await send('Dickens')
+  assert.equal(r.status,200)
+  assert.deepEqual((await board()).data.boards.all.rows.map(r=>r.name),['Dickens'])
+  // Renaming is held to the same words.
+  const rename=await call('/race/name',{v:1,id,name:turn('Ovt Qvpx')})
+  assert.deepEqual([rename.status,rename.data],[422,{error:'name',reason:'blocked'}])
+  assert.deepEqual(rows().map(r=>r.name),['Dickens','Dickens'])
+})
+
 test('a run must have the shape of a run, and its ticket must be this board\'s',async()=>{
   const {call,skip,rows}=site()
   const id=uuid()
