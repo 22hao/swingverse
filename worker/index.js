@@ -30,7 +30,7 @@ async function scene(request,env,url){
 }
 
 // Files at fixed names, as [file, type, Cache-Control]. Browsers and link
-// previews ask for the icons at the root, linked or not. The page is
+// previews ask for the icons at the root, linked or not. The pages are
 // revalidated on every visit so a release is picked up at once; the share
 // image's links carry a version, so it may be kept for a month.
 const day='public,max-age=86400'
@@ -41,10 +41,13 @@ const fixed={
   '/icon-192.png':['/icon-192.png','image/png',day],
   '/icon-512.png':['/icon-512.png','image/png',day],
   '/manifest.webmanifest':['/manifest.webmanifest','application/manifest+json',day],
-  '/share.jpg':['/share.jpg','image/jpeg','public,max-age=2592000']
+  '/share.jpg':['/share.jpg','image/jpeg','public,max-age=2592000'],
+  // The game with X's playable card. Without an extension: the asset host
+  // serves x.html for /x.
+  '/x':['/x','text/html; charset=utf-8','no-cache']
 }
-// The game page may be framed by itself and by X, which plays it inside a
-// post. Nothing else may be framed.
+// Only the card's page may be framed, by itself and by X, which plays it
+// inside a post. Nothing else may be framed.
 export const embedders="'self' https://x.com https://twitter.com"
 
 async function serve(request,env,url,path){
@@ -91,7 +94,7 @@ export default {
     const response=await serve(request,env,url,path)
     response.headers.set('X-Content-Type-Options','nosniff')
     response.headers.set('Referrer-Policy','strict-origin-when-cross-origin')
-    if(path==='/'||path==='/index.html'){
+    if(path==='/x'){
       response.headers.set('Content-Security-Policy','frame-ancestors '+embedders)
     }else{
       response.headers.set('Content-Security-Policy',"frame-ancestors 'none'")

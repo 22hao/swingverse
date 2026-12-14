@@ -17,19 +17,20 @@ const site={
   color:'#18152f',
   // The X account credited on cards. Optional.
   handle:'@earthtojake',
-  // On X the link plays the game inside the post, framed at this size (the
-  // share image's shape). Set it to null for a large image card instead.
-  player:{width:1200,height:630}
+  // A link to this page plays the game inside an X post, framed at this
+  // size (the share image's shape). The main page shows a large image card.
+  // Set it to null for no playable card.
+  player:{path:'/x',width:1200,height:630}
 }
 
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
 const escape=text=>String(text).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')
 
-// The page's tags, for search results and link previews.
-function head(version){
-  const url=site.origin+'/'
+// The tags of one page, for search results and link previews.
+function head(path,version){
+  const url=site.origin+path
   const image=site.origin+'/share.jpg?v='+version
-  const {player}=site
+  const player=path===site.player?.path&&site.player
   const tags=[
     ['name','description',site.description],
     ['property','og:type','website'],
@@ -94,18 +95,18 @@ async function icons(out){
   },null,2)+'\n')
 }
 
-// The game starts from a few lines at the end of the page. In a frame, such
-// as a post on X, they show the share image with a tap-to-play button first:
-// the scene is several megabytes, so nothing else loads before the tap.
-// Outside a frame they start the game at once, as a module script would.
-// Sound stays off until asked for, framed or not. Pointer lock and
-// fullscreen may be refused in a frame; the game then uses drag-to-look and
-// hides its fullscreen option.
-function bootstrap(html,version){
+// The playable card's page is the game page with its own head, and the game
+// starts from a few lines at the end. In a frame, such as a post on X, they
+// show the share image with a tap-to-play button first: the scene is several
+// megabytes, so nothing else loads before the tap. Outside a frame they start
+// the game at once, as a module script would. Sound stays off until asked
+// for, framed or not. Pointer lock and fullscreen may be refused in a frame;
+// the game then uses drag-to-look and hides its fullscreen option.
+function cardPage(html,version){
   const entry=/<script type="module" crossorigin src="([^"]+)"><\/script>\s*/
   const src=html.match(entry)?.[1]
-  if(!src)throw Error('No module entry in index.html')
-  return html.replace(entry,'').replace('</head>',`<style>
+  if(!src||!html.includes(head('/',version)))throw Error('No module entry or page head in index.html')
+  return html.replace(head('/',version),()=>head(site.player.path,version)).replace(entry,'').replace('</head>',`<style>
 #poster{position:fixed;inset:0;z-index:20;display:grid;place-items:center;width:100%;border:0;padding:0;cursor:pointer;
   background:${site.color} url(./share.jpg?v=${version}) center/cover no-repeat}
 #poster span{display:flex;align-items:center;gap:.5em;padding:.55em 1.2em .55em 1em;border-radius:2em;
@@ -185,10 +186,11 @@ export default defineConfig(({command,mode})=>{
     plugins:[{
       name:'share',
       transformIndexHtml:html=>html.replace(/<title>[^<]*<\/title>/,
-        `<title>${escape(site.title)}</title>\n${head(version)}`),
+        `<title>${escape(site.title)}</title>\n${head('/',version)}`),
       async writeBundle({dir:out}){
         writeFileSync(out+'/share.jpg',card)
-        writeFileSync(out+'/index.html',bootstrap(readFileSync(out+'/index.html','utf8'),version))
+        // Served at the player's path, e.g. x.html for /x.
+        if(site.player)writeFileSync(out+site.player.path+'.html',cardPage(readFileSync(out+'/index.html','utf8'),version))
         await icons(out)
       }
     },{

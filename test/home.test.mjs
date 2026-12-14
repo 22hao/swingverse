@@ -9,7 +9,7 @@ const ASSETS={async fetch(){return new Response('<!doctype html><title>game</tit
 const send=(url,init={},env={})=>worker.fetch(new Request(url,init),{ASSETS,HOME:home,...env})
 
 test('pages and files at another address move home, path and query kept',async()=>{
-  for(const path of ['/','/?seed=4&t=1','/index.html','/favicon.ico','/share.jpg?v=abc','/assets/index-abc123.js','/missing?x=%20y']){
+  for(const path of ['/','/?seed=4&t=1','/index.html','/x','/x?ref=1','/favicon.ico','/share.jpg?v=abc','/assets/index-abc123.js','/missing?x=%20y']){
     for(const method of ['GET','HEAD']){
       const response=await send('https://old.example'+path,{method})
       assert.equal(response.status,301,method+' '+path)
@@ -20,7 +20,7 @@ test('pages and files at another address move home, path and query kept',async()
 })
 
 test('the home itself and a site without a home are served as before',async()=>{
-  for(const response of [await send(home+'/'),await send('https://old.example/',{},{HOME:undefined})]){
+  for(const response of [await send(home+'/'),await send(home+'/x'),await send('https://old.example/',{},{HOME:undefined})]){
     assert.equal(response.status,200)
     assert.equal(await response.text(),'<!doctype html><title>game</title>')
   }

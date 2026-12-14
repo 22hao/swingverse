@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import worker,{embedders} from '../worker/index.js'
 
-// A stand-in for the asset host.
+// A stand-in for the asset host, which serves x.html for /x.
 const files={
-  '/index.html':'<!doctype html><title>game</title>','/favicon.ico':'ico','/apple-touch-icon.png':'png',
-  '/icon-192.png':'png','/icon-512.png':'png','/manifest.webmanifest':'{}',
+  '/index.html':'<!doctype html><title>game</title>','/x':'<!doctype html><title>card</title>',
+  '/favicon.ico':'ico','/apple-touch-icon.png':'png','/icon-192.png':'png','/icon-512.png':'png','/manifest.webmanifest':'{}',
   '/share.jpg':'jpg','/assets/index-abc123.js':'js'
 }
 const ASSETS={
@@ -21,24 +21,26 @@ const get=(path,method='GET')=>worker.fetch(new Request('https://example.com'+pa
 
 const framing=response=>[response.headers.get('content-security-policy'),response.headers.get('x-frame-options')]
 
-test('only the game page may be framed, by itself and by X',async()=>{
+test('only the card page may be framed, by itself and by X',async()=>{
   assert.equal(embedders,"'self' https://x.com https://twitter.com")
-  for(const path of ['/','/index.html']){
-    const response=await get(path)
-    assert.equal(response.status,200,path)
-    assert.deepEqual(framing(response),['frame-ancestors '+embedders,null],path)
-  }
-  for(const path of ['/share.jpg','/favicon.ico','/manifest.webmanifest','/assets/index-abc123.js','/x','/embed','/missing']){
+  const response=await get('/x')
+  assert.equal(response.status,200)
+  assert.deepEqual(framing(response),['frame-ancestors '+embedders,null])
+  for(const path of ['/','/index.html','/share.jpg','/favicon.ico','/manifest.webmanifest','/assets/index-abc123.js',
+    '/x.html','/x/','/embed','/missing']){
     assert.deepEqual(framing(await get(path)),["frame-ancestors 'none'",'DENY'],path)
   }
 })
 
-test('the page is revalidated',async()=>{
-  const response=await get('/')
-  assert.equal(await response.text(),files['/index.html'])
-  assert.equal(response.headers.get('cache-control'),'no-cache')
-  assert.match(response.headers.get('content-type'),/^text\/html/)
-  assert.equal(response.headers.get('x-content-type-options'),'nosniff')
+test('the pages are revalidated',async()=>{
+  for(const [path,file] of [['/','/index.html'],['/x','/x']]){
+    const response=await get(path)
+    assert.equal(await response.text(),files[file],path)
+    assert.equal(response.headers.get('cache-control'),'no-cache',path)
+    assert.match(response.headers.get('content-type'),/^text\/html/,path)
+    assert.equal(response.headers.get('x-content-type-options'),'nosniff',path)
+  }
+  assert.equal((await get('/x','HEAD')).status,200)
 })
 
 test('icons, manifest and share image have their types and caches',async()=>{
@@ -64,12 +66,13 @@ test('icons, manifest and share image have their types and caches',async()=>{
 })
 
 test('everything else is still missing',async()=>{
-  for(const path of ['/x','/embed','/x.html','/embed.html','/share.jpeg','/icon-64.png','/icon.svg','/manifest.json','/x/','/robots.txt',
+  for(const path of ['/embed','/x.html','/embed.html','/share.jpeg','/icon-64.png','/icon.svg','/manifest.json','/x/','/robots.txt',
     '/scene','/assets/index.js','/out/build/index.html','/%2e%2e/vite.config.js']){
     assert.equal((await get(path)).status,404,path)
   }
   for(const method of ['POST','PUT','DELETE']){
     assert.equal((await get('/share.jpg',method)).status,404,method)
     assert.equal((await get('/embed',method)).status,404,method)
+    assert.equal((await get('/x',method)).status,404,method)
   }
 })

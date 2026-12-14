@@ -18,7 +18,9 @@ export async function serve(build,port,host='127.0.0.1',bindings={}){
   const ASSETS={
     async fetch(input){
       const {pathname}=new URL(input.url||input)
-      const file=new URL(pathname==='/'?'index.html':'.'+pathname,home)
+      // Like the asset host, serve page.html for /page.
+      const name=pathname==='/'?'index.html':'.'+pathname+(/^\/[\w-]+$/.test(pathname)?'.html':'')
+      const file=new URL(name,home)
       if(!file.href.startsWith(home.href))return new Response(null,{status:404})
       try{
         const data=await readFile(file)
