@@ -4,6 +4,8 @@ const SLOP = 22
 // How far the swing button has to be thrown to ask for a corner, as a
 // share of its travel, and how far back it has to come to be thrown again.
 const THROW = .82, SETTLE = .6
+// What keeps its own text selection, callout and drag on a long press.
+export const KEEPS = 'input,textarea,[contenteditable]:not([contenteditable="false"])'
 
 export function pointers(on, canvas, state, held, ui, invoke) {
   const active = new Map()
@@ -61,9 +63,19 @@ export function pointers(on, canvas, state, held, ui, invoke) {
   })
   const prevent = e => e.preventDefault()
   canvas.classList.add('play-surface')
-  on(canvas,'contextmenu',prevent)
-  on(canvas,'dragstart',prevent)
-  on(ui.pad,'contextmenu',prevent)
+  // A press held anywhere on the game opens no menu, selects nothing and
+  // drags nothing. Fields keep their own, and links their menu.
+  const own = (e, links) => {
+    const node = e.target?.nodeType === 1 ? e.target : e.target?.parentElement
+    return !!node?.closest?.(links ? KEEPS+',a[href]' : KEEPS)
+  }
+  on(document,'contextmenu',e=>{ if (!own(e,true)) prevent(e) })
+  on(document,'selectstart',e=>{ if (!own(e)) prevent(e) })
+  on(document,'dragstart',e=>{ if (!own(e)) prevent(e) })
+  // A phone starts its own long press from the touch, not the pointer:
+  // cancel it where a thumb holds the game. Pointer events still arrive.
+  // Buttons that act on a click (pause, the flag, the menus) are left be.
+  for (const target of [canvas,...holds]) on(target,'touchstart',prevent,{passive:false})
   on(canvas,'wheel',e=>{
     if (state.paused) return
     prevent(e)
