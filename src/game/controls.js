@@ -43,22 +43,29 @@ export function controls(canvas, config) {
   function on(target, type, fn, options) {
     target.addEventListener(type, fn, { signal:abort.signal, ...options })
   }
-  const state = { paused:false, sound:false, music:false, night:false, hide:false, boundary:false, summit:false,
-    board:false, quality:'auto' }
+  // `assist` and `haptics` are a touch screen's two settings: the view that
+  // looks after itself, and the pulse under a pressed button.
+  const state = { paused:false, sound:false, night:false, hide:false, boundary:false, summit:false,
+    board:false, quality:'auto', assist:false, haptics:false }
   // The saved settings, so the first frame does not announce them.
-  state.sound = !!config.sound?.effects
-  state.music = !!config.sound?.music
+  state.sound = !!config.sound?.on
+  state.assist = !!config.assist?.on
+  state.haptics = !!config.haptics?.on
   const keys = new Set()
   const jump = button(), grip = button(), dive = button()
   let gripWins = false
   const held = {jump, grip, dive}
-  const ui = overlay(on, state, invoke)
-  const pointer = pointers(on, canvas, state, held, ui, invoke)
+  const ui = overlay(on, state, invoke, !!config.haptics?.able)
+  const pointer = pointers(on, canvas, state, held, ui, invoke, role=>config.haptics?.tap(role))
   const pad = gamepad(on, state, held, ui, invoke)
+  // The pause menu offers Vibration to a gamepad that can rumble.
+  ui.rumbles = pad.haptic
 
   function invoke(action, event) {
     if (action === 'hide') return sync({hide:!state.hide})
     if (action === 'fullscreen') return ui.fullscreen()
+    // Escape, B or Resume from a panel the menu opened goes back to the menu.
+    if (action === 'togglePause' && ui.back()) return
     if (event?.type === 'cancel' && pointer.justExited) return
     // A mouse click that resumes play at a new location also restores look.
     const capture = state.paused && pointer.restore && event?.pointerType === 'mouse'

@@ -115,12 +115,12 @@ const style = `
   --base:clamp(20px,6vh,64px);
   --l:calc(var(--edge) + 138px);
   --r:calc(var(--edge) + 122px);
-  --b:calc(var(--base) + 104px);
+  --b:calc(var(--base) + 172px);
   --t:87px;
 }
 .ink-route .tip.by-watch {--t:142px}
 @media(max-aspect-ratio:1/1),(max-width:500px) {
-  .ink-route .tip.thumbs {--l:29px;--r:29px;--b:calc(var(--base) + 206px)}
+  .ink-route .tip.thumbs {--l:29px;--r:29px;--b:calc(var(--base) + 276px)}
 }
 .ink-route .tip svg {display:block;width:62px;height:54px;margin:auto;overflow:visible}
 .ink-route .tip .pulse {animation:ink-pulse 1.1s ease-in-out infinite}
@@ -171,7 +171,7 @@ const markup = `<style>${style}</style>
     <span class="split" hidden></span>
     <span class="note" role="status"></span>
   </div>
-  <div class="hint" hidden>Hit every sphere</div>
+  <div class="hint" hidden>Hit every checkpoint</div>
   <div class="tip" aria-hidden="true">
     <svg class="arrow pulse" viewBox="0 0 32 28">
       <path fill="#47d8c7" stroke="#161328" stroke-width="3" stroke-linejoin="round" d="M2 2L31 14L2 26L9 14Z"/>
@@ -197,7 +197,7 @@ function note(run) {
   const {state,mark,elapsed,best}=run
   if (state==='left') return 'Free roam'
   if (state==='run' && run.t-run.missed < 2.5 && run.missed > run.passed) return 'Missed: turn back'
-  if (state==='run' && mark<=1 && elapsed<4) return best ? 'Best  '+time(best.at(-1)) : 'Hit the spheres'
+  if (state==='run' && mark<=1 && elapsed<4) return best ? 'Best  '+time(best.at(-1)) : 'Hit the checkpoints'
   return ''
 }
 
@@ -219,14 +219,19 @@ export function hud(blocks,water) {
 
   // On a touch screen keep the pointer and its distance off the controls
   // and the map: slide it up off the stick and buttons, down off the pause
-  // button and the map, still pointing the same way.
+  // button and the map, still pointing the same way. On any screen, keep
+  // it off the strip of controls while that shows.
   const zone=Object.assign([],{at:-1e9})
   function clear() {
-    if (!tip.classList.contains('thumbs')) { if (shift) tip.style.setProperty('--dy','0px'); shift=0; return }
+    const thumbs=tip.classList.contains('thumbs')
+    const strip=controls?.querySelector('.play:not([hidden]) .cue:not([hidden])')
+    const cue=strip && +getComputedStyle(strip).opacity>.05 ? strip.getBoundingClientRect() : null
+    if (!thumbs && !cue?.width) { if (shift) tip.style.setProperty('--dy','0px'); shift=0; return }
     // The controls move only on a resize or under a thumb: measure them
     // about once a second, leaving out a stick that follows the thumb.
     const now=performance.now()
-    if (zone.width!==innerWidth || zone.height!==innerHeight || now-zone.at>1000) {
+    if (!thumbs) zone.length=0, zone.at=-1e9
+    else if (zone.width!==innerWidth || zone.height!==innerHeight || now-zone.at>1000) {
       zone.length=0
       zone.width=innerWidth; zone.height=innerHeight; zone.at=now
       for (const node of controls.querySelectorAll(':is(.stick:not(.moving),[data-hold],.pause)'))
@@ -236,7 +241,7 @@ export function hud(blocks,water) {
     tip.style.setProperty('--dy','0px')
     const box=tip.getBoundingClientRect()
     let dy=0
-    for (let pass=0;pass<2;pass++) for (const r of zone) {
+    for (let pass=0;pass<2;pass++) for (const r of cue?.width ? [...zone,cue] : zone) {
       if (!r.width || r.right<box.left-6 || r.left>box.right+6) continue
       const top=box.top+dy, bottom=box.bottom+dy
       if (bottom<r.top-6 || top>r.bottom+6) continue

@@ -1,19 +1,14 @@
 import './controls.css'
-import { icon, ring, credit } from './ink.js'
+import { icon, ring } from './ink.js'
 import { form } from '../signup.js'
+import { markup as menuCard, key, SETTINGS, spoken, offered } from './menu.js'
 
-const key = text => '<kbd>'+text+'</kbd>'
-const control = (name, keys) => '<dt>'+name+'</dt><dd>'+keys+'</dd>'
-const config = (action, label, glyph, code='') => `
-  <button data-do="${action}" type="button"${code ? ` aria-keyshortcuts="${code === 'Esc'?'Escape':code}"` : ''}>
-    ${icon(glyph)}<span>${label}</span>${code ? key(code) : ''}
-  </button>`
 const touch = (role, label) => `
   <button data-hold="${role}" type="button" aria-label="${label}">
     ${ring}${icon(role)}
   </button>`
 
-function markup() {
+function markup(options) {
   return `
     <div class="play">
       <div class="cue">
@@ -24,131 +19,144 @@ function markup() {
           <span>${key('Space')} Jump</span>
           <span>${key('Q')} Dive</span>
           <span>${key('Click')} <i>or drag</i> to look</span>
-          <span class="summit-key">${key('R')} Restart</span>
-          <span>${key('Esc')} Controls</span>
+          <span class="roomy">${key('F')} <i>/</i> ${key('Middle click')} Face checkpoint</span>
+          <span class="roomier">${key('Space')} <i>in air</i> Zip</span>
+          <span class="menu-key">${key('Esc')} Menu</span>
         </div>
         <div class="thumbs">Hold ${icon('grip')} to swing<span> · Drag to aim</span> · ${icon('pause')} for Restart</div>
         <div class="gamepad">
           <span>${key('A')} Jump</span>
           <span>${key('RT')} Hold to swing</span>
-          <span>${key('Menu')} <i>Controls &amp;</i> Restart</span>
+          <span class="menu-key">${key('Menu')} <i>for</i> Restart</span>
         </div>
       </div>
       <div class="pad">
         <div class="stick" aria-hidden="true">${ring}<i></i></div>
         ${touch('jump','Jump')}${touch('dive','Dive')}${touch('grip','Hold and drag to swing')}
       </div>
-      <button class="pause" type="button" data-do="togglePause" aria-label="Pause and show controls"
+      <button class="pause" type="button" data-do="togglePause" aria-label="Pause"
               aria-keyshortcuts="P Escape" aria-haspopup="dialog">${ring}${icon('pause')}</button>
-      <button class="race-chip" type="button" data-do="reset" aria-label="Restart on the summit">${ring}${icon('flag')}</button>
       <output></output>
     </div>
-    <dialog aria-labelledby="pause-title">
-      <article>
-        <header>
-          <h2 id="pause-title">Paused</h2>
-          ${config('resume','Resume','play','Esc')}
-        </header>
-        <div class="guide">
-          <dl class="keys">
-            ${control('Move / Jump',key('WASD')+' / '+key('Space'))}
-            ${control('Walk / Sprint','Hold '+key('C')+' / '+key('Shift'))}
-            ${control('Swing / Dive','Hold '+key('E')+' / '+key('Q'))}
-            ${control('Zip / Corner',key('Space')+' in air / '+key('E')+' + '+key('A')+key('D'))}
-            ${control('Look','Click, drag or arrows')}
-            ${control('Face sphere',key('F'))}
-            ${control('Zoom','Scroll wheel')}
-          </dl>
-          <dl class="thumbs">
-            ${control('Walk / Run','Push left stick farther')}
-            ${control('Jump / Dive',icon('jump')+' / '+icon('dive'))}
-            ${control('Swing','Hold '+icon('grip')+' + drag to aim')}
-            ${control('Zip / Corner',icon('jump')+' in air / flick '+icon('grip'))}
-            ${control('Look','Drag on the right')}
-            ${control('Face sphere','Tap the arrow')}
-            ${control('Zoom','Pinch above the sticks')}
-          </dl>
-          <dl class="gamepad">
-            ${control('Move / Run','Left stick / '+key('LT'))}
-            ${control('Jump / Dive',key('A')+' / '+key('B'))}
-            ${control('Swing','Hold '+key('RT'))}
-            ${control('Zip / Corner',key('A')+' in air / '+key('RT')+' + stick')}
-            ${control('Look','Right stick')}
-            ${control('Face sphere','Click right stick')}
-            ${control('Zoom',key('LB')+' / '+key('RB'))}
-            ${control('Choose / Back','D-pad · '+key('A')+' / '+key('B'))}
-          </dl>
-          <p>Move into walls to climb.<br>Release on the upswing to soar.</p>
-        </div>
-        <div class="options">
-          ${config('board','Leaderboard','trophy','Tab')}
-          ${config('toggleEffects','Sound on','sound')}
-          ${config('toggleMusic','Music on','music')}
-          ${config('toggleNight','Sunset','sun')}
-          ${config('reset','Restart','reset','R')}
-          ${config('quality','Auto graphics','gauge')}
-          ${config('fullscreen','Fullscreen','full')}
-        </div>
-        ${__SIGNUP__ ? '<div class="news"></div>' : ''}
-        ${credit}
+    <dialog class="card" aria-labelledby="pause-title">
+      <article>${menuCard(options)}
       </article>
       <article class="race" tabindex="-1" hidden></article>
+      <article class="panel" tabindex="-1" hidden></article>
     </dialog>`
 }
 
-export function overlay(on, state, invoke) {
+export function overlay(on, state, invoke, canPulse=false) {
   const root = document.createElement('div')
   root.className = 'ink-controls'
-  root.innerHTML = markup()
+  // What the settings show: the game's state, and whether the page is
+  // fullscreen. What this device can do decides which are offered at all.
+  const fullActive = () => !!(document.fullscreenElement || document.webkitFullscreenElement)
+  const looks = () => ({...state, fullscreen:fullActive()})
+  // `rumble`: whether the gamepad in use can rumble, asked of the pad (controls.js).
+  let rumbles = () => false
+  const device = {pulse:canPulse, fullscreen:!!(document.fullscreenEnabled || document.webkitFullscreenEnabled),
+    get rumble(){ return !!rumbles() }}
+  const initial = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys'
+  root.innerHTML = markup({signup:__SIGNUP__, state:looks(), device, mode:initial})
   const get = query => root.querySelector(query)
   const menu = get('dialog'), pad = get('.pad'), cue = get('.cue')
   const output = get('output'), base = get('.stick'), knob = get('.stick i')
   const swing = get('[data-hold="grip"] svg:last-child')
-  const full = get('[data-do="fullscreen"]')
-  const initial = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys'
+  const settings = get('.settings'), full = get('.settings [data-do="fullscreen"]')
+  const switches = SETTINGS.map(entry=>[entry,get('.settings [data-do="'+entry.do+'"]')])
+  // While paused, the strip again at the foot of the screen for a keyboard
+  // or a gamepad, less the keys the card shows itself (controls.css).
+  const held = cue.cloneNode(true)
+  held.classList.add('held')
+  held.setAttribute('aria-hidden','true')
+  menu.append(held)
   let mode = initial
-  let lastSound = state.sound || state.music, hidden = state.hide, fade, summit = false, shown = false
+  let lastSound = state.sound, hidden = state.hide, fade, summit = false, shown = false
   const notice = () => {
     output.textContent = state.boundary ? 'City limit · Turn back' : ''
   }
   root.classList.add(mode)
   document.body.append(root)
 
-  function option(name, on, label, glyph) {
-    const button = get('[data-do="'+name+'"]')
-    if (button.getAttribute('aria-pressed') === String(on)) return
-    button.setAttribute('aria-pressed',String(on))
-    button.querySelector('span').textContent = label
-    button.querySelector('svg').outerHTML = icon(glyph)
+  // Each switch shows its state: the word under its name, its mark, and
+  // for one that is on or off, its pressed state (menu.js).
+  function paint() {
+    const now = looks()
+    for (const [entry,button] of switches) {
+      const look = entry.show(now)
+      if ('on' in look) button.setAttribute('aria-pressed',String(look.on))
+      button.setAttribute('aria-label',spoken(entry,look))
+      const word = button.querySelector('b')
+      if (word.textContent !== look.value) word.textContent = look.value
+      if (button.dataset.icon !== look.icon) {
+        button.querySelector('svg').outerHTML = icon(look.icon)
+        button.dataset.icon = look.icon
+      }
+    }
   }
-
-  function showFull() {
-    const active = !!(document.fullscreenElement || document.webkitFullscreenElement)
-    option('fullscreen',active,active?'Windowed':'Fullscreen',active?'exit':'full')
-  }
-  const grade = get('[data-do="quality"] span')
-  const leaders = get('[data-do="board"]')
+  const showFull = paint
+  const actions = get('.actions'), leaders = get('.actions [data-do="board"]')
   const pauseCard = get('article'), raceCard = get('article.race')
+  // A panel the game offers from the menu, such as the character: offer({
+  // label, swatch(), open(panel, back)}) puts its button beside Restart and
+  // the Leaderboard, with a round swatch of the colour swatch() gives; a tap
+  // empties the panel and calls open(panel, back), and the panel takes the
+  // menu's place until back() is called. offer(null) takes it away.
+  const entry = get('.actions .entry'), panel = get('article.panel')
+  let extra = null
+  function swatch() {
+    if (extra) entry.querySelector('.swatch').style.background = extra.swatch?.() || ''
+  }
+  function offer(item) {
+    extra = item || null
+    entry.hidden = !extra
+    if (extra) {
+      entry.querySelector('span').textContent = extra.label
+      swatch()
+    }
+    arrange()
+  }
+  function openPanel() {
+    panel.replaceChildren()
+    view('panel')
+    extra.open(panel, back)
+    if (!panel.contains(document.activeElement)) panel.focus({preventScroll:true})
+  }
+  // Back from the panel to the menu, with the focus on its button. Escape,
+  // B and a click outside the card come here first. Says whether it went back.
+  function back() {
+    if (panel.hidden || !menu.open) return false
+    view('menu',entry)
+    swatch()
+    return true
+  }
   // Get Updates, under the options, in a build that has it. Once the
   // address is on the list it says so instead.
   const signup = __SIGNUP__ ? form('menu') : null
   if (signup) get('.news').append(signup.node)
   let raceKeys = null
-  full.hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled)
-  // The leaderboard, when there is one, leads the options across the full
-  // width. Whichever option is left alone on a row below takes it too.
+  // The Leaderboard stands beside Restart when there is one. A setting
+  // shows only to the players it is for (a touch screen's own while touch
+  // is in use) and where the device can do it. They share one row, or two
+  // when there are too many for one: the count sets the columns (controls.css).
   function arrange() {
     leaders.hidden = !state.board
-    leaders.classList.add('wide')
-    const rest = [...get('.options').children].filter(b=>!b.hidden && b !== leaders)
-    rest.forEach((b,i)=>b.classList.toggle('wide',i === rest.length-1 && rest.length%2 === 1))
+    actions.dataset.n = [...actions.children].filter(b=>!b.hidden).length
+    for (const [entry,button] of switches) button.hidden = !offered(entry,mode,device)
+    const shown = switches.filter(([,button])=>!button.hidden).length
+    settings.dataset.n = shown
+    settings.style.setProperty('--n',shown)
   }
   arrange()
-  // The dialog shows the pause card, or the race's results and leaderboard.
-  function view(name) {
+  // The dialog shows the pause card, the race's results and leaderboard,
+  // or the offered panel. Back on the card, the focus goes to `to`.
+  function view(name, to=leaders) {
+    menu.classList.toggle('card', name === 'menu')
     raceCard.hidden = name !== 'race'
-    pauseCard.hidden = !raceCard.hidden
-    if (name === 'menu' && menu.open) leaders.focus()
+    panel.hidden = name !== 'panel'
+    pauseCard.hidden = name !== 'menu'
+    if (name === 'menu' && menu.open) to.focus()
   }
   on(document,'fullscreenchange',showFull)
   on(document,'webkitfullscreenchange',showFull)
@@ -168,6 +176,7 @@ export function overlay(on, state, invoke) {
   on(root,'click',e=>{
     if (e.target === menu) invoke('togglePause')
     else {
+      if (e.target.closest('.actions .entry')) return openPanel()
       const action = e.target.closest('[data-do]')?.dataset.do
       if (action) invoke(action,e)
     }
@@ -193,7 +202,11 @@ export function overlay(on, state, invoke) {
     }
     hidden = state.hide
     if (menu.open !== state.paused) {
-      if (state.paused) menu.showModal()
+      if (state.paused) {
+        arrange()
+        swatch()
+        menu.showModal()
+      }
       else {
         menu.close()
         if (root.contains(document.activeElement)) document.activeElement.blur()
@@ -202,20 +215,15 @@ export function overlay(on, state, invoke) {
     }
     if (leaders.hidden === state.board) arrange()
     if (state.paused) signup?.paint()
-    const {sound,music,night} = state
-    option('toggleEffects',sound,sound?'Sound on':'Sound off',sound?'sound':'muted')
-    option('toggleMusic',music,music?'Music on':'Music off',music?'music':'quiet')
-    option('toggleNight',night,night?'Dusk':'Sunset',night?'moon':'sun')
-    // Auto picks the level from frame times. High and Low hold it.
-    grade.textContent = state.quality[0].toUpperCase()+state.quality.slice(1)+' graphics'
+    const {sound} = state
+    paint()
     if (fade && (state.boundary || state.paused || state.hide)) {
       clearTimeout(fade)
       fade = null
     }
     if (!fade) notice()
-    // M switches sound and music together.
-    if (lastSound !== (sound || music)) {
-      lastSound = sound || music
+    if (lastSound !== sound) {
+      lastSound = sound
       if (!state.paused && !state.hide && !state.boundary) {
         cue.hidden = true
         output.textContent = lastSound?'Sound on':'Sound off'
@@ -229,6 +237,7 @@ export function overlay(on, state, invoke) {
       if (mode === 'touch' && pad.querySelector('.down,.moving')) return
       root.classList.replace(mode,device)
       mode = device
+      arrange()
       if (mode === 'controller' && !state.paused && !state.hide) {
         cue.hidden = false
         cue.classList.remove('done')
@@ -241,24 +250,34 @@ export function overlay(on, state, invoke) {
   }
   function navigate(step) {
     if (!raceCard.hidden) return raceKeys?.(step)
-    const buttons = [...pauseCard.querySelectorAll('button:not([hidden])')].filter(b=>!b.closest('[hidden]'))
+    // The buttons on show, in reading order, on the card or the offered
+    // panel: none that is hidden or meant for another kind of player.
+    const card = panel.hidden ? pauseCard : panel
+    const buttons = [...card.querySelectorAll('button')].filter(b=>b.getClientRects().length)
+    if (!buttons.length) return
     const i = Math.max(0,buttons.indexOf(document.activeElement))
     if (!step) return buttons[i].click()
     if (Math.abs(step) === 1) {
       buttons[(i+step+buttons.length)%buttons.length].focus()
       return
     }
-    // Follow the visible rows, whichever options this browser shows.
-    const rows = [[buttons[0]]]
-    for (const button of buttons.slice(1)) {
-      if (rows.length === 1 || rows.at(-1)[0].offsetTop !== button.offsetTop) rows.push([])
-      rows.at(-1).push(button)
+    // Up and down: the nearest row of buttons that way, and in it the one
+    // nearest across. Past the last row, round to the first. Rows are read
+    // from where the buttons sit, so a card in two columns works too.
+    const centre = b => {
+      const r = b.getBoundingClientRect()
+      return {b, x:r.left+r.width/2, y:r.top+r.height/2}
     }
-    const row = rows.findIndex(r=>r.includes(buttons[i]))
-    const column = rows[row].indexOf(buttons[i])
-    const next = rows[(row+Math.sign(step)+rows.length)%rows.length]
-    const target = next[column] || next[0]
-    target.focus()
+    const here = centre(buttons[i]), sign = Math.sign(step)
+    const others = buttons.filter(b=>b !== buttons[i]).map(centre)
+    if (!others.length) return
+    const ahead = others.filter(o=>(o.y-here.y)*sign > 8)
+    const pool = ahead.length ? ahead : others
+    const ys = pool.map(o=>o.y)
+    const line = sign > 0 ? Math.min(...ys) : Math.max(...ys)
+    const row = pool.filter(o=>Math.abs(o.y-line) <= 12)
+    row.sort((m,n)=>Math.abs(m.x-here.x)-Math.abs(n.x-here.x))
+    row[0].b.focus()
   }
   function stick(x,y,dx,dy,run) {
     if (x === undefined) {
@@ -283,7 +302,7 @@ export function overlay(on, state, invoke) {
     root.remove()
   }
   update()
-  return {pad, update, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view,
-    raceCard, set raceKeys(fn){raceKeys=fn},
+  return {pad, update, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view, offer, back,
+    raceCard, set raceKeys(fn){raceKeys=fn}, set rumbles(fn){rumbles=fn; arrange()},
     get device(){return mode==='controller'?'gamepad':mode==='touch'?'touch':'keyboard'}}
 }

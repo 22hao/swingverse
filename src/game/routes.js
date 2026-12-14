@@ -41,7 +41,7 @@ export function createRoutes(ctx) {
   // The city's footprints for the map, while its shapes are still here,
   // and where its water is.
   const blocks = footprints(ctx.shapes), water = ctx.waterAt
-  const last = new Vector3()
+  const last = new Vector3(), onward = {after:null,r:0}
   // Free roam after a finish: no course at all until a restart.
   let trail, panel, best, moved = false, away = 0, hinted, shown = 0, roaming = false
   let result = null, frame = null, framed = false
@@ -235,5 +235,14 @@ export function createRoutes(ctx) {
     get best(){return best ??= savedBest()},
     // The point on the next column's axis at the player's height, while a
     // run is on. The same vector every frame; read only.
-    get target(){return (run.state === 'run' || run.state === 'ready') && course[run.mark] ? course[run.mark].point : null}}
+    get target(){return (run.state === 'run' || run.state === 'ready') && course[run.mark] ? course[run.mark].point : null},
+    // What follows the target, for a view that leads the way: the point
+    // after it, if there is one, and the radius the target is taken within.
+    get onward(){
+      const ring = course[run.mark]
+      if (!ring) return null
+      onward.after = course[run.mark+1]?.point ?? null
+      onward.r = ring.r
+      return onward
+    }}
 }

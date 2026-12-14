@@ -1,5 +1,6 @@
 import { Vector3,MathUtils } from 'three'
 import {clearance} from './clearance.js'
+import {heading,pace,share,overhead,whole,detour,frame,behind} from './lead.js'
 
 const {clamp,smoothstep}=MathUtils,{sin,cos,abs,min,max,exp}=Math
 const approach=(a,b,rate,dt)=>b+(a-b)*exp(-rate*dt)
@@ -26,6 +27,15 @@ export function createLens(camera,motor,ctx={}){
   let zoom,yaw,pitch,yawRest,pitchRest,roll,flight,quick,lead,arm,tilt,wait,travel,slide
   // Seconds left of a turn to face the race's mark, or none.
   let facing=0
+  // The lead to the race's mark: the speed of its turn, and the seconds
+  // since a hand last moved the view.
+  let leadRate=0,handRest=Infinity
+  // The way round what stands between here and the mark, as an offset
+  // from the straight line to it, and the ticks until it is looked for again.
+  let way=0,scout=0
+  // How far under the eye's level the mark was when last judged.
+  let dip=0
+  const scoutFrom=new Vector3(),scoutTo=new Vector3()
   const projected=new Vector3(),feet=new Vector3(),shoulder=new Vector3()
   const tail=new Vector3(),goal=new Vector3(),stop=new Vector3(),track=new Vector3()
   const corner=new Vector3(),prior=new Vector3(),perp=new Vector3()
@@ -34,7 +44,9 @@ export function createLens(camera,motor,ctx={}){
   let shield,height,ground,shock,lastYaw,captured=false,panRate,tiltSpeed,reachSpeed,bankLimit
   let rush,plunge,curl,previousProbe,tip,following,override,reframe,stepHeight
   let sag,ease,grab,line,lineAge,heed,regard,slack,bend,duck,roof,roofed,span,below,aloft
-  const lens={look,reset,update,yaw:0,pitch:0,focus:5.24,flight:0,speed:0}
+  // `assist` is the player's choice to have the view lead in a race, and
+  // `lead` how much of the view it holds just now, from 0 to 1.
+  const lens={look,reset,update,yaw:0,pitch:0,focus:5.24,flight:0,speed:0,assist:false,lead:0}
 
   function reset(state={}){
     yaw=lens.yaw=state.yaw??0
@@ -53,6 +65,8 @@ export function createLens(camera,motor,ctx={}){
     following=override=false
     captured=false
     facing=0
+    leadRate=lens.lead=way=scout=0
+    handRest=Infinity
 
     lastYaw=yaw
     shield=0
@@ -64,7 +78,11 @@ export function createLens(camera,motor,ctx={}){
   function look({dx=0,dy=0,zoom:change=0,locked=false}={}){
     captured=locked
     // A hand on the view ends a turn to the mark, wherever it has got to.
-    if(abs(dx)>.0001||abs(dy)>.0001)facing=0
+    // It takes the view from the lead as well, at once and for a while.
+    if(abs(dx)>.0001||abs(dy)>.0001){
+      facing=0
+      leadRate=handRest=0
+    }
     if(abs(dx)>.0001)yawRest=0
     if(abs(dy)>.0001){
       pitchRest=0
@@ -83,10 +101,16 @@ export function createLens(camera,motor,ctx={}){
 
   // Turn the view, and nothing else, to put the race's mark in the middle of
   // the picture. Without a mark it does nothing.
-  lens.face=()=>{facing=faceTime}
+  lens.face=()=>{
+    facing=faceTime
+    // Asking for the mark gives the view back to the lead.
+    handRest=whole
+  }
 
   // `mark` is where a race leads next, or nothing: a point to keep in view.
-  function update(dt,input={},p=motor.position,mark){
+  // `onward` is what follows it: the mark `after`, if any, and the radius
+  // `r` within which this one is taken.
+  function update(dt,input={},p=motor.position,mark,onward){
     const {velocity:v,action:a}=motor
     const instant=dt===0
     const swim=a.mode==='swim'
@@ -150,9 +174,45 @@ export function createLens(camera,motor,ctx={}){
       // the view back round to the flight.
       if(!facing)yawRest=-1
     }else facing=0
-    if(!captured&&!steering&&aerial&&planar>4.5&&!a.wall&&!a.ascent){
-      const guide=smoothstep(yawRest,.56,1.45)*smoothstep(planar,5,15)
+    // One rule for where the view turns by itself. In free roam a
+    // hands-free coast brings it round to the flight. In a race, when the
+    // player has asked for it, it leads instead: it comes round to the
+    // mark, so forward on the stick is the way on, and opens toward the
+    // mark after as this one nears. Like any look it moves the heading,
+    // and nothing else: the flight is flown by the player. A hand on the
+    // view has it at once, and keeps it for a moment after letting go. On
+    // a wall the view is the climb's.
+    handRest+=dt
+    const led=lens.assist&&!!mark&&!captured
+    lens.lead=0
+    if(led&&!instant&&!facing&&!a.wall&&!a.ascent){
+      const away=Math.hypot(mark.x-p.x,mark.z-p.z)
+      const weight=share(handRest)*overhead(away,mark.y-p.y)
+      const straight=heading(p,v,mark,onward?.after,onward?.r)
+      // With a block in the way the straight line would lead into its
+      // wall: lead down the street instead, and round the corner as it
+      // opens. Looked for a few times a second, as far as the next two
+      // seconds of flight, at the body's height and clear of the traffic.
+      if(--scout<=0){
+        scout=4
+        const reach=min(away-(onward?.r??0),max(45,planar*2.2))
+        scoutFrom.set(p.x,p.y+2.5+max(0,6-(a.clearance??6)),p.z)
+        way=reach>20?detour(offset=>{
+          const to=straight+offset
+          scoutTo.set(scoutFrom.x-sin(to)*reach,scoutFrom.y,scoutFrom.z-cos(to)*reach)
+          return motor.cast(scoutFrom,scoutTo,2,false)>=reach-.01
+        },way||difference(yaw,straight)):0
+      }
+      leadRate=pace(leadRate,difference(straight+way,yaw),dt,weight)
+      yaw+=leadRate*dt
+      lens.lead=weight
+    }else leadRate=scout=0
+    if(!led&&!captured&&(!steering||lens.assist)&&aerial&&planar>4.5&&!a.wall&&!a.ascent){
       const turn=difference(Math.atan2(-v.x,-v.z),yaw)
+      // Asked to, the view comes round behind the flight with the stick
+      // held as well: steering her is then steering the view. A hand on
+      // the view has it for a moment first, as in a race.
+      const guide=(lens.assist?share(handRest)*behind(turn):smoothstep(yawRest,.56,1.45))*smoothstep(planar,5,15)
       yaw+=clamp(turn*1.85,-1.42,1.42)*guide*dt
     }
     const cy=cos(yaw),sy=sin(yaw)
@@ -162,7 +222,18 @@ export function createLens(camera,motor,ctx={}){
       const drop=clamp(-v.y/29,-.78,1.)
       const low=1-smoothstep((a.clearance??150)/max(-v.y,1),.18,.91)
       const angle=.225+.318*drop+.23*smoothstep(p.y,4,50)+plunge*(.31-.508*low)
-      const aim=clamp(angle,.015,1.115)
+      let aim=clamp(angle,.015,1.115)
+      if(lens.lead>0){
+        // Leading, the tilt keeps to its own habit as far as that holds
+        // the mark in the picture, above the middle: no farther up or down
+        // than it takes. A mark still off to the side is the turn's first.
+        const from=camera.position
+        const mx=mark.x-from.x,mz=mark.z-from.z,away=Math.hypot(mx,mz)
+        // In the last moment before it, fly through on a steady view.
+        if(away>.35*max(planar,20))dip=Math.atan2(from.y-mark.y,max(away,20))
+        const ahead=smoothstep(-(mx*sy+mz*cy)/max(away,.001),.2,.62)
+        aim+=(frame(aim,dip,Math.tan(camera.fov*Math.PI/360))-aim)*lens.lead*ahead
+      }
       const adjust=approach(pitch,aim,(3.9+1.45*load)*flight*smoothstep(pitchRest,.36,1.18),dt)
       pitch+=clamp(adjust-pitch,-1.84*dt,1.68*dt)
       travel=max(travel,flight)

@@ -17,13 +17,15 @@ async function load(ctx) {
   return {music,city}
 }
 
-// Sound and Music are separate switches, both on unless turned off in this
-// browser. The score and its layers are Music; everything else is Sound.
-const keys = { music:'swing-music', effects:'swing-sound' }
+// One Sound switch for the score and everything else, on unless turned off
+// in this browser. A browser that turned either off when they were two
+// switches ('swing-music') starts with it off.
+const key = 'swing-sound', older = 'swing-music'
 const score = new Set(['music','lift','drive'])
-function stored(key, on) {
+function stored(on) {
   try {
-    if (on === undefined) return localStorage.getItem(key) !== 'off'
+    if (on === undefined) return localStorage.getItem(key) !== 'off' && localStorage.getItem(older) !== 'off'
+    localStorage.removeItem(older)
     if (on) localStorage.removeItem(key)
     else localStorage.setItem(key,'off')
   } catch { /* Storage unavailable. This page only. */ }
@@ -35,7 +37,9 @@ function stored(key, on) {
 export function createSound() {
   const cue = createScene()
   const playing = new Map()
-  const on = { music:stored(keys.music), effects:stored(keys.effects) }
+  const heard = stored()
+  // Two levels, the score and the rest, always switched together.
+  const on = { music:heard, effects:heard }
   let ctx, master, mix, bank, loading, last, generation=0
   let enabled = false, audible = false
   function stop() {
@@ -72,17 +76,15 @@ export function createSound() {
     })
     return enabled
   }
-  function set(part, value) {
-    on[part] = value
-    stored(keys[part],value)
-    if (audible) mix[part].level.gain.setTargetAtTime(+value,ctx.currentTime,.011)
+  // The Sound switch: everything on or off.
+  function set(value) {
+    on.music = on.effects = value
+    stored(value)
+    if (audible) for (const part in mix) mix[part].level.gain.setTargetAtTime(+value,ctx.currentTime,.011)
     return start()
   }
-  // M: everything off if anything is on, otherwise everything on.
   function toggle() {
-    const value = !on.music && !on.effects
-    set('music',value)
-    return set('effects',value)
+    return set(!on.effects)
   }
   // A sound made on the spot, such as the checkpoint bell: play(context, output).
   function effect(play) {
@@ -176,5 +178,5 @@ export function createSound() {
   }
   document.addEventListener('visibilitychange',()=>{ if (document.hidden) stop() })
   return { start, toggle, set, effect, update, get enabled(){return enabled},
-    get music(){return on.music}, get effects(){return on.effects} }
+    get on(){return on.effects} }
 }

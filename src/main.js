@@ -6,6 +6,8 @@ import {city} from './world.js'
 import {play,beat} from './game/play.js'
 import {controls} from './game/controls.js'
 import {createSound} from './sound.js'
+import {cameraAssist} from './game/input/assist.js'
+import {haptics} from './game/input/haptics.js'
 import {study} from './study.js'
 import {playStats} from './game/stats.js'
 import {perf} from './perf.js'
@@ -60,6 +62,7 @@ screen.querySelector('button').onclick=()=>location.reload()
 
 function realtime(ctx,game){
   const sound=createSound()
+  const assist=cameraAssist(),pulse=haptics()
   // Sound and music are on by default. Browsers let them start on the first key or tap.
   for(const type of ['keydown','pointerdown','pointerup','touchend'])addEventListener(type,()=>{sound.start()},{capture:true})
   const stats=playStats()
@@ -85,8 +88,10 @@ function realtime(ctx,game){
     },
     quality(){gfx.cycle();sync()},
     toggleSound(){sound.toggle();sync()},
-    toggleEffects(){sound.set('effects',!sound.effects);sync()},
-    toggleMusic(){sound.set('music',!sound.music);sync()},
+    assist,
+    haptics:pulse,
+    toggleAssist(){assist.set(!assist.on);sync()},
+    toggleHaptics(){pulse.set(!pulse.on);sync()},
     board(){tabbed=false;panel.board('menu')},
     // Tab, from play or the pause menu: the leaderboard, and Tab again to leave it.
     leaderboard(){
@@ -128,7 +133,7 @@ function realtime(ctx,game){
     sync()
   }
   function sync(){
-    ui.sync({...state,sound:sound.effects,music:sound.music,
+    ui.sync({...state,sound:sound.on,assist:assist.on,haptics:pulse.on,
       boundary:game.motor.action.boundary,quality:quality.mode,board:board.available})
     sound.update(game.listen())
     pending=0;lastStep=prev=performance.now()
@@ -165,6 +170,8 @@ function realtime(ctx,game){
     let n=0
     const began=perf.now()
     while(pending+1e-8+(n<expected?slack:-slack)>=beat&&n<12){
+      // The view looks after itself for a thumb, and only for a thumb.
+      game.lens.assist=assist.on&&ui.device==='touch'
       const input=ui.read()
       if(!moved&&(input.x||input.y||input.jump||input.grip||input.dive)){
         moved=true
@@ -205,7 +212,7 @@ function realtime(ctx,game){
     if(!n&&!refresh&&!resize)return
     if(resize)fit()
     refresh=false
-    ui.sync({sound:sound.effects,music:sound.music,boundary:game.motor.action.boundary})
+    ui.sync({sound:sound.on,boundary:game.motor.action.boundary})
     const drawing=perf.now()
     game.render(n*beat,ui.hide)
     today.show(race.ready&&!state.paused&&!ui.hide)

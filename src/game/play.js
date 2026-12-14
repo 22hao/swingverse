@@ -67,7 +67,7 @@ export function play(ctx,asset){
     // Climbing the face of an awning can carry the body well away
     // from the wall. The view and the rig must share that displacement.
     actor.root.position.copy(motor.position).add(standoff(motor.position,motor.action,beat))
-    lens.update(beat,input,actor.root.position,routes.target)
+    lens.update(beat,input,actor.root.position,routes.target,routes.onward)
     routes.step(t,beat,motor,input)
     twilight+=Math.min(beat,Math.max(-beat,+state.night-twilight))
     animate()

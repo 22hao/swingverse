@@ -1,5 +1,9 @@
 // Touch uses a floating walk stick, free camera drag, and a second stick
 // embedded in the swing button so both thumbs can stay down through a turn.
+// The three action buttons are one cluster under the right thumb, found
+// by feel and slid between without lifting (cluster.js).
+import { land, slide } from './cluster.js'
+
 const SLOP = 22
 // How far the swing button has to be thrown to ask for a corner, as a
 // share of its travel, and how far back it has to come to be thrown again.
@@ -7,12 +11,20 @@ const THROW = .82, SETTLE = .6
 // What keeps its own text selection, callout and drag on a long press.
 export const KEEPS = 'input,textarea,[contenteditable]:not([contenteditable="false"])'
 
-export function pointers(on, canvas, state, held, ui, invoke) {
+export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
   const active = new Map()
   const holds = [...ui.pad.querySelectorAll('[data-hold]')]
+  const gripButton = holds.find(button=>button.dataset.hold === 'grip')
   let move, swing, pinch
   let x=0, y=0, run=false, dx=0, dy=0, zoom=0
   let aimX=0, aimY=0, whip=0
+  // What the swing button's stick has turned the view by over the last few
+  // ticks, and what of that is being handed back.
+  const spill = [], SPILL = 12
+  // Ticks between letting the line go and the jump, on a slide from Swing
+  // onto Jump.
+  const LATE = 2
+  let backX=0, backY=0
   let locked=false, restore=false, exited=-Infinity, captureStart
   const captured = () => document.pointerLockElement === canvas
   function lock(event) {
@@ -74,8 +86,19 @@ export function pointers(on, canvas, state, held, ui, invoke) {
   on(document,'dragstart',e=>{ if (!own(e)) prevent(e) })
   // A phone starts its own long press from the touch, not the pointer:
   // cancel it where a thumb holds the game. Pointer events still arrive.
-  // Buttons that act on a click (pause, the flag, the menus) are left be.
+  // Buttons that act on a click (pause, the menus) are left be.
   for (const target of [canvas,...holds]) on(target,'touchstart',prevent,{passive:false})
+  // A middle click on the game faces the race's checkpoint, as F does,
+  // and is never a look: the browser's own (autoscroll, or a paste) is
+  // stopped here, on the game alone. The wheel still zooms.
+  on(canvas,'mousedown',e=>{
+    if (e.button !== 1) return
+    prevent(e)
+    if (state.paused) return
+    invoke('face')
+    ui.activity('keys')
+  })
+  on(canvas,'auxclick',e=>{ if (e.button === 1) prevent(e) })
   on(canvas,'wheel',e=>{
     if (state.paused) return
     prevent(e)
@@ -91,27 +114,69 @@ export function pointers(on, canvas, state, held, ui, invoke) {
       Math.abs(y-(r.top+r.bottom)/2) <= Math.max(r.height,56)/2
   }
 
-  // A thumb finds its button by feel. One that lands just off a button
-  // still presses it: the nearest within SLOP pixels of its edge.
-  function nearby(x,y) {
-    let best = SLOP, found
+  // The action buttons as they are drawn just now: each one's role, centre
+  // and radius.
+  function cluster() {
+    const buttons = []
     for (const button of holds) {
       const r = button.getBoundingClientRect()
-      if (!r.width) continue
-      const d = Math.hypot(Math.max(r.left-x,0,x-r.right),Math.max(r.top-y,0,y-r.bottom))
-      if (d < best) {
-        best = d
-        found = button
-      }
+      if (r.width) buttons.push({role:button.dataset.hold, button, x:(r.left+r.right)/2, y:(r.top+r.bottom)/2, r:r.width/2})
     }
-    return found
+    return buttons
+  }
+
+  // A thumb held on the cluster has slid from one button onto another:
+  // the first lets go and the second is pressed, as if it had lifted.
+  function change(p, to) {
+    const offSwing = p === swing
+    settle(p)
+    held[p.role].set(p.id,false)
+    ui.press(p.role,false)
+    if (p === swing) {
+      swing = null
+      aimX = aimY = whip = 0
+      gripButton.classList.remove('thrown')
+      ui.aim(0,0)
+      // The slide off Swing was read as an aim on the way: hand that back.
+      for (let i = 0; i < spill.length; i += 2) {
+        backX += spill[i]
+        backY += spill[i+1]
+      }
+      spill.length = 0
+    }
+    p.role = to.role
+    if (to.role === 'grip') {
+      swing = p
+      // Its stick starts from where the thumb comes to rest on it, not
+      // from the edge it came in over: until then it is still sliding.
+      p.sliding = true
+      p.calm = 0
+      p.ox = p.sx = p.x
+      p.oy = p.sy = p.y
+    }
+    // Off Swing and onto Jump in one move: the jump is pressed a moment
+    // after the line is let go, as it is by a thumb that lifts and taps,
+    // so it is a jump in the air and not one lost on the line.
+    if (offSwing && to.role === 'jump') p.late = LATE
+    else held[to.role].set(p.id,true)
+    ui.press(to.role,true)
+    feel(to.role)
+  }
+  // A press still waiting its moment is made, before whatever ends it.
+  function settle(p) {
+    if (!p.late) return
+    p.late = 0
+    held[p.role].set(p.id,true)
   }
 
   function down(e) {
     const touch = e.pointerType === 'touch'
     const id = e.pointerId
-    if (state.paused || active.has(id) || !touch && e.button > 2) return
-    const target = e.target.closest('[data-hold]') ?? (touch ? nearby(e.clientX,e.clientY) : null) ?? canvas
+    if (state.paused || active.has(id) || !touch && (e.button === 1 || e.button > 2)) return
+    // A thumb finds its button by feel: the nearest, from well outside its
+    // drawn edge. It can slide from there onto the others.
+    const buttons = touch ? cluster() : null
+    const target = (touch ? land(buttons,e.clientX,e.clientY)?.button : e.target.closest('[data-hold]')) ?? canvas
     const source = { target, id, x:e.clientX, y:e.clientY, ox:e.clientX, oy:e.clientY }
     const action = target.dataset.hold
     if (e.pointerType === 'mouse' && (captured() || action)) return
@@ -121,8 +186,10 @@ export function pointers(on, canvas, state, held, ui, invoke) {
         swing = source
       }
       source.role = action
+      if (touch) source.buttons = buttons
       held[action].set(id,true)
       ui.press(action,true)
+      if (touch) feel(action)
     } else if (!touch) {
       source.role = 'mouse'
       canvas.classList.add('looking')
@@ -185,7 +252,7 @@ export function pointers(on, canvas, state, held, ui, invoke) {
       const side = Math.abs(a) > Math.abs(b)*1.5 ? Math.sign(a) : 0
       if (side && unit > THROW) whip = side
       else if (unit < SETTLE || side !== whip) whip = 0
-      p.target.classList.toggle('thrown',!!whip)
+      gripButton.classList.toggle('thrown',!!whip)
       ui.aim(a*scale,b*scale)
     }
   }
@@ -196,6 +263,16 @@ export function pointers(on, canvas, state, held, ui, invoke) {
     const oldX = p.x, oldY = p.y
     p.x = e.clientX
     p.y = e.clientY
+    if (p.buttons) {
+      const on = p.buttons.find(b=>b.role === p.role)
+      if (p.sliding) {
+        p.ox = p.x
+        p.oy = p.y
+      }
+      const to = slide(p.buttons,on,p.x,p.y,p.sliding)
+      // Swing has one thumb at a time.
+      if (to !== on && !(to.role === 'grip' && swing)) return change(p,to)
+    }
     if (p === move || p === swing) return stick(p)
     if (p.role === 'tip') {
       if (pinch || still(p)) return
@@ -229,9 +306,10 @@ export function pointers(on, canvas, state, held, ui, invoke) {
       if (p === swing) {
         swing = null
         aimX = aimY = whip = 0
-        p.target.classList.remove('thrown')
+        gripButton.classList.remove('thrown')
         ui.aim(0,0)
       }
+      settle(p)
       held[p.role].set(p.id,false)
       ui.press(p.role,false)
     }
@@ -257,14 +335,33 @@ export function pointers(on, canvas, state, held, ui, invoke) {
   on(window,'lostpointercapture',up)
 
   function look(dt) {
-    const delta = { dx:dx-aimX*2.75*dt, dy:dy+aimY*1.6*dt, zoom }
+    for (const p of active.values()) if (p.late && --p.late === 0) held[p.role].set(p.id,true)
+    // A thumb that slid onto Swing has come to rest once it has kept
+    // still for a tenth of a second.
+    if (swing?.sliding) {
+      if (Math.hypot(swing.x-swing.sx,swing.y-swing.sy) > 3) swing.calm = 0
+      else if (++swing.calm >= 6) swing.sliding = false
+      swing.sx = swing.x
+      swing.sy = swing.y
+    }
+    const aimed = -aimX*2.75*dt, tilted = aimY*1.6*dt
+    if (swing) {
+      spill.push(aimed,tilted)
+      if (spill.length > SPILL*2) spill.splice(0,2)
+    } else spill.length = 0
+    // What a slide off Swing turned the view by goes back over a few ticks.
+    const giveX = Math.abs(backX) < .001 ? backX : backX*.3, giveY = Math.abs(backY) < .001 ? backY : backY*.3
+    backX -= giveX
+    backY -= giveY
+    const delta = { dx:dx+aimed-giveX, dy:dy+tilted-giveY, zoom }
     if (captured()) delta.locked = true
     dx = dy = zoom = 0
     return delta
   }
   function reset() {
     for (const p of active.values()) release(p)
-    dx = dy = zoom = 0
+    dx = dy = zoom = backX = backY = 0
+    spill.length = 0
   }
   return {
     look, reset, get x(){return x}, get y(){return y}, get run(){return run}, get whip(){return whip},

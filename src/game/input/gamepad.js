@@ -7,13 +7,23 @@ const UP=1<<12, DOWN=1<<13, LEFT=1<<14, RIGHT=1<<15
 export function gamepad(on, state, held, ui, invoke) {
   let index, frame, previous = 0, blocked = 0
   let lastMode = '', lastMove = null
-  const pad = {x:0,y:0,run:false,dx:0,dy:0,zoom:0,reset,dispose:disconnect,rumble,feel}
+  const pad = {x:0,y:0,run:false,dx:0,dy:0,zoom:0,reset,dispose:disconnect,rumble,feel,haptic}
 
-  function rumble(strong = 0, weak = 0, duration = 60) {
-    if (index === undefined || ui.device !== 'gamepad') return
+  // The pad in use, if it can rumble.
+  function actuator() {
+    if (index === undefined) return null
     const g = navigator.getGamepads?.()[index]
     const act = g?.connected && g.vibrationActuator
-    if (!act?.playEffect) return
+    return act?.playEffect ? act : null
+  }
+  // Whether the pad can rumble: the pause menu offers Vibration for it then.
+  function haptic() { return !!actuator() }
+
+  function rumble(strong = 0, weak = 0, duration = 60) {
+    // Vibration off in the pause menu silences the pad as it does the phone.
+    if (state.haptics === false || ui.device !== 'gamepad') return
+    const act = actuator()
+    if (!act) return
     try {
       act.playEffect('dual-rumble', {
         startDelay: 0,

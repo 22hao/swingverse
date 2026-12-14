@@ -163,16 +163,6 @@
 .ink-controls .race .rename input {flex:1;height:44px;font-size:22px}
 .ink-controls .race .rename .keep {height:44px;font-size:19px}
 
-/* The touch race button sits beside pause. */
-.ink-controls .play .race-chip {
-  top:calc(var(--top) + 12px);
-  right:calc(var(--right) + 68px);
-  width:46px;
-  height:46px;
-  opacity:.65;
-}
-.ink-controls:not(.touch) .race-chip {display:none}
-
 @media (max-width:420px) {
   .ink-controls .race .clock time {font-size:58px}
   .ink-controls .race footer button {font-size:19px;padding:0 4px}

@@ -55,9 +55,11 @@ async function visit({env={},touch=false,size=[960,540],init,storage={},subscrib
   page.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource/.test(m.text()))errors.push(m.text())})
   await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url())
-    if(url.origin!=='http://localhost'){
+    // The form posts to another origin, or to /subscribe on the game's own
+    // when the build sets SIGNUP_URL=/subscribe: either way it ends here.
+    if(url.origin!=='http://localhost'||url.pathname==='/subscribe'){
       away.push({method:request.method(),url:url.href,body:request.postData()})
-      // The form's cross-origin POST, answered here when the visit asks for it.
+      // The form's POST, answered here when the visit asks for it.
       const cors={'Access-Control-Allow-Origin':'http://localhost','Access-Control-Allow-Headers':'Content-Type',
         'Access-Control-Allow-Methods':'POST'}
       if(subscribe&&request.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
@@ -402,6 +404,9 @@ async function desktop(){
   log('Leaderboard, own row, text-only names and rename passed')
 
   // Retry from the card. The second finish goes on the board under the kept name.
+  // The board answers "busy" to a run sent within moments of a rename, and the
+  // game sends it again: count the runs it accepted.
+  const stored=()=>posts(calls,'/race/submit').filter(c=>c.status===200)
   await card('[data-do="reset"]').click()
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
@@ -413,11 +418,11 @@ async function desktop(){
   assert.equal(await card('.versus').textContent(),'New best')
   assert.equal(await card('.who b').textContent(),'Rook Two')
   await card('.place.rank').waitFor()
-  assert.equal(posts(calls,'/race/submit').length,2)
-  assert.equal(posts(calls,'/race/submit')[1].body.id,sent[0].body.id)
-  assert.equal(posts(calls,'/race/submit')[1].body.name,'Rook Two')
+  assert.equal(stored().length,2)
+  assert.equal(stored()[1].body.id,sent[0].body.id)
+  assert.equal(stored()[1].body.name,'Rook Two')
   assert.deepEqual(sql.prepare("SELECT board,time_cs FROM race_times WHERE name='Rook Two' ORDER BY board").all()
-    .map(r=>r.time_cs),Array(2).fill(posts(calls,'/race/submit')[1].body.splits.at(-1)))
+    .map(r=>r.time_cs),Array(2).fill(stored()[1].body.splits.at(-1)))
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times").get().n,9)
   log('Second finish sent at once under the kept name, and replaced the entry:',second)
 
@@ -428,9 +433,9 @@ async function desktop(){
   assert.match(await card('.versus').textContent(),/^Best \d:[0-5]\d\.\d\d$/)
   await card('.place.rank').waitFor()
   assert.equal(await card('.place').textContent(),'#3 all time')
-  assert.equal(posts(calls,'/race/submit').length,3)
+  assert.equal(stored().length,3)
   assert.equal(sql.prepare("SELECT time_cs FROM race_times WHERE name='Rook Two' AND board='all'").get().time_cs,
-    posts(calls,'/race/submit')[1].body.splits.at(-1))
+    stored()[1].body.splits.at(-1))
   // Escape is Free roam: the card closes, the clock clears, and the player
   // stays at the finish with no run armed.
   await key('Escape')
@@ -448,12 +453,13 @@ async function desktop(){
   await rest(.5)
   assert.deepEqual([(await peek()).race,(await peek()).mark],['idle',0])
   for(const q of ['.tip','.watch','.map'])assert(await hud(q).isHidden(),q+' shown in free roam')
-  // The pause menu leads with the Leaderboard across the full width, above Restart.
+  // The pause menu leads with Restart and the Leaderboard, side by side and alike.
   await key('Escape')
   await page.locator('dialog[open]').waitFor()
-  const race=page.locator('dialog .options [data-do="reset"]'),leaders=page.locator('dialog [data-do="board"]')
-  const [a,b,all]=[await race.boundingBox(),await leaders.boundingBox(),await page.locator('dialog .options').boundingBox()]
-  assert(a&&b&&b.y<a.y&&Math.abs(b.width-all.width)<2,'The Leaderboard should lead the menu at full width')
+  const race=page.locator('dialog .actions [data-do="reset"]'),leaders=page.locator('dialog .actions [data-do="board"]')
+  const [a,b]=[await race.boundingBox(),await leaders.boundingBox()]
+  assert(a&&b&&a.x+a.width<=b.x&&Math.abs(a.y-b.y)<4&&Math.abs(a.width-b.width)<2&&Math.abs(a.height-b.height)<2,
+    'Restart and the Leaderboard should lead the menu side by side')
   await shot('menu')
   await leaders.click()
   await card('.board li.own').first().waitFor()
@@ -466,8 +472,34 @@ async function desktop(){
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   assert.equal((await peek()).mark,0)
   await hud('.tip').waitFor()
+  // A middle click on the game faces the checkpoint, as F does, and is
+  // neither the start of a look nor the browser's own middle click.
+  const yaw=()=>page.evaluate(()=>study.draw({steps:0,blind:true}).yaw)
+  const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b))
+  // From the same view turned well away, each press turns it to face the checkpoint.
+  const from=await yaw()+2.2
+  const turned=async press=>{
+    await page.evaluate(y=>{study.game.lens.yaw=y},from)
+    await press()
+    await rest(1)
+    return yaw()
+  }
+  const byKey=await turned(()=>key('f'))
+  await page.evaluate(()=>addEventListener('mousedown',e=>{if(e.button===1)window.middle=e.defaultPrevented}))
+  const box=await page.locator('canvas.play-surface').boundingBox()
+  const byClick=await turned(async()=>{
+    await page.mouse.move(box.x+box.width*.3,box.y+box.height*.4)
+    await page.mouse.down({button:'middle'})
+    assert(!await page.locator('canvas.play-surface.looking').count(),'A middle click started a look')
+    await page.mouse.move(box.x+box.width*.5,box.y+box.height*.4)
+    await page.mouse.up({button:'middle'})
+  })
+  assert(Math.abs(angle(byKey,from))>.5,'F turned the view by '+angle(byKey,from))
+  assert(Math.abs(angle(byClick,byKey))<.15,`A middle click faced ${byClick}, F ${byKey}, from ${from}`)
+  assert.equal(await page.evaluate(()=>window.middle),true,'The browser kept its own middle click')
+  assert.equal(await page.evaluate(()=>!!document.pointerLockElement),false)
   await game.done()
-  log('Slower run, Escape to a free roam with no course, and Restart from the menu passed')
+  log('Slower run, Escape to a free roam with no course, Restart from the menu and a middle click to face the checkpoint passed')
 }
 
 // The board out of reach when the page loads and when a run ends, as during
@@ -596,16 +628,22 @@ async function touch(){
   }})
   const {page,run,shot,card,hud,inView,through,peek}=game
   await page.locator('.ink-controls.touch').waitFor()
-  const chip=page.locator('.race-chip')
-  const pause=await inView(page.locator('.play .pause'),'Pause'),flag=await inView(chip,'Race button')
-  assert(flag.width>=44&&flag.height>=44&&flag.x+flag.width<=pause.x,'Race button should sit beside pause')
+  // Pause is the one button in the corner. Restart is in its menu.
+  const pause=await inView(page.locator('.play .pause'),'Pause')
+  assert(pause.width>=44&&pause.height>=44,'Pause should be a full tap target')
+  assert.equal(await page.locator('.play>button').count(),1,'Pause should be the only button over the play')
+  const restart=async()=>{
+    await page.locator('.play .pause').tap()
+    await page.locator('dialog .actions [data-do="reset"]').tap()
+    await page.waitForFunction(()=>!document.querySelector('dialog').open)
+  }
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   await game.leave()
   await hud('.watch').waitFor()
   await inView(hud('.watch'),'Clock')
   await shot('touch-portrait-hud')
-  // The race button doubles as retry.
-  await chip.tap()
+  // Restart in the pause menu doubles as retry.
+  await restart()
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   assert.equal(Math.round((await peek()).position[1]),start.y)
   await run()
@@ -732,9 +770,9 @@ async function touch(){
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   assert.equal((await peek()).race,'idle')
   assert.notEqual(Math.round((await peek()).position[1]),start.y)
-  await inView(chip,'Landscape race button')
+  await inView(page.locator('.play .pause'),'Landscape pause')
   // Back on the summit, the line under the start reads the new record.
-  await chip.tap()
+  await restart()
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   await page.locator('.ink-today').waitFor()
   const best=await page.locator('.ink-today span, .ink-today b').allTextContents()

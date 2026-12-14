@@ -2,7 +2,7 @@
 
 **[Play it in your browser: swing.earthtojake.com](https://swing.earthtojake.com/)**
 
-An open-world, third-person web-swinging game in a painterly Brooklyn at dusk. Swing between towers, dive down avenues, climb walls, ride the trains, ferries and aerial tram, and race the clock from the summit through spheres of light, round the city and across the bridge. The whole city is built in code and painted by custom shaders in Three.js.
+An open-world, third-person web-swinging game in a painterly Brooklyn at dusk. Swing between towers, dive down avenues, climb walls, ride the trains, ferries and aerial tram, and race the clock from the summit through checkpoints of light, round the city and across the bridge. The whole city is built in code and painted by custom shaders in Three.js.
 
 [![Leaping off a Brooklyn rooftop at sunset](docs/screenshot.jpg)](https://swing.earthtojake.com/)
 
@@ -18,13 +18,15 @@ You start on top of the tallest tower. Hold **W + E** to leap and catch a line. 
 
 Speed builds over a chain of well-timed releases: let go early on the upswing to be thrown forward, later to be thrown up. In the air your momentum is your own: the stick only bends the flight, so use a web zip to change direction, or to reach a roof edge ahead and spring off it. Near a building's corner, a hard turn on the line whips you round it at full speed. Fly into a wall and you run up it on the speed you brought. Meet one at a glance with no line on, on foot or in the air below swinging speed, and you run along it instead, keeping your pace and coming down slowly: **Space** kicks off it, away and up, letting the stick go hops off, and holding the stick into the wall climbs it. Land fast and you roll it out.
 
+On a touch screen the three action buttons sit together under the right thumb: Swing where it rests, Jump above it and Dive below. The thumb finds them by feel, from well outside their drawn edges, and after a jump or a dive can slide back down onto Swing without lifting, to catch a line again. A thumb on Swing stays on Swing however far it drags to aim. A pressed button lights up and, where the phone can, gives a short pulse; **Vibration** in the pause menu turns that off, and reduced motion silences it. A **camera assist**, on touch screens only and off until you turn it on with its switch in the pause menu, lets the view look after itself, since one thumb there has to hold the line and turn the view at once. In a race the view leads the way: left alone, it comes round to the checkpoint ahead, past a block in between and up or down to it, and as that checkpoint nears it opens toward the one after. In free roam it comes round behind your flight. It turns only the view, as your thumb would: drag the view and it is yours at once, and a moment after you let go the assist eases back in.
+
 | Action | Keyboard and mouse | Touch | Standard gamepad |
 | --- | --- | --- | --- |
 | Move (camera-relative) | WASD | Drag from lower left | Left stick |
 | Slow walk / sprint | Hold C / Shift | Push farther to run | Tilt gently / hold LT |
 | Look | Click to capture the mouse, right drag or arrow keys | Drag on the right | Right stick |
 | Zoom | Wheel | Pinch above the sticks | LB / RB |
-| Face the next sphere in a race | F (T works too) | Tap the arrow that points to it | Click the right stick |
+| Face the next checkpoint in a race | F (T works too) | Tap the arrow that points to it | Click the right stick |
 | Jump | Space | Jump | A |
 | Swing | Hold E | Hold Swing and drag to aim | Hold RT |
 | Dive | Hold Q or Ctrl | Hold Dive | Hold B |
@@ -39,14 +41,14 @@ Keyboard shortcuts:
 | --- | --- |
 | R | Restart on the summit; during a race or on its results card, a clean retry (V works too) |
 | Tab | Leaderboard (Tab again to close; Shift+Tab moves between buttons) |
-| F | Face the next sphere in a race (T works too) |
+| F | Face the next checkpoint in a race (T works too) |
 | P or Esc | Pause |
 
-Sound and music are on from your first key or tap, and have separate switches in the pause menu that the browser remembers. In the pause menu, use the D-pad to move, A to select and B to resume. On a gamepad, View restarts on the summit, as R does.
+Sound and music are on from your first key or tap, and one **Sound** switch in the pause menu turns both off and on again; the browser remembers it. The pause menu offers each setting only where it does something; the controls themselves are on the strip shown at the start, a longer one on a wide desktop screen. In the pause menu, use the D-pad to move, A to select and B to resume. On a gamepad, View restarts on the summit, as R does. A gamepad that can rumble gives a short pulse on a catch, a corner, a launch, a hard landing and each checkpoint; **Vibration** in the pause menu, the same switch as on a phone, turns it off.
 
 ### The race
 
-The race starts on the summit where you arrive, facing the river, and the clock starts the moment you leave the roof, however you leave it. Hit each sphere of light in turn: down the avenue to the water, out over the river where the air tram's cable and the mooring masts give you something to swing from, back to the waterfront, round the city with a block to set up each hard turn, then onto the bridge: beside it, under its deck twice, over it, and down its length to finish on the far bank. A sphere counts from any side the moment you touch it, with a bell that climbs a note each time. Miss one and the game says so at once: turn back for it. The sphere to reach is bright, keeps its true size and shows through buildings as a faint outline; the one after it is a small faint preview; a map in the corner shows the streets and turns with you, and an arrow at the edge of the screen gives the way and the distance when the sphere is out of view. Press **T**, or tap the arrow, and the view turns to face that sphere: the view only, so the flight stays yours. **Restart** (**R**, or the flag button beside pause on a touch screen) takes you back to the summit, and during a run it retries. Your best run's splits are saved in the browser. If the site has a leaderboard (see [Race leaderboard](#race-leaderboard)), every finished run goes on it at once, under your name: the first time, one the game picks for you, which it keeps. The results card gives your time, your rank with the players just above and below you, and your name, which **Change** edits in place. **Retry** (**R**) starts again from the summit; **Free roam** (**Esc**) keeps playing where you finished, with no course: the spheres come back only when you restart.
+The race starts on the summit where you arrive, facing the river, and the clock starts the moment you leave the roof, however you leave it. Hit each checkpoint of light in turn: down the avenue to the water, out over the river where the air tram's cable and the mooring masts give you something to swing from, back to the waterfront, round the city with a block to set up each hard turn, then onto the bridge: beside it, under its deck twice, over it, and down its length to finish on the far bank. A checkpoint counts from any side the moment you touch it, with a bell that climbs a note each time. Miss one and the game says so at once: turn back for it. The checkpoint to reach is bright, keeps its true size and shows through buildings as a faint outline; the one after it is a small faint preview; a map in the corner shows the streets and turns with you, and an arrow at the edge of the screen gives the way and the distance when the checkpoint is out of view. Press **T**, or tap the arrow, and the view turns to face that checkpoint: the view only, so the flight stays yours. **Restart** (**R**, or Restart in the pause menu) takes you back to the summit, and during a run it retries. Your best run's splits are saved in the browser. If the site has a leaderboard (see [Race leaderboard](#race-leaderboard)), every finished run goes on it at once, under your name: the first time, one the game picks for you, which it keeps. The results card gives your time, your rank with the players just above and below you, and your name, which **Change** edits in place. **Retry** (**R**) starts again from the summit; **Free roam** (**Esc**) keeps playing where you finished, with no course: the checkpoints come back only when you restart.
 
 ## How it works
 

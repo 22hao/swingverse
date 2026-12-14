@@ -461,20 +461,36 @@ async function desktop(page,responses){
   log('Both MP3s decoded and playing from the first key')
   await pause(page)
   await page.waitForFunction(()=>!qa.voices.size)
-  await pressed(page,'toggleEffects',true)
-  await pressed(page,'toggleMusic',true)
-  // Music off keeps the city sounds, and the browser remembers it.
-  await option(page,'toggleMusic').click()
-  await pressed(page,'toggleMusic',false)
-  await pressed(page,'toggleEffects',true)
-  assert.deepEqual(await page.evaluate(()=>[localStorage.getItem('swing-music'),localStorage.getItem('swing-sound')]),['off',null])
-  await option(page,'toggleMusic').click()
-  await pressed(page,'toggleMusic',true)
-  assert.equal(await page.evaluate(()=>localStorage.getItem('swing-music')),null)
+  // One Sound switch for the city and the music, and the browser remembers it.
+  assert.equal(await page.locator('dialog [data-do="toggleMusic"],dialog [data-do="toggleEffects"]').count(),0)
+  await pressed(page,'toggleSound',true)
+  await option(page,'toggleSound').click()
+  await pressed(page,'toggleSound',false)
+  assert.equal(await page.evaluate(()=>localStorage.getItem('swing-sound')),'off')
+  await option(page,'toggleSound').click()
+  await pressed(page,'toggleSound',true)
+  assert.equal(await page.evaluate(()=>localStorage.getItem('swing-sound')),null)
   assert.equal(await page.locator('dialog [data-do="toggleTwos"],dialog [data-do="toggleStats"],dialog .sharing').count(),0)
-  assert(await page.locator('dialog .keys').isVisible())
-  assert.deepEqual(await page.locator('dialog .keys dt:has-text("Walk / Sprint") + dd kbd').allTextContents(),
-    ['C','Shift'])
+  // The menu lists no controls: the strip at the start shows them, and
+  // points here as the menu. No panel is offered, so two actions.
+  assert.equal(await page.locator('dialog dl,dialog .more').count(),0)
+  assert.match(await page.locator('.play .cue .keys').textContent(),/Esc\s*Menu/)
+  assert.doesNotMatch(await page.locator('.play .cue .keys').textContent(),/Restart/)
+  // While paused the strip shows again, below the card and clear of it,
+  // without Esc: the card's Resume shows that key. A frame this low has no
+  // room for it under the card.
+  const held=page.locator('dialog .cue .keys')
+  assert(await held.isHidden(),'A strip while paused in a low frame')
+  const low=page.viewportSize()
+  await page.setViewportSize({width:1280,height:720})
+  assert(await held.isVisible(),'No strip while paused')
+  assert(await page.locator('dialog .cue .keys .menu-key').isHidden(),'Esc Menu on the strip while paused')
+  const [card,strip]=[await page.locator('dialog > article').first().boundingBox(),await page.locator('dialog .cue').boundingBox()]
+  assert(strip.y>=card.y+card.height,'The strip covers the card')
+  await page.setViewportSize(low)
+  assert(await page.locator('dialog .actions .entry').isHidden())
+  // A touch screen's own switches are not offered to the keyboard.
+  for(const name of ['toggleAssist','toggleHaptics'])assert(await option(page,name).isHidden(),name+' shown for the keyboard')
   // Sunset has no key: the menu's switch turns it.
   await pressed(page,'toggleNight',false)
   await option(page,'toggleNight').click()
@@ -494,17 +510,15 @@ async function desktop(page,responses){
   await option(page,'reset').click()
   await page.waitForFunction(()=>qa.skyNight===1&&qa.night===1&&qa.audible())
   // B no longer switches the painted look off, and M and N are not keys:
-  // sound, music and the sunset are the menu's switches.
+  // sound and the sunset are the menu's switches.
   await press('b')
   await press('m')
   await press('n')
   assert.deepEqual(await page.evaluate(()=>[qa.skyNight,qa.audible()]),[1,true])
   await pause(page)
-  await option(page,'toggleEffects').click()
-  await option(page,'toggleMusic').click()
+  await option(page,'toggleSound').click()
   await page.waitForFunction(()=>!qa.voices.size&&qa.context.state==='suspended')
-  await pressed(page,'toggleEffects',false)
-  await pressed(page,'toggleMusic',false)
+  await pressed(page,'toggleSound',false)
   await option(page,'toggleNight').click()
   await option(page,'reset').click()
   await page.waitForFunction(()=>qa.skyNight===0&&qa.night>=0&&qa.night<=.31)
@@ -576,7 +590,7 @@ async function mobile(page){
     return {x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2),id}
   }
   const buttons=()=>Promise.all(['.stick','[data-hold="grip"]','[data-hold="jump"]',
-    '[data-hold="dive"]','.pause','.race-chip'].map((selector,i)=>pad(selector,i+1)))
+    '[data-hold="dive"]','.pause'].map((selector,i)=>pad(selector,i+1)))
   const [stick,grip,jump,dive]=await buttons()
   const active=await eye(page)
   const forward={...stick,y:stick.y-60}
@@ -593,7 +607,16 @@ async function mobile(page){
   // The first touches started sound and music.
   await page.waitForFunction(()=>qa.audible())
   await page.locator('.pause').tap()
-  await page.locator('dialog[open] .thumbs').waitFor()
+  await page.locator('dialog[open] .settings').waitFor()
+  // A thumb's own switches show for touch: the camera assist always, and
+  // vibration where the device has it.
+  assert(await option(page,'toggleAssist').isVisible())
+  assert.equal(await option(page,'toggleHaptics').isVisible(),await page.evaluate(()=>typeof navigator.vibrate==='function'))
+  // A phone's screen needs no Fullscreen switch.
+  assert(await option(page,'fullscreen').isHidden(),'Fullscreen shown on a touch screen')
+  // Each switch is a round disc a thumb can find: as wide as tall, 44 pixels or more.
+  for(const box of await page.locator('dialog .settings button:visible svg').evaluateAll(l=>l.map(e=>e.getBoundingClientRect())))
+    assert(Math.abs(box.width-box.height)<.5&&box.width>=44,`Switch disc ${box.width}x${box.height}`)
   await option(page,'reset').tap()
   await page.waitForFunction(([x,,z])=>Math.hypot(qa.eye[0]-x,qa.eye[2]-z)<.1,active)
   await send('touchStart',jump)
@@ -624,9 +647,8 @@ async function mobile(page){
   await page.waitForFunction(t=>qa.time>t+.5,await page.evaluate(()=>qa.time))
   await moves(page,send,await eye(page),wideJump,wideGrip)
   log('Touch zip and corner flick passed in landscape')
-  // The race button beside pause puts the player on the tower. So does the menu.
-  await page.locator('.race-chip').tap()
-  await onSummit(page)
+  // Pause is the one button in the corner: Restart in its menu puts the player on the tower.
+  assert.equal(await page.locator('.play>button').count(),1,'Pause should be the only button over the play')
   await page.locator('.pause').tap()
   await option(page,'reset').tap()
   await page.waitForFunction(()=>!document.querySelector('dialog').open&&qa.eye[1]>459)
