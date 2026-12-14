@@ -55,7 +55,7 @@ function markup() {
             ${control('Swing / Dive','Hold '+key('E')+' / '+key('Q'))}
             ${control('Zip / Corner',key('Space')+' in air / '+key('E')+' + '+key('A')+key('D'))}
             ${control('Look','Click, drag or arrows')}
-            ${control('Face next sphere',key('T'))}
+            ${control('Face next sphere',key('F'))}
             ${control('Zoom','Scroll wheel')}
             ${control('Hide controls',key('H'))}
           </dl>
@@ -87,7 +87,7 @@ function markup() {
           ${config('toggleNight','Sunset','sun','N')}
           ${config('reset','Restart','reset','R')}
           ${config('quality','Auto graphics','gauge')}
-          ${config('fullscreen','Fullscreen','full','F')}
+          ${config('fullscreen','Fullscreen','full')}
         </div>
         ${credit}
       </article>

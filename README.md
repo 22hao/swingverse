@@ -24,7 +24,7 @@ Speed builds over a chain of well-timed releases: let go early on the upswing to
 | Slow walk / sprint | Hold C / Shift | Push farther to run | Tilt gently / hold LT |
 | Look | Click to capture the mouse, right drag or arrow keys | Drag on the right | Right stick |
 | Zoom | Wheel | Pinch above the sticks | LB / RB |
-| Face the next sphere in a race | T | Tap the arrow that points to it | Click the right stick |
+| Face the next sphere in a race | F (T works too) | Tap the arrow that points to it | Click the right stick |
 | Jump | Space | Jump | A |
 | Swing | Hold E | Hold Swing and drag to aim | Hold RT |
 | Dive | Hold Q or Ctrl | Hold Dive | Hold B |
@@ -41,7 +41,6 @@ Keyboard shortcuts:
 | N | Sunset / dusk |
 | M | Mute everything, or turn sound and music back on |
 | Tab | Leaderboard (Tab again to close; Shift+Tab moves between buttons) |
-| F | Fullscreen |
 | H | Hide or show the overlay |
 
 Sound and music are on from your first key or tap, and have separate switches in the pause menu that the browser remembers. In the pause menu, use the D-pad to move, A to select and B to resume. On a gamepad, View restarts on the summit, as R does.
@@ -129,7 +128,7 @@ npx wrangler login
 npm run deploy    # packs, builds out/edge, then runs wrangler deploy
 ```
 
-To use your own domain, uncomment `routes` in `wrangler.jsonc` and set `origin` in `site` at the top of [`vite.config.js`](vite.config.js): link previews need absolute URLs, so the page title, description, share image ([`share/card.jpg`](share/card.jpg)) and icons ([`share/`](share)) are written into the HTML for that address. Other apps show a large image card for the link; on X it is a player card that plays the game inside the post. The page tells for itself when it is framed: it then shows the share image with a tap-to-play button and loads nothing heavy until the tap, and opened directly it starts the game at once. The page may be framed by itself and by X (`frame-ancestors` in [`worker/index.js`](worker/index.js)), and must stay so, as posts keep framing the link they were made with; every other path refuses framing. `/x`, where the card once lived, now only moves to the main page, keeping the query. Set `player` in `site` to `null` for a large image card on X too. If you turn on Cloudflare Web Analytics for the site, `node test/browser.mjs https://your.domain/ --edge` checks the live deployment, including the analytics beacon.
+To use your own domain, uncomment `routes` in `wrangler.jsonc` and set `origin` in `site` at the top of [`vite.config.js`](vite.config.js): link previews need absolute URLs, so the page title, description, share image ([`share/card.jpg`](share/card.jpg)) and icons ([`share/`](share)) are written into the HTML for that address. Other apps show a large image card for the link; on X it is a player card that plays the game inside the post. The page tells for itself when it is framed: it then shows the share image with a tap-to-play button and loads nothing heavy until the tap, and opened directly it starts the game at once. The page may be framed by itself and by X (`frame-ancestors` in [`worker/index.js`](worker/index.js)), and must stay so, as posts keep framing the link they were made with; every other path refuses framing. Set `player` in `site` to `null` for a large image card on X too. If you turn on Cloudflare Web Analytics for the site, `node test/browser.mjs https://your.domain/ --edge` checks the live deployment, including the analytics beacon.
 
 To move the game to a new address, serve it at both (add the new one to `routes`) and set `HOME` in `vars` to the new origin, e.g. `"vars": {"HOME": "https://new.example.com"}`. Pages and files asked for at any other address then answer `301` to the same path and query at `HOME`, while play counts, load counts and race requests are still answered where they arrive, so games opened before the move finish their sessions. Build with `PLAY_ORIGIN` set to the new origin.
 

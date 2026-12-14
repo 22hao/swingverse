@@ -42,7 +42,7 @@ test('the main page must always be frameable by X',async()=>{
 
 test('nothing else may be framed',async()=>{
   for(const path of ['/share.jpg','/favicon.ico','/manifest.webmanifest','/assets/index-abc123.js',
-    '/x.html','/x/','/embed','/missing']){
+    '/x','/x.html','/x/','/embed','/missing']){
     assert.deepEqual(framing(await get(path)),["frame-ancestors 'none'",'DENY'],path)
   }
 })
@@ -53,20 +53,6 @@ test('the page is revalidated',async()=>{
   assert.equal(response.headers.get('cache-control'),'no-cache')
   assert.match(response.headers.get('content-type'),/^text\/html/)
   assert.equal(response.headers.get('x-content-type-options'),'nosniff')
-})
-
-// The card lived at /x for a while. Its posts follow the move inside their
-// frame, so the move may be framed like the page it leads to.
-test('/x moves to the main page, query kept',async()=>{
-  for(const [path,location] of [['/x','https://example.com/'],['/x?ref=1','https://example.com/?ref=1']]){
-    for(const method of ['GET','HEAD']){
-      const response=await get(path,method)
-      assert.equal(response.status,301,path)
-      assert.equal(response.headers.get('location'),location,path)
-      assert.equal(response.headers.get('cache-control'),'public,max-age=86400',path)
-      assert.deepEqual(framing(response),['frame-ancestors '+embedders,null],path)
-    }
-  }
 })
 
 test('icons, manifest and share image have their types and caches',async()=>{
@@ -92,7 +78,7 @@ test('icons, manifest and share image have their types and caches',async()=>{
 })
 
 test('everything else is still missing',async()=>{
-  for(const path of ['/embed','/x.html','/embed.html','/share.jpeg','/icon-64.png','/icon.svg','/manifest.json','/x/','/robots.txt',
+  for(const path of ['/embed','/x','/x?ref=1','/x.html','/embed.html','/share.jpeg','/icon-64.png','/icon.svg','/manifest.json','/x/','/robots.txt',
     '/scene','/assets/index.js','/out/build/index.html','/%2e%2e/vite.config.js']){
     assert.equal((await get(path)).status,404,path)
   }

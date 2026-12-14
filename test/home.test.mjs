@@ -9,7 +9,7 @@ const ASSETS={async fetch(){return new Response('<!doctype html><title>game</tit
 const send=(url,init={},env={})=>worker.fetch(new Request(url,init),{ASSETS,HOME:home,...env})
 
 test('pages and files at another address move home, path and query kept',async()=>{
-  for(const path of ['/','/?seed=4&t=1','/index.html','/x','/x?ref=1','/favicon.ico','/share.jpg?v=abc','/assets/index-abc123.js','/missing?x=%20y']){
+  for(const path of ['/','/?seed=4&t=1','/index.html','/favicon.ico','/share.jpg?v=abc','/assets/index-abc123.js','/missing?x=%20y']){
     for(const method of ['GET','HEAD']){
       const response=await send('https://old.example'+path,{method})
       assert.equal(response.status,301,method+' '+path)
@@ -24,9 +24,6 @@ test('the home itself and a site without a home are served as before',async()=>{
     assert.equal(response.status,200)
     assert.equal(await response.text(),'<!doctype html><title>game</title>')
   }
-  // /x at the old address moves home first, then on to the main page there.
-  assert.equal((await send('https://old.example/x?ref=1')).headers.get('location'),home+'/x?ref=1')
-  assert.equal((await send(home+'/x?ref=1')).headers.get('location'),home+'/?ref=1')
   assert.equal(moved(new Request(home+'/?a=1'),home),null)
   assert.equal(moved(new Request('https://old.example/'),''),null)
 })

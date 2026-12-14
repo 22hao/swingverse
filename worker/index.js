@@ -45,9 +45,7 @@ const fixed={
 }
 // The main page may be framed by itself and by X, which plays the game
 // inside a post. Posts keep framing the link they were made with, so the
-// main page must never refuse it. /x, the card's address for a while, now
-// moves to the main page, and may be framed so an old post follows it.
-// Nothing else may be framed.
+// main page must never refuse it. Nothing else may be framed.
 export const embedders="'self' https://x.com https://twitter.com https://*.x.com https://*.twitter.com"
 
 async function serve(request,env,url,path){
@@ -55,9 +53,6 @@ async function serve(request,env,url,path){
   if(/^\/scene\/[0-9a-f]{16}-\d+$/.test(path))return scene(request,env,url)
   const asset=/^\/assets\/[\w-]+\.(js|css|woff2?|mp3)$/.test(path)
   const file=Object.hasOwn(fixed,path)?fixed[path]:null
-  if(path==='/x'&&['GET','HEAD'].includes(request.method))return new Response(null,{status:301,headers:{
-    'Location':url.origin+'/'+url.search,'Cache-Control':day
-  }})
   if(!(entry||asset||file)||!['GET','HEAD'].includes(request.method))return new Response(null,{status:404})
   const source=await env.ASSETS.fetch(file?new Request(new URL(file[0],url),request):request)
   const response=new Response(source.body,source)
@@ -97,7 +92,7 @@ export default {
     const response=await serve(request,env,url,path)
     response.headers.set('X-Content-Type-Options','nosniff')
     response.headers.set('Referrer-Policy','strict-origin-when-cross-origin')
-    if(path==='/'||path==='/index.html'||path==='/x'){
+    if(path==='/'||path==='/index.html'){
       response.headers.set('Content-Security-Policy','frame-ancestors '+embedders)
     }else{
       response.headers.set('Content-Security-Policy',"frame-ancestors 'none'")

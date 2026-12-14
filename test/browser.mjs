@@ -308,11 +308,6 @@ async function checkShare(){
     assert.match(tags['twitter:site'],/^@\w+$/,'X requires twitter:site on a player card')
     assert.equal(tags['twitter:player'],origin+'/')
     assert.deepEqual([tags['twitter:player:width'],tags['twitter:player:height']],['1200','630'])
-    // The card's old address moves to the page, and may be framed on the way.
-    const old=await page.request.get(new URL('/x?ref=1',root).href,{maxRedirects:0})
-    assert.equal(old.status(),301)
-    assert.equal(old.headers().location,new URL('/?ref=1',root).href)
-    assert.equal(old.headers()['x-frame-options'],undefined)
     // The image the tags name is served here, at its real size.
     const image=await page.request.get(new URL('/share.jpg',root).href)
     assert.equal(image.headers()['content-type'],'image/jpeg')
@@ -483,7 +478,8 @@ async function desktop(page,responses){
   await pressed(page,'toggleNight',true)
   if(await page.evaluate(()=>document.fullscreenEnabled)){
     for(const on of [true,false]){
-      await press('f')
+      // Fullscreen has no key of its own: the menu's button turns it on and off.
+      await option(page,'fullscreen').click()
       await page.waitForFunction(on=>!!document.fullscreenElement===on,on)
       // The browser can expose fullscreenElement a frame before dispatching
       // fullscreenchange to the menu.
