@@ -27,3 +27,5 @@ CREATE TABLE IF NOT EXISTS play_sessions (
   shares INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS play_days ON play_sessions(day);
+-- The count of who is playing now reads only the last moments' rows.
+CREATE INDEX IF NOT EXISTS play_recent ON play_sessions(updated_at);

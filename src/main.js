@@ -18,6 +18,7 @@ import {graphics} from './graphics.js'
 import {vitals} from './vitals.js'
 import {leaderboard} from './game/routes/board.js'
 import {racePanel} from './game/routes/panel.js'
+import {livePill} from './game/live.js'
 
 const canvas=document.getElementById('scene')
 const screen=document.getElementById('dawn')
@@ -75,7 +76,7 @@ function realtime(ctx,game){
   // A finished run goes on the board from its results card.
   const board=leaderboard()
   let card=0,tabbed=false
-  const ui=controls(canvas,{
+  const actions={
     sound,
     toggleNight(){state.night=!state.night;sync()},
     togglePause(){
@@ -115,11 +116,17 @@ function realtime(ctx,game){
     // R always goes back to the summit. During a run or on its results
     // card that clears the race too, for a clean retry from the start.
     reset(){heard();attempts?.restart();stats?.reset();game.summit();resume()}
-  })
+  }
+  const ui=controls(canvas,actions)
   const panel=racePanel({host:ui.menu.raceCard,board,view:ui.menu.view,device:()=>ui.device})
   ui.menu.raceKeys=panel.navigate
   board.on(e=>{if(e.type==='status')sync()})
   board.probe()
+  // How many are playing now. A click opens the leaderboard, as Tab does.
+  const playing=livePill({async open(){
+    if(!board.available)await board.retry()
+    if(board.available&&!panel.showing)actions.leaderboard()
+  }})
 
   let prev=performance.now(),lastStep=prev,pending=0,refresh=false,resize=false,moved=false
   const pace=gfx.pace(ctx.renderer,()=>{resize=true})
@@ -226,6 +233,7 @@ function realtime(ctx,game){
     ui.sync({sound:sound.on,boundary:game.motor.action.boundary})
     const drawing=perf.now()
     game.render(n*beat,ui.hide)
+    playing.show(!state.paused&&!ui.hide)
     frame.render=perf.now()-drawing
     if(n){
       // The governor sees the wall time between drawn frames and how much

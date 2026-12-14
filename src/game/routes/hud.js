@@ -147,10 +147,13 @@ const style = `
   .ink-route .watch {transform-origin:top left;transform:scale(.9)}
   .ink-route .hint {font-size:18px}
 }
-body:has(.ink-controls.touch) .ink-route .hint {top:calc(var(--top) + 70px)}
+/* On a touch screen the first-visit line and the notices under it start
+   below the top row: the map, the pause button and, under it, the count of
+   who is playing (live.js). */
+body:has(.ink-controls.touch) .ink-route .hint {top:calc(var(--top) + 112px)}
 @media(max-width:720px) {
   body:has(.ink-route:not([hidden])) .ink-controls.touch :is(.cue,output) {
-    top:calc(101px + var(--top));
+    top:calc(150px + var(--top));
     left:50%;
   }
 }
@@ -220,13 +223,16 @@ export function hud(blocks,water) {
   // On a touch screen keep the pointer and its distance off the controls
   // and the map: slide it up off the stick and buttons, down off the pause
   // button and the map, still pointing the same way. On any screen, keep
-  // it off the strip of controls while that shows.
+  // it off the strip of controls while that shows, and off the count of
+  // who is playing (live.js).
   const zone=Object.assign([],{at:-1e9})
   function clear() {
     const thumbs=tip.classList.contains('thumbs')
     const strip=controls?.querySelector('.play:not([hidden]) .cue:not([hidden])')
     const cue=strip && +getComputedStyle(strip).opacity>.05 ? strip.getBoundingClientRect() : null
-    if (!thumbs && !cue?.width) { if (shift) tip.style.setProperty('--dy','0px'); shift=0; return }
+    const pill=document.querySelector('.ink-live.on .chip'),live=pill&&getComputedStyle(pill).visibility==='visible'?pill.getBoundingClientRect():null
+    const near=[cue,live].filter(r=>r?.width)
+    if (!thumbs && !near.length) { if (shift) tip.style.setProperty('--dy','0px'); shift=0; return }
     // The controls move only on a resize or under a thumb: measure them
     // about once a second, leaving out a stick that follows the thumb.
     const now=performance.now()
@@ -241,7 +247,7 @@ export function hud(blocks,water) {
     tip.style.setProperty('--dy','0px')
     const box=tip.getBoundingClientRect()
     let dy=0
-    for (let pass=0;pass<2;pass++) for (const r of cue?.width ? [...zone,cue] : zone) {
+    for (let pass=0;pass<2;pass++) for (const r of [...zone,...near]) {
       if (!r.width || r.right<box.left-6 || r.left>box.right+6) continue
       const top=box.top+dy, bottom=box.bottom+dy
       if (bottom<r.top-6 || top>r.bottom+6) continue

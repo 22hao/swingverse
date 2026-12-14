@@ -116,7 +116,7 @@ npm run test:footing   # movement and climbing against the real city geometry
 
 `npm run test:course` flies the race with two scripted pilots, a newcomer holding Swing and a practised one releasing on the upswing, zipping and swinging round corners, and fails if either cannot finish or the times drift out of range ([`test/course.mjs`](test/course.mjs)). Run it after moving a checkpoint or retuning the movement.
 
-`npm run test:race` builds `out/capture` and plays the race in a browser from the start to the leaderboard ([`test/race.mjs`](test/race.mjs)): a missed checkpoint, leaving the course, the run sent at the finish, the record of each attempt, the results card, names, play without a database, touch and gamepad.
+`npm run test:race` builds `out/capture` and plays the race in a browser from the start to the leaderboard ([`test/race.mjs`](test/race.mjs)): a missed checkpoint, leaving the course, the run sent at the finish, the record of each attempt, the results card, names, play without a database, touch, gamepad and the count of who is playing.
 
 `npm run test:offload` builds `out/capture` and builds the city three times: with some districts in Web Workers (the default), with every district on the main thread (`?workers=0`), and as a browser without `OffscreenCanvas` would. It fails unless all three send the same vertex, index and light buffers to WebGL and make the same collision shapes and the same scene, and the first two the same atlases ([`test/offload.mjs`](test/offload.mjs)). Run it after changing a district that builds in a worker ([`src/world/offloaded.js`](src/world/offloaded.js)).
 
@@ -139,7 +139,7 @@ Built with `SIGNUP=on`, the game shows a **Get Updates** form in the pause menu 
 
 ### Play counts
 
-The game can report anonymous session totals (active time, swings, jumps, distance and so on) to `/play` on first movement, every 30 seconds of play and when play stops. A random browser ID lasts 90 days, and the Worker hashes both IDs before storage. There are no positions, keystrokes or network addresses, and no read endpoint: the only figure read back is the race leaderboard's count of browsers that have started a race.
+The game can report anonymous session totals (active time, swings, jumps, distance and so on) to `/play` on first movement, every 30 seconds of play and when play stops. A random browser ID lasts 90 days, and the Worker hashes both IDs before storage. There are no positions, keystrokes or network addresses, and no endpoint reads them back row by row: the only figures read back are two counts, the race leaderboard's count of browsers that have started a race and the number playing now (below).
 
 Reporting is off unless you set it up:
 
@@ -148,6 +148,8 @@ Reporting is off unless you set it up:
 3. Deploy with your site's origin: `PLAY_ORIGIN=https://your.domain npm run deploy`
 
 Rows older than 90 days are pruned as new sessions arrive.
+
+The game shows how many are playing now, a count only, from 100 up: `/play/live` answers with the number of browsers whose last report in the past 75 seconds said they were in play, counted at most once every ten seconds per location and read through the `play_recent` index (run `worker/play.sql` again to add it to an existing database).
 
 The same switches cover load counts at `/vitals`: daily tallies of how many pages reached each loading stage (scene downloaded, city built, first frame, first input), load-time buckets, lost graphics contexts and error messages (a hash and the first 80 characters, with addresses cut to a file name). Each tally is keyed only by day, device class (phone, tablet, desktop) and GPU family, and no request leaves a row of its own.
 

@@ -1,5 +1,6 @@
 import {identity,agree,context} from '../src/delivery.js'
 import {activity} from './activity.js'
+import {live} from './live.js'
 import {attempts} from './attempts.js'
 import {vitals} from './vitals.js'
 import {race,recount} from './race.js'
@@ -86,6 +87,7 @@ export default {
   async fetch(request,env){
     const url=new URL(request.url),path=url.pathname
     if(path==='/play')return activity(request,env.PLAY)
+    if(path==='/play/live')return live(request,env.PLAY)
     if(path==='/play/attempt')return attempts(request,env.PLAY)
     if(path==='/vitals')return vitals(request,env.PLAY)
     if(path.startsWith('/race/'))return race(request,env)
