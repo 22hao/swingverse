@@ -12,7 +12,7 @@ import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
-import { race as handler } from '../worker/race.js'
+import { race as handler, recount } from '../worker/race.js'
 import { attempts as attempt } from '../worker/attempts.js'
 import { rings, facing, version, legs, start, fastest } from '../src/game/routes/course.js'
 import { database } from './d1.mjs'
@@ -211,6 +211,15 @@ async function visit({env={},touch=false,size=[960,540],init,storage={},subscrib
 let current
 const posts=(calls,path)=>calls.filter(c=>c.method==='POST'&&c.path===path)
 
+// `n` browsers that have each started a race, and one that only roamed, as
+// play counts would hold them, then the Worker's scheduled recount.
+async function raced(db,sql,n){
+  sql.exec(`WITH RECURSIVE k(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM k WHERE i<${n})
+    INSERT INTO play_sessions SELECT 's'||i,'p'||i,'2026-12-12',0,0,'touch',1,0,60000,0,0,0,0,0,0,
+      CASE WHEN i<${n} THEN 1 ELSE 0 END,0,0,0,0,0,0,0,0,0 FROM k`)
+  assert.equal(await recount(db),n)
+}
+
 async function desktop(){
   const {db,sql}=database()
   // Three earlier players today, so a rank means something, and a faster
@@ -226,7 +235,7 @@ async function desktop(){
   seed('all','seed-swift','Swift',900,earlier)
   const dated=at=>new Date(at*1000).toLocaleDateString('en',{day:'numeric',month:'short',timeZone:'UTC'})
   const game=await visit({env:{PLAY:db}})
-  const {page,calls,peek,warp,rest,through,leave,run,shot,hud,shows,card,frames,marks,attempted,sentAttempts}=game
+  const {page,calls,peek,warp,rest,through,leave,run,shot,hud,shows,card,frames,marks,attempted,sentAttempts,inView}=game
   const key=k=>page.keyboard.press(k)
   const kept=()=>sql.prepare('SELECT * FROM race_attempts ORDER BY received_at,end_reason').all()
 
@@ -431,6 +440,9 @@ async function desktop(){
   await page.waitForFunction(()=>document.querySelector('article.race .slice li.own .name')?.textContent==='Rook One')
   assert.deepEqual(await card('.slice .name').allTextContents(),['Swift','Wren','Rook One','Kite','Finch'])
   assert.equal(await card('.place').textContent(),'#3 all time')
+  // Nothing counted yet: no count beside the rank.
+  assert.equal(await card('.standing .of').textContent(),'')
+  assert(await card('.standing .of').isHidden(),'A count beside the rank with none stored')
   // One submit for the run; nothing more was sent for it.
   assert.equal(posts(calls,'/race/submit').length,1)
   await shot('card-sent')
@@ -451,6 +463,13 @@ async function desktop(){
   assert.equal(await card('.list').getAttribute('role'),'region')
   assert(await card('.list').evaluate(e=>e===document.activeElement),'The list should hold the focus')
   await shot('board')
+  // Out of every player who has started a race, once the Worker has counted them.
+  await raced(db,sql,17573)
+  await card('.back').click()
+  await card('.trophy').click()
+  await page.waitForFunction(()=>document.querySelector('article.race .board .count').textContent==='Top 5 of 17,573')
+  assert.equal(await card('.board .count').evaluate(e=>getComputedStyle(e).textTransform),'uppercase')
+  await shot('board-racers')
   // Names are text. Markup in a stored name is shown, not run.
   sql.prepare("UPDATE race_times SET name='<img src=x>' WHERE name='Kite'").run()
   await card('.back').click()
@@ -511,6 +530,17 @@ async function desktop(){
   assert.match(await card('.versus').textContent(),/^Best \d:[0-5]\d\.\d\d$/)
   await card('.place.rank').waitFor()
   assert.equal(await card('.place').textContent(),'#3 all time')
+  // Counted since: how many have raced, beside the rank, and the
+  // card still fits a desktop window.
+  await page.waitForFunction(()=>document.querySelector('article.race .standing .of').textContent==='Out of 17,573')
+  for(const [width,height] of [[960,540],[1280,720],[1150,700]]){
+    await page.setViewportSize({width,height})
+    for(const q of ['.standing .place','.standing .of','.who .change','.again','.roam'])await inView(card(q),`${width}x${height} card ${q}`)
+    assert(await page.evaluate(()=>{const a=document.querySelector('article.race');return a.scrollHeight<=a.clientHeight+1}),
+      `The results card scrolls at ${width}x${height}`)
+    if(width===1280)await shot('card-racers')
+  }
+  await page.setViewportSize({width:960,height:540})
   assert.equal(stored().length,3)
   assert.equal(sql.prepare("SELECT time_cs FROM race_times WHERE name='Rook Two' AND board='all'").get().time_cs,
     stored()[1].body.splits.at(-1))
@@ -713,7 +743,9 @@ async function local(){
 
 // Touch, upright and on its side: everything on the screen and big enough.
 async function touch(){
-  const {db}=database()
+  const {db,sql}=database()
+  // A long count above the board, which must still fit a phone.
+  await raced(db,sql,17573)
   // The Get Updates form, in a build that has it, is answered here.
   const subscribed=[]
   const game=await visit({env:{PLAY:db},touch:true,size:[390,844],subscribe:body=>{
@@ -745,7 +777,9 @@ async function touch(){
   await card('.place.rank').waitFor()
   assert.equal(await card('.place').textContent(),'#1 all time')
   await card('.slice li.own').waitFor()
-  for(const q of ['.results header','.clock','.standing','.slice','.who','footer'])await inView(card(q),'Portrait '+q)
+  // How many have raced, beside the rank.
+  await page.waitForFunction(()=>document.querySelector('article.race .standing .of').textContent==='Out of 17,573')
+  for(const q of ['.results header','.clock','.standing','.standing .of','.slice','.who','footer'])await inView(card(q),'Portrait '+q)
   // The whole card fits: neither the page nor the dialog scrolls.
   assert(await page.evaluate(()=>{
     const d=document.querySelector('dialog'),s=document.scrollingElement
@@ -759,7 +793,7 @@ async function touch(){
     assert(await card(q).evaluate((e,[x,y])=>e.contains(document.elementFromPoint(x,y)),[box.x+box.width/2,box.y+box.height/2]),
       what+' is covered')
   }
-  const essentials=['.clock','.standing','.who .change','.again','.roam']
+  const essentials=['.clock','.standing','.standing .of','.who .change','.again','.roam']
   // Get Updates, in a build made with SIGNUP=on: under the buttons, always
   // open, and the field never takes the focus by itself.
   const form=await card('.news').count()>0
@@ -832,6 +866,7 @@ async function touch(){
     document.querySelector('article.race #race-name').hidden)
   await card('.trophy').tap()
   await card('.board li.own').first().waitFor()
+  assert.match(await card('.board .count').textContent(),/^Top \d+ of 17,573$/)
   for(const q of ['.board header','.count','.list','.list li.own','.rename'])await inView(card(q),'Portrait board '+q)
   await shot('touch-portrait-board')
   await page.setViewportSize({width:844,height:390})

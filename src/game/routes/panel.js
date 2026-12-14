@@ -7,7 +7,7 @@ import { icon, credit } from '../input/ink.js'
 import { title } from './course.js'
 import { time } from './hud.js'
 import { check, reasons, suggest, tidy, longest, plain } from './names.js'
-import { shown, counted } from './board.js'
+import { shown, counted, outOf } from './board.js'
 import { form } from '../signup.js'
 
 const glyph = path => '<svg aria-hidden="true" viewBox="0 0 24 24">'+path+'</svg>'
@@ -41,7 +41,7 @@ const markup = `
       ${button('trophy','Board',marks.trophy,'data-go="board" aria-label="Leaderboard"')}
     </header>
     <div class="clock"><time></time></div>
-    <div class="standing" role="status"><span class="place"></span><span class="versus"></span></div>
+    <div class="standing" role="status"><span class="place"></span><span class="versus"></span><span class="of"></span></div>
     <ol class="slice" aria-label="Around you on the board" hidden></ol>
     <form class="who" novalidate hidden>
       <span class="as">Racing as <b></b></span>
@@ -90,7 +90,7 @@ export function racePanel({host,board,view,device}) {
   host.innerHTML = markup
   const get = q=>host.querySelector(q)
   const results = get('.results'), table = get('.board')
-  const clock = get('.clock time'), spot = get('.standing .place'), versus = get('.versus')
+  const clock = get('.clock time'), spot = get('.standing .place'), versus = get('.versus'), of = get('.standing .of')
   const who = get('.who'), field = get('#race-name'), keep = who.querySelector('.keep'), change = who.querySelector('.change')
   const slice = get('.slice'), say = get('.say'), again = get('.again'), trophy = get('.trophy')
   const list = get('.list ol'), state = get('.list .state'), pinned = get('.mine'), scroller = get('.list')
@@ -189,6 +189,10 @@ export function racePanel({host,board,view,device}) {
     }
     spot.textContent = text
     spot.className = 'place '+tone
+    // How many have raced, beside the rank. While the rank is on its way the
+    // line holds its place unseen, so the card does not move when it comes.
+    of.textContent = tone ? outOf(data?.racers,data?.boards.all?.total) : ''
+    of.className = 'of'+(tone === 'wait' ? ' held' : '')
   }
 
   // A few rows of the board around the player: two above and two below, or
@@ -388,7 +392,7 @@ export function racePanel({host,board,view,device}) {
   function paint() {
     for (const t of table.querySelectorAll('[role="tab"]')) t.setAttribute('aria-selected',String(t.dataset.tab === tab))
     list.replaceChildren()
-    count.textContent = data ? counted(data.boards[tab]?.total,data.boards[tab]?.rows?.length ?? 0) : ''
+    count.textContent = data ? counted(data.boards[tab]?.total,data.boards[tab]?.rows?.length ?? 0,tab === 'all' ? data.racers : null) : ''
     count.hidden = !count.textContent
     pinned.replaceChildren()
     pinned.hidden = true

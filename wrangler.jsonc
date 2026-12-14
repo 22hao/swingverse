@@ -15,6 +15,9 @@
   // "d1_databases": [
   //   {"binding": "PLAY", "database_name": "swing-play", "database_id": "<your-database-id>"}
   // ],
+  // With the race leaderboard, also uncomment this: every ten minutes it
+  // recounts the players who have started a race, shown above the board.
+  // "triggers": {"crons": ["*/10 * * * *"]},
   // Optional: limit leaderboard writes per browser. Pick any namespace number
   // unique to your account. Without it, the Worker's own pause still applies.
   // "ratelimits": [

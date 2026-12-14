@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {race,digest} from '../worker/race.js'
+import {race,digest,recount} from '../worker/race.js'
 import {version,rings,fastest,fastestRun,windows} from '../src/game/routes/course.js'
 import {check,tidy,suggest,plain} from '../src/game/routes/names.js'
-import {shown,counted} from '../src/game/routes/board.js'
+import {shown,counted,outOf} from '../src/game/routes/board.js'
 import {summit} from '../src/game/routes/today.js'
 import {database} from './d1.mjs'
 
@@ -304,6 +304,123 @@ test('the count reads as the top of the board, or every name when they all fit',
   for(const none of [0,undefined,null,'597',NaN,-1,2.5])assert.equal(counted(none,0),'')
 })
 
+// A play session's totals as the game posts them to /play, with `challenges` race starts.
+async function play(db,player,challenges,session=uuid()){
+  const {activity}=await import('../worker/activity.js')
+  const body=JSON.stringify({version:1,session,player,input:'touch',revision:1,live:1,active_ms:60000,frames:3600,
+    swings:0,dives:0,jumps:0,climbs:0,resets:0,challenges,finishes:0,shares:0,metres:100,peak_cms:100,
+    swing_ms:0,run_ms:60000,air_ms:0,climb_ms:0,swim_ms:0})
+  const response=await activity(new Request(origin+'/play',{method:'POST',body,headers:{Origin:origin,
+    'Content-Type':'application/json','Content-Length':String(Buffer.byteLength(body))}}),db,noon)
+  assert.equal(response.status,204)
+}
+
+test('the board says how many browsers have started a race, as last counted on the schedule',async()=>{
+  const {db,sql}=database()
+  const queries=[]
+  const watched={prepare:q=>{queries.push(q);return db.prepare(q)}}
+  const read=async()=>(await (await race(new Request(origin+'/race/board?route='+version),{PLAY:watched},noon)).json())
+  // Nothing counted yet: the board leaves the number out.
+  let body=await read()
+  assert.equal('racers' in body,false)
+  // One browser racing in two sessions, one that roamed first and raced
+  // later, one that only roamed, and one that started three races at once.
+  const [a,b,c,d]=[uuid(),uuid(),uuid(),uuid()]
+  await play(db,a,1)
+  await play(db,a,2)
+  await play(db,b,0)
+  await play(db,b,1)
+  await play(db,c,0)
+  await play(db,c,0)
+  await play(db,d,3)
+  // A board read never counts: it looks up the stored number, one row.
+  queries.length=0
+  assert.equal('racers' in await read(),false)
+  assert(queries.every(q=>!/play_sessions/.test(q)),'A board read counted the play sessions')
+  assert.equal(queries.filter(q=>/race_stats/.test(q)).length,1)
+  assert.equal(await recount(db,noon),3)
+  assert.deepEqual({...sql.prepare('SELECT * FROM race_stats').get()},{key:'racers',value:3,at:noon/1000})
+  body=await read()
+  assert.equal(body.racers,3)
+  // Only the all-time count: each board keeps its own total.
+  assert.deepEqual(Object.keys(body.boards.all).sort(),['rank','rows','total'])
+  // A new racer shows at the next count, which replaces the stored one.
+  await play(db,c,1)
+  assert.equal((await read()).racers,3)
+  assert.equal(await recount(db,noon+600000),4)
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM race_stats').get().n,1)
+  assert.equal((await read()).racers,4)
+  // The count reads the hashed browser ID, as stored.
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM play_sessions WHERE player_id=?').get(await (await import('../worker/activity.js')).digest(a)).n,2)
+})
+
+test('the count rides with the shared lists, and the board stands without it',async()=>{
+  const {db,sql}=database()
+  const store=new Map
+  const cache={match:async r=>store.get(r.url)?.clone(),put:async(r,res)=>{store.set(r.url,res)}}
+  const read=async(env={PLAY:db})=>(await (await race(new Request(origin+'/race/board?route='+version),env,noon,cache)).json())
+  await play(db,uuid(),1)
+  await recount(db,noon)
+  assert.equal((await read()).racers,1)
+  // Within the cache's few seconds the count stays with the lists.
+  await play(db,uuid(),1)
+  await recount(db,noon)
+  assert.equal((await read()).racers,1)
+  store.clear()
+  assert.equal((await read()).racers,2)
+  // A stored number that fails to read, or a database made before the
+  // table: the board answers as before, without the number.
+  store.clear()
+  const failing={prepare:q=>/race_stats/.test(q)?{bind:()=>failing.prepare(q),first:async()=>{throw new Error('busy')}}:db.prepare(q)}
+  let body=await read({PLAY:failing})
+  assert.equal('racers' in body,false)
+  assert.ok(Array.isArray(body.boards.all.rows))
+  store.clear()
+  sql.exec('DROP TABLE race_stats')
+  body=await read()
+  assert.equal('racers' in body,false)
+  assert.equal(body.boards.all.total,0)
+  await assert.rejects(recount(db,noon))
+})
+
+test('the Worker recounts on its schedule, and does nothing without a database',async()=>{
+  const {default:worker}=await import('../worker/index.js')
+  const {db,sql}=database()
+  await play(db,uuid(),2)
+  const work=[]
+  await worker.scheduled({cron:'*/10 * * * *'},{PLAY:db},{waitUntil:p=>work.push(p)})
+  await Promise.all(work)
+  assert.equal(sql.prepare("SELECT value FROM race_stats WHERE key='racers'").get().value,1)
+  work.length=0
+  await worker.scheduled({cron:'*/10 * * * *'},{},{waitUntil:p=>work.push(p)})
+  assert.equal(await Promise.all(work).then(r=>r[0]),null)
+})
+
+test('the line reads out of every player who has started a race, never fewer than the board holds',()=>{
+  assert.equal(counted(492,50,17573),'Top 50 of 17,573')
+  assert.equal(counted(492,50,1234567),'Top 50 of 1,234,567')
+  // Fewer racers counted than names on the board (the count drops sessions
+  // after 90 days): the board's own number.
+  assert.equal(counted(600,50,300),'Top 50 of 600')
+  // Everyone on the board fits, but more have raced.
+  assert.equal(counted(5,5,12),'Top 5 of 12')
+  // No more racers than rows: the board's own line.
+  assert.equal(counted(5,5,5),'5 players')
+  assert.equal(counted(3,3,0),'3 players')
+  // No count, or a server that sends something else: the names total.
+  for(const none of [undefined,null,'17573',NaN,-1,2.5])assert.equal(counted(492,50,none),'Top 50 of 492')
+  assert.equal(counted(undefined,50,17573),'Top 50 of 17,573')
+  assert.equal(counted(undefined,0,undefined),'')
+})
+
+test('the results card says out of how many, only when the server says',()=>{
+  assert.equal(outOf(17573,492),'Out of 17,573')
+  assert.equal(outOf(16853,undefined),'Out of 16,853')
+  // Never fewer than the names on the board.
+  assert.equal(outOf(300,600),'Out of 600')
+  for(const none of [undefined,null,0,-1,2.5,'17573',NaN])assert.equal(outOf(none,492),'')
+})
+
 test('hidden entries and banned names or browsers never show',async()=>{
   const {run,board,sql,skip,call}=site()
   const a=uuid(),b=uuid(),c=uuid()
@@ -543,7 +660,8 @@ test('board reads share a short edge cache, and only a time beyond the list is c
   let response=await read('')
   assert.equal((await response.json()).boards.all.rows.length,50)
   const first=queries
-  assert.equal(first,2)
+  // The two lists and the stored count of players who have started a race.
+  assert.equal(first,3)
   // Everyone else within the next seconds is served from the cache.
   response=await read('')
   assert.equal(queries,first)

@@ -40,6 +40,20 @@
   clip-path:polygon(0 8%,100% 0,98.6% 90%,1% 100%);
 }
 .ink-controls .race .place.wait,.ink-controls .race .versus {color:#73444b}
+/* How many have raced, beside the rank and over the best time: two short
+   lines in the height of the rank, so the card grows no taller. */
+.ink-controls .race .standing:has(>.of:not(:empty)) {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  grid-template-areas:"place of" "place versus";
+  justify-items:start;
+  gap:3px 12px;
+}
+.ink-controls .race .standing>.place {grid-area:place}
+.ink-controls .race .standing>.versus {grid-area:versus;align-self:start}
+.ink-controls .race .of {grid-area:of;align-self:end;font:italic 800 16px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:#73444b;font-variant-numeric:tabular-nums}
+.ink-controls .race .of:empty {display:none}
+.ink-controls .race .of.held {visibility:hidden}
 .ink-controls .race .versus.ahead {
   color:var(--ink);
   background:#5fe3cb;

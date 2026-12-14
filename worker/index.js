@@ -2,7 +2,7 @@ import {identity,agree,context} from '../src/delivery.js'
 import {activity} from './activity.js'
 import {attempts} from './attempts.js'
 import {vitals} from './vitals.js'
-import {race} from './race.js'
+import {race,recount} from './race.js'
 
 // Scene blocks are only served to same-origin POSTs carrying an ephemeral
 // public key, encrypted per request. Each response is one bounded block.
@@ -101,5 +101,10 @@ export default {
       response.headers.set('X-Frame-Options','DENY')
     }
     return response
+  },
+  // The leaderboard's count of players who have started a race, recounted
+  // on the schedule in the Worker config (triggers.crons).
+  async scheduled(controller,env,ctx){
+    ctx.waitUntil(recount(env.PLAY))
   }
 }

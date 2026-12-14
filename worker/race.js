@@ -127,6 +127,20 @@ const stands=(db,name,player,key)=>db.prepare(`WITH best AS (SELECT time_cs AS t
     AND ${same}<>? AND (time_cs<t OR time_cs=t AND (set_at<s OR set_at=s AND ${same}<?)) GROUP BY ${same} LIMIT ?)) AS n
   FROM best`).bind(version,name,player,key,version,name,key,key,deep).first()
 const place=n=>n>=deep?null:n+1
+// How many browsers have started a race: a play session counts its race
+// starts, and a browser keeps one hashed ID across its sessions. Counting
+// reads every session, so it runs on a schedule (recount, below) and a
+// board read looks up the stored number. Nothing stored yet, or a database
+// made before the table, shows the board without it.
+const racers=db=>db.prepare("SELECT value FROM race_stats WHERE key='racers'").first()
+  .then(row=>Number.isSafeInteger(row?.value)?row.value:null,()=>null)
+export async function recount(db,now=Date.now()){
+  if(!db)return null
+  await db.prepare(`INSERT INTO race_stats (key,value,at)
+    SELECT 'racers',COUNT(DISTINCT player_id),? FROM play_sessions WHERE challenges>0
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value,at=excluded.at`).bind(Math.floor(now/1000)).run()
+  return racers(db)
+}
 
 async function read(request,db,now,cache){
   const url=new URL(request.url)
@@ -140,9 +154,9 @@ async function read(request,db,now,cache){
   const key=new Request(url.origin+url.pathname+'?route='+version+'&day='+today)
   let lists=await cache?.match(key).then(hit=>hit?.json()).catch(()=>null)
   if(!lists?.day||!lists?.all||!lists?.totals){
-    const [daily,all]=await Promise.all([board(db,today),board(db,'all')])
+    const [daily,all,started]=await Promise.all([board(db,today),board(db,'all'),racers(db)])
     const list=r=>r.results.map(({name,time,at})=>({name,time,date:date(at*1000)}))
-    lists={day:list(daily),all:list(all),totals:{day:daily.results[0]?.total??0,all:all.results[0]?.total??0}}
+    lists={day:list(daily),all:list(all),totals:{day:daily.results[0]?.total??0,all:all.results[0]?.total??0},racers:started}
     await cache?.put(key,json(200,lists,'public, max-age=10')).catch(()=>{})
   }
   // Where a player's own times stand. Inside the list it can be read off
@@ -154,6 +168,7 @@ async function read(request,db,now,cache){
   }
   const [dayRank,allRank]=asked?await Promise.all([standing(lists.day,today,mine[0]),standing(lists.all,'all',mine[1])]):[null,null]
   return json(200,{route:version,day:today,deep,
+    ...Number.isSafeInteger(lists.racers)?{racers:lists.racers}:{},
     boards:{day:{rows:lists.day,rank:dayRank,total:lists.totals.day},all:{rows:lists.all,rank:allRank,total:lists.totals.all}}},
     asked?'no-store':'public, max-age=10')
 }
@@ -243,7 +258,8 @@ async function rename(p,db,now,limiter){
   return json(200,{name:named.name,rows:result.meta.changes})
 }
 
-// GET  /race/board   the day's and the all-time top times, and how many names each holds
+// GET  /race/board   the day's and the all-time top times, how many names each holds
+//                    and how many browsers have started a race
 // POST /race/start   a signed ticket for one run, asked for on Submit
 // POST /race/submit  a finished run and the name to show beside it
 // POST /race/name    a new name for this browser's times
