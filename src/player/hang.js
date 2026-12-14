@@ -37,6 +37,10 @@ export const hangShapes=shapes.length
 // upright for a twist and laid along the course for a roll.
 const spinShape=[[5,9,6,7,-8,-4],[-7,5,3,13,38,3],[47,9,6,96,27,-4],
   [41,13,43,116,.52,9,4],[36,16,38,109,.47,12,6]]
+// A flip goes round a ball: knees to the chest, chin down, the hands on
+// the shins.
+const tuckShape=[[24,4,4,34,-4,50],[112,13,4,134,22,3],[104,16,6,128,26,-4],
+  [62,22,34,78,.62,10,2],[56,24,30,84,.58,12,4]]
 
 export function hang({spine,pelvis,leg,arm,pitch,yaw,roll}) {
   const pose=shapes[0][0].map(row=>row.slice())
@@ -116,23 +120,26 @@ export function hang({spine,pelvis,leg,arm,pitch,yaw,roll}) {
   }
 
   // Draw the limbs in for the fast part of a turn and let them out again
-  // into the shape that follows.
-  function spin(beat,bank,level) {
+  // into the shape that follows. `tuck` gathers them into a ball instead.
+  function spin(beat,bank,level,tuck=0) {
     const h=beat.hand
     const [t,a,b,l,r]=spinShape
+    const [tt,ta,tb,tl,tr]=tuckShape
+    const ball=(from,k,to)=>from.map((x,i)=>mix(x,to[i],k))
     // A roll keeps the line of the release: laid back, shoes first.
-    const lean=mix(t[0],-63,level)
-    const base=roll(h*t[1]-14*bank).multiply(pitch(lean))
+    const lean=mix(mix(t[0],-63,level),tt[0],tuck)
+    const base=roll(h*mix(t[1],tt[1],tuck)-14*bank).multiply(pitch(lean))
     pelvis.set(0,.93,-.03-.06*level)
-    spine(base.clone().multiply(yaw(h*t[2])),base.clone().multiply(pitch(t[3])).multiply(yaw(h*t[4])),
-      roll(-9*bank).multiply(pitch(mix(t[5],-38,level))))
-    leg(h,base,...a)
-    leg(-h,base,mix(b[0],8,level),b[1],b[2],mix(b[3],29,level),b[4],b[5])
+    spine(base.clone().multiply(yaw(h*mix(t[2],tt[2],tuck))),
+      base.clone().multiply(pitch(mix(t[3],tt[3],tuck))).multiply(yaw(h*mix(t[4],tt[4],tuck))),
+      roll(-9*bank).multiply(pitch(mix(mix(t[5],-38,level),tt[5],tuck))))
+    leg(h,base,...ball(a,tuck,ta))
+    leg(-h,base,...ball([mix(b[0],8,level),b[1],b[2],mix(b[3],29,level),b[4],b[5]],tuck,tb))
     // One fist leads a roll. Both elbows fold across the ribs in a twist.
-    arm(h,mix(l[0],158,level),mix(l[1],12,level),mix(l[2],17,level),mix(l[3],14,level),l[4],l[5],l[6])
-    arm(-h,...r)
+    arm(h,...ball([mix(l[0],158,level),mix(l[1],12,level),mix(l[2],17,level),mix(l[3],14,level),l[4],l[5],l[6]],tuck,tl))
+    arm(-h,...ball(r,tuck,tr))
     face.aimX=.3*bank
-    face.aimY=.1
+    face.aimY=mix(.1,-.3,tuck)
     face.furrow=-.4
     face.drag=.6*h
     face.jolt=.2

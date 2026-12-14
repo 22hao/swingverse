@@ -3,6 +3,7 @@ import {freeFlight} from './performance.js'
 import {swimming} from './swim.js'
 import {descent} from './descent.js'
 import {hang,hangShapes} from './hang.js'
+import {flips,room as roomFor} from './tricks.js'
 import * as T from 'three'
 import { V, X, Y, Z, PI, TAU, sin, cos, min, max, smooth, sat, mix } from './atelier.js'
 
@@ -518,7 +519,7 @@ export function acrobat({rig,root,uniforms}) {
     ;({aimX,aimY,furrow,drag,jolt}=line)
   }
   function drawIn(beat) {
-    const line=top.spin(beat,bank,trick==='barrel' ? 1 : 0)
+    const line=top.spin(beat,bank,trick==='barrel' ? 1 : 0,flips[trick] ? 1 : 0)
     ;({aimX,aimY,furrow,drag,jolt}=line)
   }
   let freefall=0
@@ -690,10 +691,12 @@ export function acrobat({rig,root,uniforms}) {
       const risen=1-v.y/max(12,beat.vy)
       const open=top.weight(beat,v,action)*(1-brake)*(1-dive)*(1-.85*carry*smooth(.4,.1,risen))*(1-freefall)
       overlay(open,crest,beat,v)
-      if(trick) overlay(sin(PI*smooth(0,1,trickTime/trickSpan))**.6*(1-brake),drawIn,beat,v)
+      if(trick && !flips[trick]) overlay(sin(PI*smooth(0,1,trickTime/trickSpan))**.6*(1-brake),drawIn,beat,v)
     }
     overlay(dive,plunge,beat,v)
     overlay(freefall*(1-brake),highDive,beat,v)
+    // A tucked flip keeps its ball over a fast fall too.
+    if(flips[trick]) overlay(sin(PI*smooth(0,1,trickTime/trickSpan))**.6*(1-brake),drawIn,beat,v)
     overlay(entry,waterEntry,beat,v)
     if(turn) overlay(turn,overShoulder,beat,v)
   }
@@ -1326,8 +1329,14 @@ export function acrobat({rig,root,uniforms}) {
         figure=(figure+1+Math.floor(beat.variation*(hangShapes-1)*.999))%hangShapes
         const lift=max(rise,beat.vy), room=action.clearance
         const clear=!action.dive && (action.touchdown??Infinity)>.43
+        // A whole somersault comes at most once every few seconds.
+        const full=clear && choice && t>=nextTurn
         const turns=[]
-        if(clear && choice && t>=nextTurn && room>8 && rise>22 && beat.speed>=18) turns.push('flip')
+        if(full && room>8 && rise>22 && beat.speed>=18) turns.push('flip')
+        // Thrown hard upward she tucks and goes over backwards. Let go fast
+        // and flat, or already falling, she tucks and goes over the front.
+        if(full && rise>26 && beat.speed>=18 && roomFor(action,flips.back.span)) turns.push('back')
+        if(full && beat.speed>=30 && lift<9 && roomFor(action,flips.front.span)) turns.push('front')
         if(clear && room>6 && lift>9 && lift<34) turns.push('twist')
         if(clear && room>8 && beat.speed>=27 && lift>-3 && lift<14) turns.push('barrel')
         const open=turns.filter(name=>name!==lastTrick)
@@ -1339,6 +1348,13 @@ export function acrobat({rig,root,uniforms}) {
           somersault=1.12-.128*smooth(32,84,Math.hypot(rise,beat.speed))
           nextTurn=t+3.4
           flipUntil=t+.7
+        } else if(flips[pick]) {
+          trick=pick
+          trickTime=1e-4
+          trickSpan=flips[pick].span
+          trickSide=flips[pick].side
+          trickAxis.copy(X)
+          nextTurn=t+3.4
         } else if(pick) {
           trick=pick
           trickTime=1e-4
