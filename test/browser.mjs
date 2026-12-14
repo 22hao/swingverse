@@ -473,8 +473,9 @@ async function desktop(page,responses){
   assert(await page.locator('dialog .keys').isVisible())
   assert.deepEqual(await page.locator('dialog .keys dt:has-text("Walk / Sprint") + dd kbd').allTextContents(),
     ['C','Shift'])
+  // Sunset has no key: the menu's switch turns it.
   await pressed(page,'toggleNight',false)
-  await press('n')
+  await option(page,'toggleNight').click()
   await pressed(page,'toggleNight',true)
   if(await page.evaluate(()=>document.fullscreenEnabled)){
     for(const on of [true,false]){
@@ -490,15 +491,20 @@ async function desktop(page,responses){
   }
   await option(page,'reset').click()
   await page.waitForFunction(()=>qa.skyNight===1&&qa.night===1&&qa.audible())
-  // M mutes everything.
+  // B no longer switches the painted look off, and M and N are not keys:
+  // sound, music and the sunset are the menu's switches.
+  await press('b')
   await press('m')
+  await press('n')
+  assert.deepEqual(await page.evaluate(()=>[qa.skyNight,qa.audible()]),[1,true])
+  await pause(page)
+  await option(page,'toggleEffects').click()
+  await option(page,'toggleMusic').click()
   await page.waitForFunction(()=>!qa.voices.size&&qa.context.state==='suspended')
   await pressed(page,'toggleEffects',false)
   await pressed(page,'toggleMusic',false)
-  // B no longer switches the painted look off.
-  await press('b')
-  await press('n')
-  await press('r')
+  await option(page,'toggleNight').click()
+  await option(page,'reset').click()
   await page.waitForFunction(()=>qa.skyNight===0&&qa.night>=0&&qa.night<=.31)
   assert.equal(await page.evaluate(()=>qa.paint),1)
   log('Pause, mute and visual options passed')

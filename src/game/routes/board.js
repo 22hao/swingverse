@@ -1,7 +1,7 @@
 // The game's side of the leaderboard. Everything here is optional: with no
 // database behind the Worker the board reports itself absent and the race
-// keeps to local best times. Nothing about a player or a run is sent until
-// the player presses Submit.
+// keeps to local best times. A finished run is sent from its results card,
+// under the player's name; nothing about a player is sent before.
 import { version } from './course.js'
 import { check } from './names.js'
 
@@ -47,8 +47,8 @@ export function leaderboard() {
   // (this page is older than the Worker).
   let status, racer, mine, probing, timer = 0, latest = null
   // The fastest finished run of this visit not yet on the board. `wanted`
-  // holds the name once the player has pressed Submit for it: it is sent by
-  // itself when the board can be reached again.
+  // holds the name once it has been sent: it is sent again by itself when
+  // the board can be reached again.
   let held = null
   const listeners = new Set()
   const emit = event=>{ for (const f of listeners) f(event) }
@@ -122,7 +122,7 @@ export function leaderboard() {
     if (!held || result.time < held.result.time) held = {result}
   }
 
-  // A ticket for one run. Asked for on Submit, so nothing is sent before.
+  // A ticket for one run. Asked for at the finish, so nothing is sent before.
   async function ticket(result) {
     const {status:code,data} = await call('/race/start',{v:1,route:version})
     if (code === 200 && typeof data?.token === 'string') return result.ticket = data.token
@@ -197,6 +197,8 @@ export function leaderboard() {
     if (code === 200 && data?.name) {
       racer = {id:r.id,name:data.name}
       write(racerKey,racer)
+      // A run still waiting for the board goes under the new name.
+      if (held?.wanted) held.wanted = data.name
       return {name:data.name}
     }
     return {error:data?.error || 'offline',reason:data?.reason}

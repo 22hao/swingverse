@@ -64,7 +64,7 @@ function realtime(ctx,game){
   for(const type of ['keydown','pointerdown','pointerup','touchend'])addEventListener(type,()=>{sound.start()},{capture:true})
   const stats=playStats()
   const {state,race}=game
-  // Nothing about a run leaves the browser until the player presses Submit.
+  // A finished run goes on the board from its results card.
   const board=leaderboard()
   const today=summitLine(board)
   let card=0,tabbed=false
@@ -106,8 +106,7 @@ function realtime(ctx,game){
     // card that clears the race too, for a clean retry from the start.
     reset(){stats?.reset();game.summit();resume()}
   })
-  const panel=racePanel({host:ui.menu.raceCard,board,view:ui.menu.view,device:()=>ui.device,
-    frame:()=>race.frame,shared:()=>stats?.share()})
+  const panel=racePanel({host:ui.menu.raceCard,board,view:ui.menu.view,device:()=>ui.device})
   ui.menu.raceKeys=panel.navigate
   board.on(e=>{if(e.type==='status')sync()})
   board.probe()

@@ -57,7 +57,6 @@ function markup() {
             ${control('Look','Click, drag or arrows')}
             ${control('Face next sphere',key('F'))}
             ${control('Zoom','Scroll wheel')}
-            ${control('Hide controls',key('H'))}
           </dl>
           <dl class="thumbs">
             ${control('Walk / Run','Push left stick farther')}
@@ -82,9 +81,9 @@ function markup() {
         </div>
         <div class="options">
           ${config('board','Leaderboard','trophy','Tab')}
-          ${config('toggleEffects','Sound on','sound','M')}
+          ${config('toggleEffects','Sound on','sound')}
           ${config('toggleMusic','Music on','music')}
-          ${config('toggleNight','Sunset','sun','N')}
+          ${config('toggleNight','Sunset','sun')}
           ${config('reset','Restart','reset','R')}
           ${config('quality','Auto graphics','gauge')}
           ${config('fullscreen','Fullscreen','full')}

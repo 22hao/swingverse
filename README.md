@@ -38,16 +38,15 @@ Keyboard shortcuts:
 | Key | Action |
 | --- | --- |
 | R | Restart on the summit; during a race or on its results card, a clean retry (V works too) |
-| N | Sunset / dusk |
-| M | Mute everything, or turn sound and music back on |
 | Tab | Leaderboard (Tab again to close; Shift+Tab moves between buttons) |
-| H | Hide or show the overlay |
+| F | Face the next sphere in a race (T works too) |
+| P or Esc | Pause |
 
 Sound and music are on from your first key or tap, and have separate switches in the pause menu that the browser remembers. In the pause menu, use the D-pad to move, A to select and B to resume. On a gamepad, View restarts on the summit, as R does.
 
 ### The race
 
-The race starts on the summit where you arrive, facing the river, and the clock starts the moment you leave the roof, however you leave it. Hit each sphere of light in turn: down the avenue to the water, out over the river where the air tram's cable and the mooring masts give you something to swing from, back to the waterfront, round the city with a block to set up each hard turn, then onto the bridge: beside it, under its deck twice, over it, and down its length to finish on the far bank. A sphere counts from any side the moment you touch it, with a bell that climbs a note each time. Miss one and the game says so at once: turn back for it. The sphere to reach is bright, keeps its true size and shows through buildings as a faint outline; the one after it is a small faint preview; a map in the corner shows the streets and turns with you, and an arrow at the edge of the screen gives the way and the distance when the sphere is out of view. Press **T**, or tap the arrow, and the view turns to face that sphere: the view only, so the flight stays yours. **Restart** (**R**, or the flag button beside pause on a touch screen) takes you back to the summit, and during a run it retries. Your best run's splits are saved in the browser. If the site has a leaderboard (see [Race leaderboard](#race-leaderboard)), the results card asks for a name and puts your time on it.
+The race starts on the summit where you arrive, facing the river, and the clock starts the moment you leave the roof, however you leave it. Hit each sphere of light in turn: down the avenue to the water, out over the river where the air tram's cable and the mooring masts give you something to swing from, back to the waterfront, round the city with a block to set up each hard turn, then onto the bridge: beside it, under its deck twice, over it, and down its length to finish on the far bank. A sphere counts from any side the moment you touch it, with a bell that climbs a note each time. Miss one and the game says so at once: turn back for it. The sphere to reach is bright, keeps its true size and shows through buildings as a faint outline; the one after it is a small faint preview; a map in the corner shows the streets and turns with you, and an arrow at the edge of the screen gives the way and the distance when the sphere is out of view. Press **T**, or tap the arrow, and the view turns to face that sphere: the view only, so the flight stays yours. **Restart** (**R**, or the flag button beside pause on a touch screen) takes you back to the summit, and during a run it retries. Your best run's splits are saved in the browser. If the site has a leaderboard (see [Race leaderboard](#race-leaderboard)), every finished run goes on it at once, under your name: the first time, one the game picks for you, which it keeps. The results card gives your time, your rank with the players just above and below you, and your name, which **Change** edits in place. **Retry** (**R**) starts again from the summit; **Free roam** (**Esc**) keeps playing where you finished.
 
 ## How it works
 
@@ -115,7 +114,7 @@ npm run test:footing   # movement and climbing against the real city geometry
 
 `npm run test:course` flies the race with two scripted pilots, a newcomer holding Swing and a practised one releasing on the upswing, zipping and swinging round corners, and fails if either cannot finish or the times drift out of range ([`test/course.mjs`](test/course.mjs)). Run it after moving a checkpoint or retuning the movement.
 
-`npm run test:race` builds `out/capture` and plays the race in a browser from the start to the leaderboard ([`test/race.mjs`](test/race.mjs)): a missed checkpoint, leaving the course, the results card, names, sharing, play without a database, touch and gamepad.
+`npm run test:race` builds `out/capture` and plays the race in a browser from the start to the leaderboard ([`test/race.mjs`](test/race.mjs)): a missed checkpoint, leaving the course, the run sent at the finish, the results card, names, play without a database, touch and gamepad.
 
 `npm run test:footing` builds `out/capture`, which adds a deterministic `?proof` clock, and checks individual physics steps. [`scripts/replay.mjs`](scripts/replay.mjs) uses the same build to render scripted input to PNG frames; run it with `--help`.
 
@@ -154,7 +153,7 @@ npx wrangler d1 execute swing-play --remote --command "ALTER TABLE play_sessions
 
 ### Race leaderboard
 
-With a database bound, the results card offers to put a finished run on today's board and the all-time board, and the pause menu gains a **Leaderboard**. Without one, the leaderboard is hidden and best times stay in the browser.
+With a database bound, every finished run goes on today's board and the all-time board from its results card, and the pause menu gains a **Leaderboard**. Without one, the leaderboard is hidden and best times stay in the browser.
 
 1. Bind the same D1 database as the play counts (step 1 above), then `npx wrangler d1 execute swing-play --remote --file worker/race.sql`
 2. Optional: uncomment `ratelimits` in `wrangler.jsonc` to limit writes per browser at the edge.
@@ -162,11 +161,11 @@ With a database bound, the results card offers to put a finished run on today's 
 
 To try it locally, `npm run preview -- --board` keeps a board in memory until the server stops.
 
-**What is stored.** One row per browser, per course version and per board: the name the player typed, the time and its splits, the input type (keyboard, touch or gamepad) and a hash of a random browser ID. The name is the only identifying thing stored. There are no accounts, network addresses or paths through the city. Nothing about a run leaves the browser until the player presses Submit, whatever the Stats setting. Daily boards older than five weeks are deleted as players arrive.
+**What is stored.** One row per browser, per course version and per board: the player's name (one the game picked, until they change it), the time and its splits, the input type (keyboard, touch or gamepad) and a hash of a random browser ID. The name is the only identifying thing stored. There are no accounts, network addresses or paths through the city. Nothing about a run leaves the browser until it is finished: the run and the name are sent from the results card, whatever the Stats setting. Daily boards older than five weeks are deleted as players arrive.
 
 **One row per name.** A board shows each name once: names that differ only in case, spaces, `_` or `-` are one name, so one player on two browsers, or two players who chose the same name, share a row. It holds the best visible time set under the name, the earlier one on a tie, spelled as that row is. A rank counts the names ahead, so the rank on the results card is the row's place on the board. Nothing is merged in the database: every browser keeps its own row, and hiding one leaves the name's other rows on the board.
 
-**Checks.** The Worker trusts nothing the game says: names are 3 to 12 letters, digits, spaces, `_` or `-`, folded to ASCII, with no links and no word from a short list ([`words.js`](src/game/routes/words.js)), read through case, accents, repeated letters, digits and symbols for letters, separators and camelCase ([`names.js`](src/game/routes/names.js)). Slurs are refused anywhere in a name, ordinary swear words only as a word of their own, so Scunthorpe and Dickens stay. The game runs the same check as the player types and asks for another name; a refused name keeps the run, to send again under a new one. A run must pass every checkpoint in order, with no split and no total faster than the course allows and under an hour, and is accepted once, on a signed ticket the game asks for on Submit, and not within seconds of the browser's last entry. The run's own clock is what is checked, so a slow phone, a long wait on the summit or a run sent minutes after it ended all count. If the board can't be reached at the finish, the card keeps the run and the name, says so, and sends them when the board is back while the page is open.
+**Checks.** The Worker trusts nothing the game says: names are 3 to 12 letters, digits, spaces, `_` or `-`, folded to ASCII, with no links and no word from a short list ([`words.js`](src/game/routes/words.js)), read through case, accents, repeated letters, digits and symbols for letters, separators and camelCase ([`names.js`](src/game/routes/names.js)). Slurs are refused anywhere in a name, ordinary swear words only as a word of their own, so Scunthorpe and Dickens stay. The game runs the same check as the player types and asks for another name; a name the board refuses keeps the old one, and a run sent under a refused name waits to go under a new one. A run must pass every checkpoint in order, with no split and no total faster than the course allows and under an hour, and is accepted once, on a signed ticket the game asks for at the finish, and not within seconds of the browser's last entry. The run's own clock is what is checked, so a slow phone, a long wait on the summit or a run sent minutes after it ended all count. If the board can't be reached at the finish, the card keeps the run and the name, says so, and sends them when the board is back while the page is open. A new name moments after a run waits a few seconds for the board to take it.
 
 **Moderation.** Hide a name from both boards at once, in every spelling the boards count as the same name (lower case without spaces, `_` or `-`):
 

@@ -17,8 +17,8 @@ import { database } from './d1.mjs'
 const {values:{only,help}}=parseArgs({options:{only:{type:'string'},help:{type:'boolean'}}})
 if(help){
   console.log(`Usage: node test/race.mjs [--only desktop,outage,local,touch,gamepad,quiet]
-Checks the start, a missed checkpoint, leaving the course, the results card, name entry,
-the leaderboard, a board out of reach and back, sharing, play without a database, touch
+Checks the start, a missed checkpoint, leaving the course, the results card, the run sent at the finish, names,
+the leaderboard, a board out of reach and back, play without a database, touch
 layouts and a gamepad.
 Screenshots go to out/shots/race/. Set CHROME to override Chromium.`)
   process.exit(0)
@@ -173,13 +173,7 @@ async function desktop(){
   const earlier=now-3*86400
   seed('all','seed-swift','Swift',900,earlier)
   const dated=at=>new Date(at*1000).toLocaleDateString('en',{day:'numeric',month:'short',timeZone:'UTC'})
-  const game=await visit({env:{PLAY:db},init:()=>{
-    // No share sheet on this machine: the fallbacks must appear.
-    delete Navigator.prototype.share
-    delete Navigator.prototype.canShare
-    window.opened=[]
-    window.open=(url,...rest)=>{window.opened.push([url,...rest]);return null}
-  }})
+  const game=await visit({env:{PLAY:db}})
   const {page,calls,peek,warp,rest,through,leave,run,shot,hud,shows,card}=game
   const key=k=>page.keyboard.press(k)
 
@@ -258,32 +252,46 @@ async function desktop(){
   // R puts the player back on the summit, facing the start. Then a whole run.
   await key('r')
   await page.waitForFunction(y=>Math.round(study.draw({steps:0,blind:true}).position[1])===y,start.y)
-  await run()
   assert.equal(calls.filter(c=>c.method==='POST').length,0)
+  await run()
   await page.waitForFunction(()=>document.querySelector('dialog').open)
   assert.equal(await card('h2').first().textContent(),'Finish')
   const clock=await card('.clock time').textContent()
   assert.match(clock,/^\d:[0-5]\d\.\d\d$/)
   assert.equal(await card('.versus').textContent(),'First finish')
-  assert.equal(await card('.legs li').count(),legs.length)
-  assert.equal(await card('.ticks i').count(),rings.length)
-  assert.equal(await card('.legs li').last().locator('.time').textContent(),clock)
-  // The all-time board straight away, with no tabs and this run where it would stand.
-  await card('.ranks li.would').waitFor()
-  const suggested=await card('#race-name').inputValue()
+  // The run goes on the board at once, with no input, under a name picked
+  // for a first run, and the name is kept for the next.
+  await card('.place.rank').waitFor()
+  assert.equal(await card('.place').textContent(),'#3 all time')
+  const suggested=await card('.who b').textContent()
   assert.match(suggested,/^[A-Z][a-z]+[A-Z][a-z]+$/)
-  assert.deepEqual(await card('.ranks .name').allTextContents(),['Swift','Wren',suggested,'Kite','Finch'])
-  assert.equal(await card('.ranks li.would .time').textContent(),clock)
-  assert.equal(await card('.say').textContent(),'Would be #3 all time')
-  assert.equal(await card('.tabs').count(),0)
-  assert.equal(await card('.ranks').getAttribute('role'),'region')
-  // A name is suggested, and nothing has been sent about this player.
-  assert.equal(posts(calls,'/race/submit').length,0)
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE run!='seed'").get().n,0)
+  assert.equal(posts(calls,'/race/start').length,1)
+  const sent=posts(calls,'/race/submit')
+  assert.equal(sent.length,1)
+  assert.deepEqual(Object.keys(sent[0].body).sort(),['id','input','name','route','splits','token','v'])
+  assert.equal(sent[0].body.name,suggested)
+  assert.equal(sent[0].body.splits.length,rings.length)
+  const mine=sql.prepare("SELECT * FROM race_times WHERE name=? ORDER BY board").all(suggested)
+  assert.deepEqual(mine.map(r=>r.board),[today,'all'])
+  assert.notEqual(mine[0].player_id,sent[0].body.id)
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('swing-racer')).name),suggested)
+  // Five rows of the board around the run, the player's own lit. Nothing
+  // else: no name form, Submit, full list, splits or share.
+  await page.waitForFunction(()=>document.querySelectorAll('article.race .slice li').length===5)
+  assert.deepEqual(await card('.slice .name').allTextContents(),['Swift','Wren',suggested,'Kite','Finch'])
+  assert.equal(await card('.slice li.own .time').textContent(),clock)
+  assert.equal(await card('.slice li.own .rank').textContent(),'3')
+  for(const q of ['.send','.entry','.ranks','.legs','.ticks','.share','.sheet','.standings'])assert.equal(await card(q).count(),0,q+' on the card')
+  // The focus starts on Retry, so Enter retries.
+  assert(await card('.again').evaluate(e=>e===document.activeElement),'Retry should hold the focus')
   await shot('card')
 
-  // Typing: only the allowed characters stay, bad names are turned away.
+  // Change the name in place. Only the allowed characters stay, bad names
+  // are turned away, and the old name stays.
   const field=card('#race-name')
+  await card('.who .change').click()
+  assert(await field.evaluate(e=>e===document.activeElement),'The name field should take the focus')
+  assert.equal(await field.inputValue(),suggested)
   await field.fill('')
   await field.pressSequentially('<b>Zoë</b>!')
   assert.equal(await field.inputValue(),'bZoeb')
@@ -294,58 +302,56 @@ async function desktop(){
   await field.fill('www site')
   await field.press('Enter')
   assert.match(await card('.say').textContent(),/No links/)
-  assert.equal(posts(calls,'/race/submit').length,0)
   // A word from the list is refused as it is typed, and nothing is sent.
   const turn=t=>t.replace(/[a-z]/gi,c=>{const a=c<'a'?65:97;return String.fromCharCode((c.charCodeAt(0)-a+13)%26+a)})
   await field.fill(turn('Ovt Fuvg'))
   await field.press('Enter')
   assert.equal(await card('.say').textContent(),'Pick another name.')
-  assert.equal(posts(calls,'/race/submit').length,0)
-  // A name only the board refuses keeps the run, to send under another name.
+  assert.equal(posts(calls,'/race/name').length,0)
+  // A name only the board refuses is said so, and the old name stays.
   sql.prepare("INSERT INTO race_bans (entry) VALUES ('mallory')").run()
   await field.fill('Mallory')
   await field.press('Enter')
-  for(let i=0;i<100&&!(posts(calls,'/race/submit').length===1&&!/busy/.test(await card('.entry').getAttribute('class')));i++)
-    await page.waitForTimeout(100)
-  assert.equal(await card('.say').textContent(),'Pick another name.')
-  assert.match(await card('.say').getAttribute('class'),/bad/)
-  assert(await card('.entry').isVisible())
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE run!='seed'").get().n,0)
-  // Keys typed into the field do not reach the game.
+  await page.waitForFunction(()=>!document.querySelector('article.race .who.busy')&&
+    document.querySelector('article.race .say').textContent==='Pick another name.')
+  assert.equal(posts(calls,'/race/name').length,1)
+  assert.equal(await card('.who b').textContent(),suggested)
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE name=?").get(suggested).n,2)
+  // Keys typed into the field do not reach the game: R types, and Escape
+  // leaves the name as it was with the card still open.
   await field.fill('')
   await field.pressSequentially('Rook <i>')
   assert.equal(await field.inputValue(),'Rook i')
+  await field.press('Escape')
+  assert(await page.evaluate(()=>document.querySelector('dialog').open),'Escape in the name field closed the card')
+  assert(await field.isHidden())
+  assert.equal(await card('.who b').textContent(),suggested)
+  assert.equal((await peek()).race,'done')
+  // A new name: the board's entries take it, a few seconds after the run if need be.
+  await card('.who .change').click()
   await field.fill('Rook One')
-  assert(await page.evaluate(()=>document.querySelector('dialog').open),'A typed key closed the card')
-  assert.equal(await card('.ranks li.would .name').textContent(),'Rook One')
   await field.press('Enter')
-  await card('.say.rank').waitFor()
-  assert.equal(await card('.say').textContent(),'#3 all time')
-  assert(await card('.entry').isHidden())
-  const sent=posts(calls,'/race/submit').slice(1)
-  assert.equal(sent.length,1)
-  assert.deepEqual(Object.keys(sent[0].body).sort(),['id','input','name','route','splits','token','v'])
-  // The ticket is asked for on Submit, once, and the refused name's run is the same run.
-  assert.equal(posts(calls,'/race/start').length,1)
-  assert.deepEqual(posts(calls,'/race/submit')[0].body,{...sent[0].body,name:'Mallory'})
-  assert.equal(sent[0].body.splits.length,rings.length)
-  const mine=sql.prepare("SELECT * FROM race_times WHERE name='Rook One' ORDER BY board").all()
-  assert.deepEqual(mine.map(r=>r.board),[today,'all'])
-  assert.notEqual(mine[0].player_id,sent[0].body.id)
-  // The board on the card now holds the player's own row, highlighted.
-  await card('.ranks li.own:not(.would)').waitFor()
-  assert.deepEqual(await card('.ranks .name').allTextContents(),['Swift','Wren','Rook One','Kite','Finch'])
-  assert.equal(await card('.ranks li.own .time').textContent(),clock)
+  await page.waitForFunction(()=>document.querySelector('article.race .who b').textContent==='Rook One'&&
+    document.querySelector('article.race #race-name').hidden)
+  assert.equal(await card('.say').textContent(),'')
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE name='Rook One'").get().n,2)
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE name=?").get(suggested).n,0)
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('swing-racer')).name),'Rook One')
+  await page.waitForFunction(()=>document.querySelector('article.race .slice li.own .name')?.textContent==='Rook One')
+  assert.deepEqual(await card('.slice .name').allTextContents(),['Swift','Wren','Rook One','Kite','Finch'])
+  assert.equal(await card('.place').textContent(),'#3 all time')
+  // One submit for the run; nothing more was sent for it.
+  assert.equal(posts(calls,'/race/submit').length,1)
   await shot('card-sent')
-  log('Results card, name rules and submit passed:',clock)
+  log('Results card: sent at once, the slice, name rules and Change passed:',clock)
 
-  // The leaderboard, from the trophy on the card.
+  // The leaderboard, from the Board button on the card.
   await card('.trophy').click()
   await card('.board li.own').first().waitFor()
   assert.deepEqual(await card('.board .list li').evaluateAll(rows=>rows.map(r=>r.innerText.replace(/\s+/g,' '))),
     ['1 Swift 0:09.00 '+dated(earlier),...['Wren 0:12.00','Rook One '+clock,'Kite 1:10.00','Finch 2:00.00']
       .map((r,i)=>i+2+' '+r+' '+dated(now))])
-  assert.match(await card('.board .mine li').innerText(),/^3\s+Rook One/)
+  assert.match(await card('.board .list li.own').innerText(),/^3\s+Rook One/)
   assert.equal(await card('.rename b').textContent(),'Rook One')
   // One board, all time: no tabs, and the list takes the focus.
   assert.equal(await card('.board .tabs').count(),0)
@@ -367,8 +373,8 @@ async function desktop(){
   await card('.results').waitFor()
   await page.keyboard.press('Tab')
   await card('.board').waitFor()
-  // Change the name from here.
-  await card('.change').click()
+  // Change the name from here too.
+  await card('.board .change').click()
   await card('.rename input').fill('Rook Two')
   await page.waitForTimeout(8200)
   await card('.rename input').press('Enter')
@@ -376,66 +382,49 @@ async function desktop(){
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE name='Rook Two'").get().n,2)
   await card('.back').click()
   await card('.results').waitFor()
+  assert.equal(await card('.who b').textContent(),'Rook Two')
   log('Leaderboard, own row, text-only names and rename passed')
 
-  // Share: with no share sheet, offer the link, the picture and a post.
-  await card('.share').click()
-  await card('.sheet').waitFor()
-  await card('.copy').click()
-  await page.waitForFunction(()=>/copied/i.test(document.querySelector('article.race .say').textContent))
-  const copied=await page.evaluate(()=>navigator.clipboard.readText())
-  assert.match(copied,new RegExp('^I ran the Summit Run in '+clock.replace('.','\\.')+' in swing city\\. Can you beat it\\? https://swing\\.earthtojake\\.com/$'))
-  const [download]=await Promise.all([page.waitForEvent('download'),card('.save').click()])
-  assert.match(download.suggestedFilename(),/^summit-run-\d-[0-5]\d-\d\d\.jpg$/)
-  await download.saveAs(join(shots,'share-card.jpg'))
-  const {default:sharp}=await import('sharp')
-  const picture=await sharp(join(shots,'share-card.jpg')).metadata()
-  assert.deepEqual([picture.width,picture.height,picture.format],[1200,630,'jpeg'])
-  await card('.post').click()
-  const [[posted]]=await page.evaluate(()=>window.opened)
-  const intent=new URL(posted)
-  assert.equal(intent.origin+intent.pathname,'https://x.com/intent/post')
-  assert.equal(intent.searchParams.get('url'),'https://swing.earthtojake.com/')
-  assert.match(intent.searchParams.get('text'),/^I ran the Summit Run in \d:[0-5]\d\.\d\d in swing city\. Can you beat it\?$/)
-  await shot('share-sheet')
-  log('Share fallbacks passed: copy link, save image, post')
-
-  // Retry from the card. The second finish is prefilled and sent in one press.
+  // Retry from the card. The second finish goes on the board under the kept name.
   await card('[data-do="reset"]').click()
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   assert.equal(Math.round((await peek()).position[1]),start.y)
+  assert.equal((await peek()).mark,0)
   await run(1.8)
   const second=await card('.clock time').textContent()
   assert(second<clock,'The second run should be faster: '+second+' after '+clock)
-  assert.equal(await card('h2').first().textContent(),'New best')
-  assert.match(await card('.versus').textContent(),/^−\d+\.\d\d on your best$/)
-  assert.equal(await card('.legs li .ahead').count(),legs.length)
-  assert.equal(await card('#race-name').inputValue(),'Rook Two')
-  await card('.send').click()
-  await card('.say.rank').waitFor()
-  assert.equal(posts(calls,'/race/submit').length,3)
-  assert.equal(posts(calls,'/race/submit')[2].body.id,sent[0].body.id)
+  assert.equal(await card('.versus').textContent(),'New best')
+  assert.equal(await card('.who b').textContent(),'Rook Two')
+  await card('.place.rank').waitFor()
+  assert.equal(posts(calls,'/race/submit').length,2)
+  assert.equal(posts(calls,'/race/submit')[1].body.id,sent[0].body.id)
+  assert.equal(posts(calls,'/race/submit')[1].body.name,'Rook Two')
   assert.deepEqual(sql.prepare("SELECT board,time_cs FROM race_times WHERE name='Rook Two' ORDER BY board").all()
-    .map(r=>r.time_cs),Array(2).fill(posts(calls,'/race/submit')[2].body.splits.at(-1)))
+    .map(r=>r.time_cs),Array(2).fill(posts(calls,'/race/submit')[1].body.splits.at(-1)))
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times").get().n,9)
-  log('Second finish prefilled, sent once and replaced the entry:',second)
+  log('Second finish sent at once under the kept name, and replaced the entry:',second)
 
-  // A slower run still offers the name and Submit; the board keeps the best.
-  // R retries from the card.
+  // A slower run goes on too, and the board keeps the best. R retries from the card.
   await key('r')
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await run(2.2)
-  assert(await card('.entry').isVisible(),'A slower run hid the name entry')
-  assert.equal(await card('#race-name').inputValue(),'Rook Two')
-  assert.match(await card('.versus').textContent(),/^Best  \d:[0-5]\d\.\d\d$/)
-  await page.waitForFunction(()=>/^Your best stays #3 all time$/.test(document.querySelector('article.race .say').textContent))
-  assert.equal(await card('.ranks li.would').count(),0)
-  // Free roam closes the card and clears the clock.
-  await card('[data-do="resume"]').click()
+  assert.match(await card('.versus').textContent(),/^Best \d:[0-5]\d\.\d\d$/)
+  await card('.place.rank').waitFor()
+  assert.equal(await card('.place').textContent(),'#3 all time')
+  assert.equal(posts(calls,'/race/submit').length,3)
+  assert.equal(sql.prepare("SELECT time_cs FROM race_times WHERE name='Rook Two' AND board='all'").get().time_cs,
+    posts(calls,'/race/submit')[1].body.splits.at(-1))
+  // Escape is Free roam: the card closes, the clock clears, and the player
+  // stays at the finish with no run armed.
+  await key('Escape')
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   assert.equal((await peek()).race,'idle')
   assert(await hud('.watch').isHidden())
+  await rest(1)
+  const {race:roaming,position:[rx,,rz]}=await peek(),finish=rings.at(-1)
+  assert.equal(roaming,'idle')
+  assert(Math.hypot(rx-finish[0],rz-finish[2])<finish[3]+10,'Free roam left the finish')
   // The pause menu leads with the Leaderboard across the full width, above Restart.
   await key('Escape')
   await page.locator('dialog[open]').waitFor()
@@ -451,20 +440,21 @@ async function desktop(){
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   assert.equal(Math.round((await peek()).position[1]),start.y)
   await game.done()
-  log('Slower run, free roam and the pause menu passed')
+  log('Slower run, Escape to free roam and the pause menu passed')
 }
 
 // The board out of reach when the page loads and when a run ends, as during
-// a server restart. The name entry and Submit stay, Submit says it could not
-// reach the board and tries again, and the run goes on the board once the
-// board is back: on a press, by itself, and with a ticket from before the
-// restart. Restart from the card keeps an unsent run for later.
+// a server restart. The card says so quietly and keeps the run, which goes
+// on the board by itself once the board is back, with a ticket from before
+// the restart replaced. Restart from the card keeps an unsent run for later.
 async function outage(){
   const env={PLAY:database().db,down:true}
   const game=await visit({env})
   const {page,run,card,calls,shot,peek}=game
   const key=k=>page.keyboard.press(k)
   const says=pattern=>page.waitForFunction(source=>new RegExp(source).test(document.querySelector('article.race .say').textContent),pattern.source)
+  const kept=/^Couldn’t reach the leaderboard\. Your time is kept and goes on the board when it’s back\.$/
+  const ranked=()=>page.waitForFunction(()=>document.querySelector('article.race .place.rank'),null,{timeout:60000})
   const leaders=page.locator('dialog [data-do="board"]')
   // The first read failed: the menu still offers the board, and opening the
   // menu looks again.
@@ -480,66 +470,50 @@ async function outage(){
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   env.down=true
 
-  // 1. Finished while the board is down: the name field and Submit.
+  // 1. Finished while the board is down: said quietly, and the run is kept.
   await run()
-  await card('#race-name').waitFor()
-  assert(await card('.entry').isVisible(),'The name entry is hidden while the board is down')
-  await card('.standings .reload').waitFor()
-  assert.equal(await card('.standings .state').textContent(),'Can’t reach the leaderboard right now. Try again')
-  await card('#race-name').fill('Comeback')
-  await card('.send').click()
-  await says(/^Couldn’t reach the leaderboard\. Try again/)
-  assert.equal(await card('.send span').textContent(),'Try again')
-  assert(await card('.entry').isVisible())
+  await says(kept)
+  assert.equal(await card('.say').getAttribute('class'),'say quiet')
+  assert.equal(await card('.place').textContent(),'Not on the board yet')
+  const name=await card('.who b').textContent()
+  assert.match(name,/^[A-Z][a-z]+[A-Z][a-z]+$/)
+  assert.equal(await card('.send').count(),0)
   await shot('outage-card')
-  // The server is back, restarted with an empty board. Try again: on the board.
+  // The server is back, restarted with an empty board: the run goes on by itself.
   env.PLAY=database().db
   env.down=false
-  await card('.send').click()
-  await card('.say.rank').waitFor()
-  assert.equal(await card('.say').textContent(),'#1 all time')
-  await card('.ranks li.own:not(.would)').waitFor()
-  assert.deepEqual(await card('.ranks .name').allTextContents(),['Comeback'])
-  assert(await card('.entry').isHidden())
+  await ranked()
+  assert.equal(await card('.place').textContent(),'#1 all time')
+  assert.equal(await card('.say').textContent(),'')
+  await page.waitForFunction(()=>document.querySelector('article.race .slice li.own'))
+  assert.deepEqual(await card('.slice .name').allTextContents(),[name])
+  assert.equal(posts(calls,'/race/submit').at(-1).body.name,name)
   await shot('outage-sent')
-  log('Board down at the finish: name kept, Try again, then on the board')
+  log('Board down at the finish: kept, said quietly, then on the board by itself')
 
-  // 2. Down again: a run the player asked to send goes by itself when the board is back.
+  // 2. The ticket arrives, the submit does not, and the server restarts with
+  // a new key: the old ticket is refused and a new one taken, by itself.
   await key('r')
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
-  env.down=true
-  await run(1.8)
-  assert.equal(await card('#race-name').inputValue(),'Comeback')
-  await card('.send').click()
-  await says(/^Couldn’t reach the leaderboard/)
-  env.down=false
-  await page.waitForFunction(()=>document.querySelector('article.race .say.rank'),null,{timeout:40000})
-  assert.equal(await card('.say').textContent(),'#1 all time')
-  log('Board back: the waiting run went by itself')
-
-  // 3. The ticket arrives, the submit does not, and the server restarts with
-  // a new key: the old ticket is refused and a new one taken.
-  await key('r')
-  await page.waitForFunction(()=>!document.querySelector('dialog').open)
-  await run(1.7)
   env.down=path=>path==='/race/submit'
-  await card('.send').click()
-  await says(/^Couldn’t reach the leaderboard/)
+  await run(1.7)
+  await says(kept)
   env.PLAY=database().db
   env.down=false
-  await card('.send').click()
-  await card('.say.rank').waitFor()
+  await ranked()
   const sends=calls.filter(c=>c.path==='/race/submit').slice(-2)
   assert.deepEqual(sends.map(c=>c.status),[400,200])
   assert.notEqual(sends[0].body.token,sends[1].body.token)
   log('A ticket from before a restart is replaced')
 
-  // 4. Restart from the card: a clean race on the summit, and the unsent run
+  // 3. Restart from the card: a clean race on the summit, and the unsent run
   // is offered from the board.
   await key('r')
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
+  env.down=true
   await run(1.6)
-  const kept=await card('.clock time').textContent()
+  const time=await card('.clock time').textContent()
+  await says(kept)
   await key('r')
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
@@ -548,16 +522,14 @@ async function outage(){
   await key('Escape')
   await leaders.click()
   await card('.unsent').waitFor()
-  assert.equal(await card('.unsent span').textContent(),'Your '+kept+' isn’t on the board yet.')
+  assert.equal(await card('.unsent span').textContent(),'Your '+time+' isn’t on the board yet.')
   await shot('outage-unsent')
+  env.down=false
   await card('.offer').click()
   await card('.results').waitFor()
-  assert.equal(await card('.clock time').textContent(),kept)
-  // The card ignores presses in its first moments, so keys held from a run do nothing.
-  await page.waitForTimeout(600)
-  await card('.send').click()
-  await card('.say.rank').waitFor()
-  assert.equal(await card('.ranks li.own .time').textContent(),kept)
+  assert.equal(await card('.clock time').textContent(),time)
+  await ranked()
+  await page.waitForFunction(t=>document.querySelector('article.race .slice li.own .time')?.textContent===t,time)
   await game.done()
   log('Restart keeps an unsent run; sent later from the board')
 }
@@ -565,38 +537,25 @@ async function outage(){
 // With no database the race, the card and local bests all work, and the
 // leaderboard is simply not there.
 async function local(){
-  const game=await visit({init:()=>{
-    // A phone's share sheet takes the picture directly.
-    window.sharedWith=[]
-    Navigator.prototype.canShare=data=>!!data.files?.length
-    Navigator.prototype.share=async data=>{window.sharedWith.push({text:data.text,url:data.url,
-      file:data.files[0].name,type:data.files[0].type,size:data.files[0].size})}
-  }})
-  const {page,calls,run,shot,card,through,rest}=game
+  const game=await visit()
+  const {page,calls,run,shot,card}=game
   assert(await page.locator('dialog [data-do="board"]').isHidden())
   await run()
   assert.deepEqual(calls.map(c=>[c.method,c.path,c.status]),[['GET','/race/board',204]])
-  for(const q of ['.entry','.standings','.trophy'])assert(await card(q).isHidden(),q+' shown without a database')
+  for(const q of ['.who','.slice','.trophy'])assert(await card(q).isHidden(),q+' shown without a database')
+  assert.equal(await card('.place').textContent(),'')
   assert.equal(await page.locator('.ink-today').count(),0)
   assert.equal(await card('.versus').textContent(),'First finish')
   await shot('card-local')
-  await card('.share').click()
-  await page.waitForFunction(()=>window.sharedWith.length)
-  const [shared]=await page.evaluate(()=>window.sharedWith)
-  assert.match(shared.file,/^summit-run-\d-[0-5]\d-\d\d\.jpg$/)
-  assert.equal(shared.type,'image/jpeg')
-  assert(shared.size>20000,'The share picture is empty')
-  assert.equal(shared.url,'https://swing.earthtojake.com/')
-  assert(await card('.sheet').isHidden())
-  await page.keyboard.press('r')
+  // Enter retries: Retry has the focus.
+  await page.keyboard.press('Enter')
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await run(2.2)
-  assert.match(await card('.versus').textContent(),/^Best  \d:[0-5]\d\.\d\d$/)
-  assert.equal(await card('.legs .behind').count(),legs.length)
+  assert.match(await card('.versus').textContent(),/^Best \d:[0-5]\d\.\d\d$/)
   assert.equal(calls.length,1)
   assert(await page.evaluate(v=>!!localStorage.getItem('rook-race-'+v)&&!localStorage.getItem('swing-racer'),version))
   await game.done()
-  log('No database: local bests, share sheet with the picture, no leaderboard')
+  log('No database: local bests, no leaderboard')
 }
 
 // Touch, upright and on its side: everything on the screen and big enough.
@@ -618,41 +577,46 @@ async function touch(){
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   assert.equal(Math.round((await peek()).position[1]),start.y)
   await run()
-  for(const q of ['.results header','.clock','.entry','.send','#race-name','footer','.legs','.standings'])await inView(card(q),'Portrait '+q)
-  // The whole card fits: neither the page nor the dialog scrolls, only the list.
+  // An empty board: this run is the first on it.
+  await card('.place.rank').waitFor()
+  assert.equal(await card('.place').textContent(),'#1 all time')
+  await card('.slice li.own').waitFor()
+  for(const q of ['.results header','.clock','.standing','.slice','.who','footer'])await inView(card(q),'Portrait '+q)
+  // The whole card fits: neither the page nor the dialog scrolls.
   assert(await page.evaluate(()=>{
     const d=document.querySelector('dialog'),s=document.scrollingElement
     return d.scrollHeight<=d.clientHeight+1&&s.scrollHeight<=innerHeight+1
   }),'The results card does not fit a phone held upright')
-  // An empty board: this run would be the first.
-  await card('.ranks li.would').waitFor()
-  assert.equal(await card('.say').textContent(),'Would be #1 all time')
-  // A field under sixteen pixels makes a phone zoom the page on focus.
-  assert(await card('#race-name').evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=16)
-  for(const q of ['.send','.again','.share','.roam'])assert((await card(q).boundingBox()).height>=44,q+' is too small to tap')
+  for(const q of ['.again','.roam','.trophy','.who .change'])assert((await card(q).boundingBox()).height>=44,q+' is too small to tap')
   await shot('touch-portrait-card')
-  // The card does not move when the field takes focus.
+  // Change in place. A field under sixteen pixels makes a phone zoom the page on focus.
   const before=await card('.results header').boundingBox()
-  await card('#race-name').tap()
+  await card('.who .change').tap()
+  assert(await card('#race-name').evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=16)
   await card('#race-name').fill('Thumbs')
+  // The card does not move when the field takes focus.
   assert.deepEqual(await card('.results header').boundingBox(),before)
-  await card('.send').tap()
-  await card('.say.rank').waitFor()
-  assert.equal(await card('.say').textContent(),'#1 all time')
+  for(const q of ['#race-name','.who .keep'])await inView(card(q),'Portrait '+q)
+  await card('.who .keep').tap()
+  await page.waitForFunction(()=>document.querySelector('article.race .who b').textContent==='Thumbs'&&
+    document.querySelector('article.race #race-name').hidden)
   await card('.trophy').tap()
   await card('.board li.own').first().waitFor()
-  for(const q of ['.board header','.list','.mine','.rename'])await inView(card(q),'Portrait board '+q)
+  for(const q of ['.board header','.list','.list li.own','.rename'])await inView(card(q),'Portrait board '+q)
   await shot('touch-portrait-board')
   await page.setViewportSize({width:844,height:390})
   await inView(card('.board header'),'Landscape board header')
   await shot('touch-landscape-board')
   await card('.back').tap()
-  for(const q of ['.results header','.clock','footer','.standings','.ranks li.own'])await inView(card(q),'Landscape '+q)
+  for(const q of ['.results header','.clock','footer','.slice li.own','.who'])await inView(card(q),'Landscape '+q)
   assert(await page.evaluate(()=>{const d=document.querySelector('dialog');return d.scrollHeight<=d.clientHeight+1}),
     'The results card does not fit a phone on its side')
   await shot('touch-landscape-card')
+  // Free roam stays at the finish, with no run armed.
   await card('.roam').tap()
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
+  assert.equal((await peek()).race,'idle')
+  assert.notEqual(Math.round((await peek()).position[1]),start.y)
   await inView(chip,'Landscape race button')
   // Back on the summit, the line under the start reads the new record.
   await chip.tap()
@@ -668,7 +632,7 @@ async function touch(){
   log('Touch in both orientations passed')
 }
 
-// A standard gamepad: the letter wheel, submit and the board.
+// A standard gamepad: the run goes on by itself, the letter wheel changes the name, then the board.
 async function gamepad(){
   const {db,sql}=database()
   const game=await visit({env:{PLAY:db},init:()=>{
@@ -693,48 +657,55 @@ async function gamepad(){
   await page.locator('.ink-controls.controller').waitFor()
   await run()
   await page.waitForTimeout(600)
-  // Focus starts on Submit. Left reaches the field, and the wheel spells a name.
-  assert(await card('.send').evaluate(e=>e===document.activeElement),'Submit should hold the focus')
-  await press(LEFT)
+  await card('.place.rank').waitFor()
+  assert.equal(posts(calls,'/race/submit')[0].body.input,'gamepad')
+  // Focus starts on Retry. Up reaches Change, A opens the field, and the wheel spells a name.
+  assert(await card('.again').evaluate(e=>e===document.activeElement),'Retry should hold the focus')
+  await press(UP)
+  assert(await card('.who .change').evaluate(e=>e===document.activeElement),'Up should reach Change')
+  await press(A)
   assert(await card('#race-name').evaluate(e=>e===document.activeElement))
   await card('#race-name').evaluate(e=>{e.value='AAA'})
   await press(UP,RIGHT,DOWN,RIGHT,UP,UP)
   assert.equal(await card('#race-name').inputValue(),'B-C')
   await shot('gamepad-card')
   await press(A)
-  assert(await card('.send').evaluate(e=>e===document.activeElement))
+  assert(await card('.who .keep').evaluate(e=>e===document.activeElement))
   await press(A)
-  await card('.say.rank').waitFor()
-  assert.equal(posts(calls,'/race/submit')[0].body.name,'B-C')
-  assert.equal(posts(calls,'/race/submit')[0].body.input,'gamepad')
+  await page.waitForFunction(()=>document.querySelector('article.race .who b').textContent==='B-C')
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE name='B-C' AND input_type='gamepad'").get().n,2)
   // Up to the trophy, into the board, where the list holds the focus, and back out with B.
   for(let i=0;i<8&&!await card('.trophy').evaluate(e=>e===document.activeElement);i++)await press(UP)
   await press(A)
   await card('.board li.own').first().waitFor()
   assert.equal(await card('.list').evaluate(e=>e===document.activeElement),true)
+  // B is Free roam.
   await press(B)
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
+  assert.equal((await game.peek()).race,'idle')
   await game.done()
-  log('Gamepad letter wheel, submit and board passed')
+  log('Gamepad: sent by itself, letter wheel rename, board and B passed')
 }
 
-// Nothing is sent until the player presses Submit, and the first Submit
-// puts the run on the board.
+// Nothing is sent while the run is flown. The finish asks for a ticket and
+// puts the run on the board at once, under a name picked for the player.
 async function quiet(){
   const {db,sql}=database()
   const game=await visit({env:{PLAY:db}})
   const {page,run,card,calls}=game
-  await run()
+  await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
+  await game.leave()
+  await game.rest(5)
   assert.equal(calls.filter(c=>c.method==='POST').length,0)
-  await card('#race-name').fill('Private')
-  await card('.send').click()
-  await card('.say.rank').waitFor()
+  await run()
+  await card('.place.rank').waitFor()
   assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>c.path),['/race/start','/race/submit'])
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE name='Private'").get().n,2)
+  const name=await card('.who b').textContent()
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE name=?").get(name).n,2)
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('swing-racer')).name),name)
   assert.equal(calls.filter(c=>c.path==='/play').length,0)
   await game.done()
-  log('Nothing sent before Submit, then the run is')
+  log('Nothing sent during the run, then the finish is sent by itself')
 }
 
 const all={desktop,outage,local,touch,gamepad,quiet}
