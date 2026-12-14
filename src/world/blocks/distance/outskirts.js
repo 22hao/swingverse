@@ -4,17 +4,18 @@ import { lot,cityMesh } from './masonry.js'
 import { distanceLight } from './light.js'
 import { avenue } from './avenue.js'
 import { skylineBlock } from './skyline.js'
+import { GLASS,MILL } from './panes.js'
 import { distantAir } from './dissolve.js'
 import { slipways } from './slipways.js'
 import { vast,boxed } from './vast.js'
 import { attachment } from '../../attach.js'
-import { annex } from '../../street/map.js'
+import { annex, inland as within, mills } from '../../street/map.js'
 
 // Allow the whole orbit of the camera around a player at any edge.
 const borough={center:544,halfWidth:962,halfDepth:696,wall:941,end:1218,ceiling:530}
 const crossing={...borough,center:-27,halfDepth:1268}
 // The inland annex is a second walkable rectangle beyond the old boundary.
-const south={left:annex.avenues[0],right:annex.avenues.at(-1),end:annex.crossings.at(-1)}
+const south={left:mills.avenues[0],right:annex.avenues.at(-1),end:annex.crossings.at(-1)}
 const inland=area=>{
   const reach=south.end+28, top=area.center-area.halfDepth
   return {...area,center:(top+reach)*.5,halfDepth:(reach-top)*.5,annex:south}
@@ -113,30 +114,36 @@ export function outskirts(ctx,atlas,washes,tiles){
   for(const dir of [-1,0,1]){
     const row=[],district=[]
     if(dir){
+      // Where the inland district reaches the old side edge, the edge
+      // runs on beside it to the inland district's last street.
+      const deep=dir<0&&within.west<=-11 ? within.south : 17
       for(let n=-1;n<=16;n++)row.push(b=>place(b,dir*12,n,tiles,true))
       for(let n=-1;n<=40;n++)district.push(b=>{
         if(n===0)slipways(b,dir)
         const a=n<0?-135:n===0?-42:n*74-39, c=n<0?-42:n*74+35
-        let k=n<18?13:12
+        let k=n<=deep?13:12
         for(;k<=31;k++){
           // Keep the far corners low in detail and inside the far clip.
           if(Math.hypot((k-12)*82,Math.max(0,n-17)*74)>1820)break
           place(b,dir*k,n)
         }
-        if(k>12)paving(b,12+dir*(n<=17?1004:943),12+dir*(k*82-29),a,c)
-        if(n===17)paving(b,12+dir*943,12+dir*1004,1280,c)
+        if(k>12)paving(b,12+dir*(n<=deep?1004:943),12+dir*(k*82-29),a,c)
+        if(n===deep)paving(b,12+dir*943,12+dir*1004,deep>17?annex.bottom:1280,c)
       })
     }else{
-      // The annex pushes the last row inland between two of the avenues
-      // and turns a column of fronts to face it on either side.
-      const {west,east,north,south:last,bottom}=annex
+      // The inland district pushes the last row inland between two of the
+      // avenues and turns a column of fronts to face it on either side.
+      const {west,east,north,south:last,bottom}=within
       for(let k=-12;k<=12;k++){
+        // A column of fronts faces the mills' western avenue from row 17 on.
+        if(k===west-1&&west<=-11)continue
         if(k<west||k>east)row.push(b=>place(b,k,17,tiles,true))
         else row.push(b=>place(b,k,last+1,tiles,true,true))
       }
       for(const k of [west-1,east+1])for(let n=north+1;n<=last;n++){
         row.push(b=>place(b,k,n,tiles,true,false))
       }
+      if(west<=-11)row.push(b=>place(b,west-1,north,tiles,true,false))
       for(let k=-11;k<=11;k++)district.push(b=>{
         const beside=k===west-1||k===east+1, within=k>=west&&k<=east
         paving(b,-29+k*82,53+k*82,beside||within?bottom:1280,2995)
@@ -152,6 +159,27 @@ export function outskirts(ctx,atlas,washes,tiles){
 // parts in view, and the haze only when the horizon is.
 const view=attachment('outskirts',(ctx,skyline,banks)=>{
   const trims=banks.map(bank=>bank.ranges?trimmed(bank):boxed(bank))
+  // A district built only when someone comes near is drawn here, in the
+  // light of the far city, from its own buildings while it is away: the
+  // same footprints, heights and paint, so only the detail changes when
+  // the district itself arrives. Each building is a list of boxes.
+  const {material}=banks.find(bank=>bank.ranges).mesh
+  const extent=inland(ctx.crossing===true?crossing:borough)
+  ctx.distant=(name,sites)=>{
+    const pieces=sites.map(({x,z,boxes},i)=>b=>{
+      const site=lot(b,x,z,0,rng(66411+7919*i),extent)
+      b.push(x,0,z)
+      for(const [u,v,base,top,w,d,color,glass] of boxes)site.block(u,v,base,top,w,d,color,glass?GLASS:MILL)
+      b.pop()
+    })
+    const outline=strip(ctx,material,pieces,false), trim=trimmed(outline)
+    let shown=true
+    trims.push((frustum,camera)=>{
+      if(shown)trim(frustum,camera)
+      else outline.mesh.visible=false
+    })
+    ;(ctx.shells??=new Map()).set(name,on=>{shown=on})
+  }
   const frustum=new Frustum(),clip=new Matrix4()
   ctx.tick((t,dt,camera)=>{
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth)

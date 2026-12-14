@@ -4,7 +4,7 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Batch, rng } from '../batch.js'
-import { annex, grid, halfRoad, underPark, walkY } from './map.js'
+import { annex, grid, halfRoad, mills, underPark, walkY } from './map.js'
 import { phase } from './fleet.js'
 
 const pi = Math.PI
@@ -878,7 +878,9 @@ export function lamps(ctx,edges,lights) {
   const bake=ctx.borough?0:1
   const lanterns=fixtures(ctx,n,lamp,hook,paint,bake)
   const inland=ctx.borough?annex:{avenues:[],crossings:[]}
-  const signals=fixtures(ctx,4*(avenues.length*(crossings.length-1)+inland.avenues.length*inland.crossings.length),
+  const west=ctx.borough?mills:{avenues:[],crossings:[]}
+  const signals=fixtures(ctx,4*(avenues.length*(crossings.length-1)+inland.avenues.length*inland.crossings.length+
+    west.avenues.length*west.crossings.length),
     signal,span,paint,bake)
   const cells=new Map()
   let id=0
@@ -902,13 +904,12 @@ export function lamps(ctx,edges,lights) {
     ctx.contact(x,walkY,z,.68,.64,.64)
     return p
   }
-  for(const e of edges) {
+  function posts(e,r) {
     const dx=Math.round(Math.sin(e.yaw)),dz=Math.round(Math.cos(e.yaw))
     const el=e.z===-55 || e.z===-29
     const avenue=e.face==='E'||e.face==='W'
     const yaw=e.yaw+pi/2
     const zone=district(e.k,e.j,e.borough)
-    const r=e.borough?beyond:e.outer?outer:random
     for(const along of e.lamps) {
       const x=e.x+along*dz+3.4*dx,z=e.z-along*dx+3.4*dz
       const reach=el?2.69:avenue?3.92:3.21
@@ -925,6 +926,7 @@ export function lamps(ctx,edges,lights) {
       lights.lamp(x+(reach+.106)*dx,walkY+(y-.151),z+(reach+.106)*dz,color)
     }
   }
+  for(const e of edges) if(!e.mills) posts(e,e.borough?beyond:e.outer?outer:random)
   function junction(sx,sz,j,r,extension) {
     const el=sz===-42
     const row=grid(true).avenues.indexOf(sx)
@@ -955,6 +957,12 @@ export function lamps(ctx,edges,lights) {
   // The streets beneath the park meet without signals.
   for(const sx of inland.avenues)for(const [j,sz] of inland.crossings.entries()) {
     if(!underPark(sx,sz))junction(sx,sz,crossings.length+j,beyond,true)
+  }
+  // The mills, on a sequence of their own after everything older.
+  const late=rng(60217)
+  for(const e of edges) if(e.mills) posts(e,late)
+  for(const sx of west.avenues)for(const [j,sz] of west.crossings.entries()) {
+    junction(sx,sz,crossings.length+j,late,true)
   }
   drawList(ctx,[...cells.values()],[...lanterns,...signals])
 }

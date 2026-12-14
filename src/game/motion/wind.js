@@ -1,4 +1,4 @@
-import { annex } from '../../world/street/map.js'
+import { annex, mills } from '../../world/street/map.js'
 
 // Keep directional input intact at the shoreline and district edges.
 // Slow the outward component without turning the player.
@@ -9,10 +9,11 @@ export function winds({expanded,borough,crossing}) {
     ['x',24-east,1], ['x',east,-1],
     ['z',crossing ? -1272 : -134,1], ['z',north,-1]
   ]
-  // The inland quarter is a narrower rectangle joined to the far edge.
+  // The inland quarter is a rectangle joined to the far edge, as wide as
+  // the city on the west and narrower on the east.
   // Together they form a T, so the edges that apply depend on where you are.
   const inland = borough ? {
-    west:annex.avenues[0]+1, east:annex.avenues.at(-1)-1, end:annex.crossings.at(-1)-1
+    west:mills.avenues[0]+1, east:annex.avenues.at(-1)-1, end:annex.crossings.at(-1)-1
   } : null
   const far = ['z',inland?.end,-1]
   const within = [['x',inland?.west,1], ['x',inland?.east,-1], base[2], far]

@@ -75,8 +75,7 @@ function parkedBody(ctx,x,z,yaw,size,profile) {
   }
 }
 
-function parked(ctx,edges,cars) {
-  const r=rng(914), areas=nearby(338,28)
+function parked(ctx,edges,cars,r=rng(914),areas=nearby(338,28)) {
   for (const e of edges) {
     if (e.z === -110) continue
     const start=cars.length
@@ -480,7 +479,10 @@ export function fleet(ctx,edges,lights) {
     for(const car of bridge) cars.push(car)
   }
   const moving=cars.length
-  const areas=parked(ctx,edges,cars)
+  // The mills park after everything older, the island's cars and the
+  // loading-dock trucks included, so every other car keeps its number.
+  const kerbs=rng(914)
+  const areas=parked(ctx,edges.filter(e=>!e.mills),cars,kerbs)
   if(island?.parked) for(const car of island.parked) {
     const {x,z,dx,dz,type}=car,start=cars.length
     cars.push(car)
@@ -492,6 +494,7 @@ export function fleet(ctx,edges,lights) {
   const freight=ctx.parkedTrucks??=[], firstTruck=cars.length, reserve=16
   for(let i=0;i<reserve;i++)
     cars.push({x:0,z:0,dx:0,dz:1,type:'truck',paint:haulColors[0]})
+  parked(ctx,edges.filter(e=>e.mills),cars,kerbs,areas)
   let loaded=0
   const poses=new Float32Array(cars.length*4),meters=new Float32Array(moving)
   const motion=new Float32Array(2*moving)

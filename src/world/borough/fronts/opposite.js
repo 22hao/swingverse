@@ -16,7 +16,8 @@ export function opposite(ctx) {
     map.image.data = null
   }
   function record(p, m) {
-    if (!p) return
+    // A district built after the upload was recorded at load time.
+    if (!p || !map.image.data) return
     const path = m.points, raster = map.image.data
     let lower = Infinity, upper = -Infinity
     for (let i = 0; i < path.length; i++) {

@@ -7,6 +7,7 @@ import {uptown} from './world/uptown.js'
 import {borough} from './world/borough.js'
 import {downtown} from './world/downtown.js'
 import {heights} from './world/heights.js'
+import {mills} from './world/mills.js'
 import {el} from './world/el.js'
 import {landmark} from './world/landmark.js'
 import {street} from './world/street.js'
@@ -47,7 +48,7 @@ export async function city(ctx,progress){
     ? new URLSearchParams(location.search) : null
   const pigments=proof?.has('proof')&&proof.has('originalColors') ? null : palette(ctx)
   const order=[manhattan,bridge,river,riverMasts,blocks,landmark,street,trees,uptown,rail,foundry,roofs,
-    links,tank,studio,garden,utility,rigging,details,hoists,loft,vapor,borough,downtown,heights,el,sidewalk]
+    links,tank,studio,garden,utility,rigging,details,hoists,loft,vapor,borough,downtown,heights,mills,el,sidewalk]
   ctx.readbacks=[]
   const sent=new WeakSet()
   // Some districts build in workers while the main thread builds the others.

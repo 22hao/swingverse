@@ -1,6 +1,6 @@
 import { DynamicDrawUsage, FrontSide, Frustum, InstancedMesh, Matrix4, Sphere } from 'three'
 import { Batch, rng } from '../batch.js'
-import { annex, asphalt, grid } from './map.js'
+import { annex, asphalt, grid, mills } from './map.js'
 
 const iron={kind:'iron',color:0x403d48}
 const rim={kind:'iron',color:0x777076}
@@ -162,13 +162,14 @@ function layer(ctx,draw,slots,name,map) {
 export function streetMetal(ctx,edges,map) {
   const {avenues,crossings}=grid(ctx.borough)
   const r=rng(9193), drains=[], plates=[]
-  for(const {x,z,yaw,length} of edges) {
+  function gullies({x,z,yaw,length}) {
     const dx=Math.sin(yaw), dz=Math.cos(yaw)
     for(const s of [-1,1]) {
       const u=s*(length/2-3-r()*.6)
       drains.push({x:x+dz*u+dx*4.23,z:z-dx*u+dz*4.23,yaw,s:1})
     }
   }
+  for(const e of edges) if(!e.mills) gullies(e)
   function cover(x,z,plume=false){
     plates.push({x,z,yaw:r()*Math.PI,s:plume ? 1.2 : 1})
     if(plume) (ctx.plumes??=[]).push([x,asphalt+.06,z,.29,2.6+r()*2])
@@ -184,6 +185,12 @@ export function streetMetal(ctx,edges,map) {
   const local=ctx.borough ? annex : {avenues:[],crossings:[]}
   for(const x of local.avenues) for(const z of local.crossings) cover(x-3.1,z+1.84)
   for(const z of local.crossings) for(const x of local.avenues.slice(0,-1)) cover(x+21,z+2+r())
+  // The mills draw on the sequence only after everything older, so the
+  // covers and steam elsewhere keep their turns and sizes.
+  for(const e of edges) if(e.mills) gullies(e)
+  const west=ctx.borough ? mills : {avenues:[],crossings:[]}
+  for(const x of west.avenues) for(const z of west.crossings) cover(x-3.1,z+1.84)
+  for(const z of west.crossings) for(const x of west.avenues) cover(x+21,z+2+r())
   const layers=[layer(ctx,plate,plates,'Cast covers',map),layer(ctx,gully,drains,'Gullies')]
   const frustum=new Frustum(),m=new Matrix4(),bound=new Sphere()
   bound.radius=.68

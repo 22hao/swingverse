@@ -2,12 +2,13 @@ import {Box3} from 'three'
 import {Batch} from '../batch.js'
 import {Block,district,emit,expose} from './plan.js'
 import {surfaces,paving,roof} from './shell.js'
+import {later} from './later.js'
 import {sight} from './sight.js'
 import {stream} from './stream.js'
 import {freeze} from './pack.js'
 import {atlas} from './atlas.js'
 
-function sheet(name, material, shadow, textured, finish) {
+export function sheet(name, material, shadow, textured, finish) {
   return {name,material,shadow,textured,finish,b:new Batch(),sections:[]}
 }
 
@@ -21,7 +22,7 @@ function segment(layer,start,block,coarse=false) {
   else layer.sections.push({start,end,block})
 }
 
-function structures(p,walls,decks,wall,coarse) {
+export function structures(p,walls,decks,wall,coarse) {
   const a=walls.b,b=decks.b
   a.push(p.x,0,p.z)
   b.push(p.x,0,p.z)
@@ -51,7 +52,7 @@ function* parcels(ctx,program,materials) {
   }
 }
 
-function architecture(p,layers,materials,coarse) {
+export function architecture(p,layers,materials,coarse) {
   for (const item of p.draws) {
     const {range,layer}=item
     if (range!==Infinity) continue
@@ -76,10 +77,12 @@ export function build(ctx,program) {
   if (program.paintFresco) materials.fresco=program.paintFresco(ctx)
   if (program.makePark) materials.park=ctx.material({map:program.makePark(),name:'Park enclosures'})
   if (program.materials) Object.assign(materials,program.materials(ctx))
-  const layers={
+  materials.decks??=surfaces(ctx)
+  const shells=()=>({
     walls:sheet('Street elevations',material,true,true,finish),
-    decks:sheet('Terraces and courts',materials.decks??surfaces(ctx),true,true)
-  }
+    decks:sheet('Terraces and courts',materials.decks,true,true)
+  })
+  const layers=shells()
   const sites=program.sites??parcels
   for (const p of sites(ctx,program,materials)) {
     p.ironAtlas=!!materials.iron
@@ -93,12 +96,16 @@ export function build(ctx,program) {
     if (p.district!=='parks') program.yards?.(p)
     p.obstacles=null
     p.envelope=new Box3()
-    structures(p,layers.walls,layers.decks,wall,program.coarse)
-    architecture(p,layers,materials,program.coarse)
+    if (program.later) p.major=p.draws.filter(item=>item.range===Infinity)
+    else {
+      structures(p,layers.walls,layers.decks,wall,program.coarse)
+      architecture(p,layers,materials,program.coarse)
+    }
     blocks.push(p)
   }
   const view=sight(blocks)
   const details=stream(ctx,blocks,materials,program.name)
+  if (program.later) return later(ctx,program,blocks,{shells,materials,wall,finish,view,details})
   const pages=[]
   for (const key in layers) {
     const layer=layers[key]

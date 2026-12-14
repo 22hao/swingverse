@@ -94,7 +94,7 @@ export function freeze(ctx,layer,prefix='Borough') {
   if (finish) finish(mesh)
   const out=mesh.geometry.index.array
   let lastX=Infinity,lastZ=Infinity
-  return (p,sight)=>{
+  const draw=(p,sight)=>{
     if (!sight.visible(area)) {
       mesh.visible=false
       lastX=Infinity
@@ -141,6 +141,8 @@ export function freeze(ctx,layer,prefix='Borough') {
     if (begin>=0) copy(out,index,begin,end,count)
     if (first>=0) commit(mesh,count,first)
   }
+  draw.mesh=mesh
+  return draw
 }
 
 export function buffer(ctx,name,material,count,indices,prefix) {

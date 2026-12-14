@@ -1,6 +1,6 @@
 import { CanvasTexture, FrontSide } from 'three'
 import { Batch, rng } from '../batch.js'
-import { annex, asphalt, grid, bikeway, halfRoad, walkY } from './map.js'
+import { annex, asphalt, grid, bikeway, halfRoad, mills, walkY } from './map.js'
 import { runoff, roadGlaze } from './rain.js'
 import { ironPrints, streetMetal } from './iron.js'
 
@@ -311,7 +311,8 @@ function surface(ctx) {
   }
   if(ctx.borough) {
     const {avenues:lanes,crossings:streets,left,right,top,bottom}=annex
-    const gaps=lanes.map((x,i)=>[i ? lanes[i-1]+9 : left,x-9])
+    // The mills' last avenue runs down the old western edge of the annex.
+    const gaps=lanes.map((x,i)=>[i ? lanes[i-1]+9 : left+9,x-9])
     gaps.push([lanes.at(-1)+9,right])
     for(const z of streets) {
       for(const x of lanes) tile(x,z-6,0,'small',12)
@@ -324,6 +325,29 @@ function surface(ctx) {
     for(const [a,c] of gaps) blank(a,c,top,streets[0]-6)
     for(let j=0;j<streets.length;j++) {
       const a=streets[j]+6, c=j===streets.length-1 ? bottom : streets[j+1]-6
+      for(const x of lanes) {
+        const face=()=>r()<.47 ? 'avenue':'express'
+        tile(x,a,0,face(),(c-a)/2)
+        tile(x,c,Math.PI,face(),(c-a)/2)
+      }
+      for(const [l,e] of gaps) blank(l,e,a,c)
+    }
+    mill(mills)
+  }
+  // The mills' avenues come on from the old edge; their cross streets
+  // run out to the far frontage.
+  function mill({avenues:lanes,crossings:streets,left,top,bottom}) {
+    const gaps=lanes.map((x,i)=>[i ? lanes[i-1]+9 : left,x-9])
+    for(const z of streets) {
+      for(const x of lanes) tile(x,z-6,0,'small',12)
+      for(const [a,c] of gaps) {
+        const key=()=>r()<.46?'local':'back'
+        tile(a,z,Math.PI/2,key(),(c-a)/2)
+        tile(c,z,-Math.PI/2,key(),(c-a)/2)
+      }
+    }
+    for(let j=-1;j<streets.length;j++) {
+      const a=j<0 ? top : streets[j]+6, c=j===streets.length-1 ? bottom : streets[j+1]-6
       for(const x of lanes) {
         const face=()=>r()<.47 ? 'avenue':'express'
         tile(x,a,0,face(),(c-a)/2)

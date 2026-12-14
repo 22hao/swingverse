@@ -30,6 +30,18 @@ export const annex = {
   left:avenue(west-1), right:avenue(east+2), top:1280, bottom:1724
 }
 export const inAnnex = (k,n) => k>=annex.west && k<=annex.east && n>=annex.north && n<=annex.south
+// The mills: the inland blocks west of the row houses, out to the last
+// avenue of the old grid, so the inland edge runs straight across. Its
+// streets and pavements are listed after everything older, so the seeded
+// details of the rest of the city stay where they were.
+export const mills = {
+  west:-11, east:annex.west-1, north:annex.north, south:annex.south,
+  avenues:Array.from({length:annex.west+11},(_,i)=>avenue(-11+i)),
+  crossings:annex.crossings, left:expanded.left, top:annex.top, bottom:annex.bottom
+}
+export const inMills = (k,n) => k>=mills.west && k<=mills.east && n>=mills.north && n<=mills.south
+// The inland district as one rectangle of blocks.
+export const inland = {west:mills.west, east:annex.east, north:annex.north, south:annex.south, bottom:annex.bottom}
 // The inland elevated line runs above the street south of the park.
 const underEl = (j,face) => j===annex.park.south && face==='S' || j===annex.park.south+1 && face==='N'
 export const inHeights = (k,n) => inAnnex(k,n) && k<=annex.heights.east
@@ -187,14 +199,20 @@ export function sidewalks(borough=false) {
   if (borough) for (let j=annex.north;j<=annex.south;j++) for (let k=annex.west;k<=annex.east;k++) {
     if (!inPark(k,j)) block(2,k,j,74*j-29,74*j+25)
   }
+  // The mills come last and say so: lamps and trees take their own turn.
+  const older = edges.length
+  if (borough) for (let j=mills.north;j<=mills.south;j++) for (let k=mills.west;k<=mills.east;k++) {
+    block(2,k,j,74*j-29,74*j+25)
+  }
+  for (let i=older;i<edges.length;i++) edges[i].mills = true
   return edges
 }
 
 export function treePits(borough=false) {
-  const pits = []
-  for (const { x,z,yaw,trees } of sidewalks(borough)) {
+  const pits = [], later = []
+  for (const { x,z,yaw,trees,mills } of sidewalks(borough)) {
     const dx = Math.round(Math.sin(yaw)), dz = Math.round(Math.cos(yaw))
-    for (const p of trees) pits.push([x+dz*p+3*dx, z-dx*p+3*dz, dx, dz])
+    for (const p of trees) (mills ? later : pits).push([x+dz*p+3*dx, z-dx*p+3*dz, dx, dz])
   }
   for (const x of [-77,-61,24,94]) pits.push([x,-129,0,-1])
   // A break at each working pier. The older pairs sit opposite the
@@ -203,5 +221,5 @@ export function treePits(borough=false) {
     -914,-895,-795,-725,-583,-566,-545,-459,-413,-397,
     -248,-232,-217,-166,154,252,269,318,344,427,446,599,648,681,813,838,855,932
   ]) pits.push([x,-129,0,-1])
-  return pits
+  return pits.concat(later)
 }
