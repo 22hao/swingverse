@@ -152,7 +152,8 @@ function clock(){
 }
 const settle=()=>new Promise(r=>setTimeout(r,0))
 
-test('pill: asks every ten seconds while the tab is on show, and stops while it is hidden',async()=>{
+test('pill: asks every thirty seconds while the tab is on show, and stops while it is hidden',async()=>{
+  assert.equal(every,30000)
   const t=clock()
   let asked=0
   const seen=[]
@@ -170,7 +171,7 @@ test('pill: asks every ten seconds while the tab is on show, and stops while it 
   assert.equal(p.waiting,false)
   await settle()
   assert.equal(asked,2)
-  // On show again: at once, then every ten seconds. A failure is passed on.
+  // On show again: at once, then every thirty seconds. A failure is passed on.
   t.hide(false);await settle()
   assert.equal(asked,3)
   assert.deepEqual(seen,[101,102,null])

@@ -1,5 +1,5 @@
 // How many are playing right now, in a small pill in the top-right corner:
-// a red dot, the number and "playing". It asks the Worker every ten seconds
+// a red dot, the number and "playing". It asks the Worker every thirty seconds
 // while the tab is on show, and shows only from 100 players up and only
 // while the number can be had. On arrival it reads in full, then folds to
 // the dot and the number a few seconds in, or sooner as the first-visit
@@ -8,9 +8,10 @@
 
 // Fewer than this and the pill keeps out of the way.
 export const floor = 100
-// How often to ask, while the tab is on show. The Worker shares one count
-// per location for as long, so asking sooner would only repeat it.
-export const every = 10000
+// How often to ask, while the tab is on show. Every open tab asks, so this
+// sets most of the Worker's requests; twice a minute keeps the number
+// current without one from every tab every few seconds.
+export const every = 30000
 // How long the pill reads in full, at most.
 export const hold = 4000
 // Once on show, at least this long in full, so the word can be read.

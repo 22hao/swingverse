@@ -149,7 +149,7 @@ Reporting is off unless you set it up:
 
 Rows older than 90 days are pruned as new sessions arrive.
 
-The game shows how many are playing now, a count only, from 100 up: `/play/live` answers with the number of browsers whose last report in the past 75 seconds said they were in play, counted at most once every ten seconds per location and read through the `play_recent` index (run `worker/play.sql` again to add it to an existing database).
+The game shows how many are playing now, a count only, from 100 up, asking twice a minute while the tab is on show: `/play/live` answers with the number of browsers whose last report in the past 75 seconds said they were in play, counted at most once every ten seconds per location and read through the `play_recent` index (run `worker/play.sql` again to add it to an existing database).
 
 The same switches cover load counts at `/vitals`: daily tallies of how many pages reached each loading stage (scene downloaded, city built, first frame, first input), load-time buckets, lost graphics contexts and error messages (a hash and the first 80 characters, with addresses cut to a file name). Each tally is keyed only by day, device class (phone, tablet, desktop) and GPU family, and no request leaves a row of its own.
 
