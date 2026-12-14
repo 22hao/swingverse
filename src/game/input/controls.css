@@ -89,10 +89,7 @@
   0%,8%,100% {opacity:0}
   15%,89% {opacity:1}
 }
-/* A wide screen has room for one more key on the strip, a wider one for two. */
-@media (max-width:1279px) {
-  .ink-controls .cue .roomier {display:none}
-}
+/* A wide screen has room for one more key on the strip. */
 @media (max-width:1149px) {
   .ink-controls .cue .roomy {display:none}
 }
