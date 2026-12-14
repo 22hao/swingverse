@@ -353,8 +353,11 @@ body:has(>#open-full) .ink-controls .play .pause {top:calc(var(--top) + 50px)}
 .ink-controls .settings .switch[aria-pressed="false"] {color:#73444b}
 .ink-controls .settings .switch[aria-pressed="false"] svg {background:none;box-shadow:inset 0 0 0 1.5px #73444b66;opacity:.8}
 .ink-controls .settings .switch[aria-pressed="false"] b {opacity:.8}
-.ink-controls .credit {grid-column:1/-1;display:block;text-align:center;margin:12px 0 -6px;font-size:13px;line-height:1}
-.ink-controls .credit a {display:inline-block;padding:4px 8px;color:#73444b;text-decoration:none}
+/* The two links sit on one line, and wrap whole when they don't fit. Each
+   reaches 8px above and below its line, for a finger, without moving it. */
+.ink-controls .credit {grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;margin:12px 0 -6px;font-size:13px;line-height:1}
+.ink-controls .credit a {display:inline-block;margin:-8px 0;padding:12px 8px;color:#73444b;text-decoration:none}
+.ink-controls .credit .dot {color:#73444b99}
 .ink-controls .credit a:is(:hover,:focus-visible) {color:var(--ink);text-decoration:underline}
 /* The sign-up row, under the options, and the same field on the results card. */
 .ink-controls .news {grid-column:1/-1;position:relative;margin-top:12px;padding-top:13px}

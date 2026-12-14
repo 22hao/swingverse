@@ -408,9 +408,11 @@ async function visit(touch){
     assert(await page.evaluate(()=>!window.study&&!window.debug),'Capture API exposed')
     assert.equal(await page.locator('#poster,#open-full').count(),0,'Poster or full-game link shown outside a frame')
     assert.equal(await page.locator('a[href]:not(.credit a),img,.mark,.logo,.watermark').count(),0)
-    // The one link: the author's line in the pause menu and the race card.
+    // The only links: the author's line in the pause menu and the race card,
+    // with the game's source beside it.
     assert.deepEqual(await page.locator('.credit a').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel,a.textContent])),
-      [0,1].map(()=>['https://x.com/earthtojake','_blank','noopener','Made by @earthtojake']))
+      [0,1].flatMap(()=>[['https://x.com/earthtojake','_blank','noopener','Made by @earthtojake'],
+        ['https://github.com/earthtojake/swing','_blank','noopener','Code on GitHub']]))
     assert.doesNotMatch(await page.locator('body').innerText(),/\bundefined\b|\bNaN\b/)
     await page.locator('.ink-controls.'+(touch?'touch':'keys')).waitFor()
     const script=assets.find(p=>p.endsWith('.js'))

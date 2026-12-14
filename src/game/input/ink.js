@@ -20,8 +20,12 @@ const marks = {
   pulse: '<path class="line" d="M8.2 3.4 16 3.2l-.3 17.6-7.4-.2ZM3.6 8.2l-.3 7.6M20.6 8l-.2 7.8"/>',
   still: '<path class="line" d="M8.2 3.4 16 3.2l-.3 17.6-7.4-.2ZM3 2.8l18 18.4"/>'
 }
-// The author's line at the foot of the pause menu and the race card.
-export const credit = '<small class="credit"><a href="https://x.com/earthtojake" target="_blank" rel="noopener">Made by @earthtojake</a></small>'
+// The author's line at the foot of the pause menu and the race card, with
+// the game's source beside it.
+export const credit = '<small class="credit">'+
+  '<a href="https://x.com/earthtojake" target="_blank" rel="noopener">Made by @earthtojake</a>'+
+  '<span class="dot" aria-hidden="true">·</span>'+
+  '<a href="https://github.com/earthtojake/swing" target="_blank" rel="noopener">Code on GitHub</a></small>'
 
 export const icon = name => '<svg aria-hidden="true" viewBox="0 0 24 24">'+marks[name]+'</svg>'
 

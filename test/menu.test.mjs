@@ -126,3 +126,17 @@ test('the menu lists no controls: they are on the strip at the start',()=>{
     assert(!html.includes(gone),gone)
   assert.doesNotMatch(css,/\.ink-controls \.(guide|extra|more)\b/)
 })
+
+test('the credit ends the card: the author, and the game\'s source beside it',()=>{
+  const line = html.slice(html.indexOf('class="credit"'))
+  const links = [...line.matchAll(/<a ([^>]*)>([^<]+)<\/a>/g)].map(([,attrs,text])=>[attrs.match(/href="([^"]+)"/)[1],text,attrs])
+  assert.deepEqual(links.map(([href,text])=>[href,text]),
+    [['https://x.com/earthtojake','Made by @earthtojake'],['https://github.com/earthtojake/swing','Code on GitHub']])
+  // Each opens apart from the game, without a hold on it.
+  for (const [,,attrs] of links) assert.match(attrs,/target="_blank" rel="noopener"/)
+  // The mark between them is not read out.
+  assert.match(line,/<span class="dot" aria-hidden="true">·<\/span>/)
+  // One line that wraps whole, and a finger's reach above and below each link.
+  assert.match(css,/\.ink-controls \.credit \{[^}]*display:flex;flex-wrap:wrap/)
+  assert.match(css,/\.ink-controls \.credit a \{[^}]*margin:-8px 0;padding:12px 8px/)
+})
