@@ -23,3 +23,44 @@ test('footprints keep standing blocks, lowest first, with their height above the
     [10,20,15,15,0,399.2]
   ])
 })
+
+// A canvas that keeps every colour filled on it, in order.
+function page(){
+  const fills=[]
+  const context=new Proxy({},{
+    get:(o,k)=>k in o ? o[k] : ()=>{},
+    set:(o,k,v)=>{ o[k]=v; if (k==='fillStyle') fills.push(v); return true }
+  })
+  globalThis.devicePixelRatio=1
+  globalThis.document={createElement:()=>({clientWidth:100,width:0,height:0,setAttribute(){},getContext:()=>context})}
+  return fills
+}
+
+test('the map in free roam keeps the plan, the player and north, and no checkpoint',async ()=>{
+  const {PerspectiveCamera,Vector3}=await import('three')
+  const {minimap}=await import('../src/game/routes/minimap.js')
+  const camera=new PerspectiveCamera()
+  camera.position.set(0,50,0)
+  camera.lookAt(0,50,-10)
+  camera.updateMatrixWorld()
+  const motor={position:new Vector3(0,50,0)}
+  // A run on its way, the next checkpoint and the one after both near.
+  const run={state:'run',mark:1,motor,course:[{x:0,z:-60,r:8},{x:30,z:-90,r:8},{x:-40,z:-120,r:8}]}
+  const fills=page()
+  minimap({append(){}},new Float32Array(),null).draw(run,camera,0)
+  const cool='#47d8c7'
+  assert.equal(fills.filter(c=>c===cool).length,2)
+  const bare=page()
+  const map=minimap({append(){}},new Float32Array(),null)
+  map.draw(run,camera,0,false)
+  assert.equal(bare.includes(cool),false)
+  // Still the ground, the player's marker and the north letter.
+  assert.deepEqual(bare,['#2e2c3a','#ff7a4a','#ffedcf'])
+  // Within a twelfth of a second the map waits, unless the marks come or go.
+  map.draw(run,camera,.01,false)
+  assert.equal(bare.length,3)
+  map.draw(run,camera,.02)
+  assert.equal(bare.filter(c=>c===cool).length,2)
+  delete globalThis.document
+  delete globalThis.devicePixelRatio
+})

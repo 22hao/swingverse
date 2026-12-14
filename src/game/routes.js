@@ -37,13 +37,13 @@ export function createRoutes(ctx) {
     return {point:new Vector3(x,y,z),x,y,z,r,nx,ny,nz,kind,top,ground:kind === 'ring' || kind === 'sphere' ? -6 : y,
       span:i ? Math.hypot(x-plan[i-1][0],z-plan[i-1][2]) : Math.hypot(x-start.x,z-start.z)}
   })
-  const run = {course,legs,state:'idle',hint:false}
+  // Free roam after a finish: no course at all until a restart.
+  const run = {course,legs,state:'idle',hint:false,roaming:false}
   // The city's footprints for the map, while its shapes are still here,
   // and where its water is.
   const blocks = footprints(ctx.shapes), water = ctx.waterAt
   const last = new Vector3(), onward = {after:null,r:0}
-  // Free roam after a finish: no course at all until a restart.
-  let trail, panel, best, moved = false, away = 0, hinted, shown = 0, roaming = false
+  let trail, panel, best, moved = false, away = 0, hinted, shown = 0
   let result = null, frame = null, framed = false
   const news = []
 
@@ -58,12 +58,12 @@ export function createRoutes(ctx) {
   function reset() {
     clear()
     moved = false
-    roaming = false
+    run.roaming = false
   }
   // Free roam after a finish: the course is off, and only a reset brings it back.
   function roam() {
     clear()
-    roaming = true
+    run.roaming = true
   }
 
   // On the summit roof: within its edge and not dropped below it. Hopping
@@ -142,7 +142,7 @@ export function createRoutes(ctx) {
     const p = motor.position
     run.t = t
     run.motor = motor
-    if (roaming) return last.copy(p)
+    if (run.roaming) return last.copy(p)
     if (!moved) {
       last.copy(p)
       moved = true
@@ -224,7 +224,7 @@ export function createRoutes(ctx) {
 
   reset()
   return {reset,roam,step,draw,painted,poll,
-    get roaming(){return roaming},
+    get roaming(){return run.roaming},
     get state(){return run.state},
     get active(){return run.state === 'run' || run.state === 'done'},
     get ready(){return run.state === 'ready'},

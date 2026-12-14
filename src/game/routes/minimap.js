@@ -1,4 +1,5 @@
-// A small map of the course in the top left corner during a race. It turns
+// A small map of the course in the top left corner during a race, and of
+// the city alone in free roam, with no marks of the race on it. It turns
 // with the camera, so the next checkpoint sits left or right of where you
 // are looking, as the stick steers. A checkpoint beyond the edge waits on
 // the rim, never hidden behind the player's marker. A 2D canvas, redrawn a
@@ -88,7 +89,7 @@ export function minimap(parent,blocks,water) {
   canvas.setAttribute('aria-hidden','true')
   parent.append(canvas)
   const c = canvas.getContext('2d')
-  let size = 0, scale = 1, last = -1
+  let size = 0, scale = 1, last = -1, kept = true
 
   function fit() {
     const css = canvas.clientWidth
@@ -99,9 +100,12 @@ export function minimap(parent,blocks,water) {
     scale = ratio
   }
 
-  function draw(run,camera,now) {
-    if (now-last < .08 && now >= last) return
+  // Without marks, only the plan, the player and north: no checkpoints.
+  function draw(run,camera,now,marks=true) {
+    // A dozen times a second, and at once when the marks come or go.
+    if (now-last < .08 && now >= last && marks === kept) return
     last = now
+    kept = marks
     fit()
     if (!size) return
     const {course,mark,state} = run
@@ -138,7 +142,7 @@ export function minimap(parent,blocks,water) {
     c.restore()
     // The checkpoint to reach, bright, and once one is passed the one after
     // it, small and faint. Held on the rim when far. No line of the course.
-    if (state !== 'idle') for (let j=mark>0?1:0;j>=0;j--) {
+    if (marks && state !== 'idle') for (let j=mark>0?1:0;j>=0;j--) {
       const ring = course[mark+j]
       if (!ring) continue
       const dot = j ? 3 : 5.5

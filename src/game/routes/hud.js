@@ -313,11 +313,12 @@ export function hud(blocks,water) {
     watch.hidden=!racing
     hint.hidden=!run.hint
     if (state==='ready') arrival=passed
-    // The map only during a race: none in free roam or on the results.
-    const mapped=state==='ready' || state==='run'
+    // The map during a race, and in free roam the city alone, with no
+    // marks of the course. None on the results.
+    const mapped=state==='ready' || state==='run' || run.roaming
     map.canvas.hidden=!mapped
     root.classList.toggle('mapped',mapped)
-    if (mapped) map.draw(run,camera,t)
+    if (mapped) map.draw(run,camera,t,!run.roaming)
     if (!racing) { guide(camera,state==='ready' ? course[mark] : null,run.motor,state==='ready'); return }
     const done=state==='done'
     text(leg,done ? (run.record?'New best':'Finish') : (legs.find(l=>l.end>=mark)||legs.at(-1)).name)

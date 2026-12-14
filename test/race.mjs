@@ -158,6 +158,15 @@ async function visit({env={},touch=false,size=[960,540],init,storage={},subscrib
   const shows=(q,pattern)=>page.waitForFunction(([q,source])=>
     new RegExp(source).test(document.querySelector('.ink-route '+q)?.textContent||''),[q,pattern.source])
   const card=q=>page.locator('article.race '+q)
+  // How much of the corner map is a checkpoint's colour.
+  const marks=()=>hud('.map').evaluate(map=>{
+    const d=map.getContext('2d').getImageData(0,0,map.width,map.height).data
+    let n=0
+    for(let i=0;i<d.length;i+=4)if(Math.abs(d[i]-71)<14&&Math.abs(d[i+1]-216)<14&&Math.abs(d[i+2]-199)<14&&d[i+3]>200)n++
+    return n
+  })
+  // Two boxes on screen that share no point.
+  const apart=(a,b)=>a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y
   async function inView(locator,what){
     const box=await locator.boundingBox(),{width,height}=page.viewportSize()
     assert(box&&box.x>=0&&box.y>=0&&box.x+box.width<=width+.5&&box.y+box.height<=height+.5,
@@ -170,7 +179,7 @@ async function visit({env={},touch=false,size=[960,540],init,storage={},subscrib
     await context.close()
   }
   current={page,errors,calls}
-  return {page,context,calls,away,errors,frames,peek,warp,rest,through,leave,fly,run,shot,hud,shows,card,inView,done}
+  return {page,context,calls,away,errors,frames,peek,warp,rest,through,leave,fly,run,shot,hud,shows,card,inView,marks,apart,done}
 }
 
 // The visit under test, to explain a failure.
@@ -192,7 +201,7 @@ async function desktop(){
   seed('all','seed-swift','Swift',900,earlier)
   const dated=at=>new Date(at*1000).toLocaleDateString('en',{day:'numeric',month:'short',timeZone:'UTC'})
   const game=await visit({env:{PLAY:db}})
-  const {page,calls,peek,warp,rest,through,leave,run,shot,hud,shows,card}=game
+  const {page,calls,peek,warp,rest,through,leave,run,shot,hud,shows,card,frames,marks}=game
   const key=k=>page.keyboard.press(k)
 
   // On the summit the first ring is lit, with one line of help and no clock.
@@ -447,12 +456,16 @@ async function desktop(){
   assert.equal(roaming,'idle')
   assert(Math.hypot(rx-finish[0],rz-finish[2])<finish[3]+10,'Free roam left the finish')
   // Free roam has no course until a restart: through the first sphere's
-  // place nothing starts, F turns nothing, and there is no marker, clock or map.
+  // place nothing starts, F turns nothing, and there is no marker or clock.
+  // The corner map shows the city alone, with no checkpoint on it.
   await through(0)
   await key('f')
   await rest(.5)
   assert.deepEqual([(await peek()).race,(await peek()).mark],['idle',0])
-  for(const q of ['.tip','.watch','.map'])assert(await hud(q).isHidden(),q+' shown in free roam')
+  for(const q of ['.tip','.watch'])assert(await hud(q).isHidden(),q+' shown in free roam')
+  assert(await hud('.map').isVisible(),'No map in free roam')
+  await frames(2)
+  assert.equal(await marks(),0,'A checkpoint on the free-roam map')
   // The pause menu leads with Restart and the Leaderboard, side by side and alike.
   await key('Escape')
   await page.locator('dialog[open]').waitFor()
@@ -472,6 +485,9 @@ async function desktop(){
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   assert.equal((await peek()).mark,0)
   await hud('.tip').waitFor()
+  await rest(.3)
+  await frames(2)
+  assert(await marks()>20,'No checkpoint on the map once the course is armed again')
   // A middle click on the game faces the checkpoint, as F does, and is
   // neither the start of a look nor the browser's own middle click.
   const yaw=()=>page.evaluate(()=>study.draw({steps:0,blind:true}).yaw)
@@ -626,7 +642,7 @@ async function touch(){
     subscribed.push(body)
     return {status:200,body:{ok:true}}
   }})
-  const {page,run,shot,card,hud,inView,through,peek}=game
+  const {page,run,shot,card,hud,inView,through,peek,frames,marks,apart}=game
   await page.locator('.ink-controls.touch').waitFor()
   // Pause is the one button in the corner. Restart is in its menu.
   const pause=await inView(page.locator('.play .pause'),'Pause')
@@ -770,7 +786,12 @@ async function touch(){
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   assert.equal((await peek()).race,'idle')
   assert.notEqual(Math.round((await peek()).position[1]),start.y)
-  await inView(page.locator('.play .pause'),'Landscape pause')
+  const button=await inView(page.locator('.play .pause'),'Landscape pause')
+  // The corner map is back, the city alone, clear of the pause button.
+  await hud('.map').waitFor()
+  await frames(2)
+  assert(apart(await inView(hud('.map'),'Free roam map'),button),'The map is under the pause button')
+  assert.equal(await marks(),0,'A checkpoint on the free-roam map')
   // Back on the summit, the line under the start reads the new record.
   await restart()
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
