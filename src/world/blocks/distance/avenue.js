@@ -64,10 +64,10 @@ function windows(batch,tiles,site,x,z,w,paint,address){
 
 // The first addresses across the road read in two directions. Narrow
 // shops and stoops face the player. Taller courtyards face inwards.
-export function avenue(batch,site,k,n,tiles){
+export function avenue(batch,site,k,n,tiles,east=n===17){
   const {roll,pick,step,box,block,cistern}=site
   const paint=boroughColors(k,n)
-  const quay=n<1, east=n===17
+  const quay=n<1
   const street=east?30+k:k<0?n+1:59-n
   const width=east?56:n===-1?55:54, depth=east?54:56
   const split=roll()<.41?3:2

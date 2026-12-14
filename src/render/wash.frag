@@ -1,5 +1,6 @@
 uniform float time, wind, paint, night, coverage, cutoff;
 uniform vec3 sun;
+uniform vec4 tone, grade;
 uniform sampler2D strokeSheet;
 #ifdef MEMBRANE
 uniform sampler2D feltWeather;
@@ -35,6 +36,25 @@ vec3 lamplight(vec3 p,vec3 n,vec3 eye,vec3 base,float rough){
   }
   return lit;
 }
+
+// A printer's screen fixed to the surface. The grid doubles its spacing
+// each time the distance doubles, so a dot keeps its size in the picture
+// and never slides across the wall. Every second dot and line thins out
+// on the way to the next octave. Returns the distance to the nearest dot
+// and line in units of their full size, and the width of one pixel.
+// w is the change of q across one pixel.
+vec3 halftone(vec2 q,vec2 w,float dist){
+  float octave=log2(max(dist,1.5)*tone.z);
+  float fine=floor(octave),between=octave-fine;
+  float cell=exp2(fine),grow=exp2(between);
+  vec2 g=mat2(.7071,.7071,-.7071,.7071)*q/cell;
+  vec2 id=floor(g+.5);
+  vec2 odd=step(.25,fract(id*.5));
+  float spot=length(g-id)/(grow*(1.-between*max(odd.x,odd.y))+.0001);
+  float line=abs(g.x-id.x)/(grow*(1.-between*odd.x)+.0001);
+  return vec3(spot,line,.6*(w.x+w.y)/(cell*grow));
+}
+float gray(vec3 c){return dot(c,vec3(.265,.61,.125));}
 
 void main(){
   vec3 p = vPoint;
@@ -79,6 +99,20 @@ void main(){
   if(glow<0.)glow=-glow*mix(.35,1.,night);
   float spec=finish[k]*(w.a*1.58+.21);
   float glass=k==8?1.:0.;
+#ifdef CARD
+  if(k==8&&glow>.3&&tone.w>.001){
+    // The same few rooms repeat along a block. Give each its own lamp:
+    // most amber, some paper white, a television, a neon sign next door.
+    float room=fract(dot(floor(vTint*255.+.5),vec3(.1031,.11369,.13787))+glow*7.31);
+    float second=fract(room*17.37+.31);
+    vec3 lamp=room<.6?mix(vec3(1.12,.74,.42),vec3(1.1,.9,.6),second):
+      room<.73?vec3(.9,.97,1.1):room<.83?vec3(.5,.95,1.06):
+      room<.91?vec3(1.14,.56,.84):room<.95?vec3(.78,1.06,.56):vec3(1.2,.52,.3);
+    float watching=room>=.73&&room<.83?.78+.22*step(.42,fract(time*(.7+2.6*second)+room*9.)):1.;
+    base=mix(base,gray(base)*lamp*1.18,tone.w*.66);
+    glow*=mix(1.,(.52+.95*second)*watching,tone.w);
+  }
+#endif
   float strength=mix(1.,.45,glass);
   float silk= k==10 ? .52:0.;
   base*=1.+strength*((w.r-.5)*.88+wash*paint);
@@ -161,7 +195,92 @@ void main(){
   vec3 flakes=mix(vec3(.98,.365,.21),vec3(.29,.74,.73),step(.04,b.g-.5));
   lit=mix(felt,flakes*(.46+bright*.53),smoothstep(.32,.49,stain.b+grit*.35));
 #endif
-  if(lightCount>0 && dist<50.)lit+=lamplight(p,n,eye,base,spec)*(.49+.69*night)*(1.-smoothstep(30.,50.,dist));
+  float sunny=solid*bright;
+  // Work out where the screens can print before paying for them: the
+  // turn of a round form, a cast shadow and the rim of a lamp's pool.
+  // Most of a picture is none of these.
+  vec3 mesh=vec3(1.,1.,.01);
+  float printed=(tone.x+tone.y)*(1.-smoothstep(260.,520.,dist))*smoothstep(.07,.3,abs(dot(N,eye)));
+  vec2 pageStep=fwidth(page);
+  vec3 turnOfForm=fwidth(N);
+  float curved=smoothstep(.0008,.006,turnOfForm.x+turnOfForm.y+turnOfForm.z);
+  float graze=curved*shadow*smoothstep(-.12,.02,sunDot)*(1.-smoothstep(.0,.6,sunDot));
+  graze*=(1.-night)*(1.-.8*glass)*subtle;
+  float fallen=solid*(1.-shadow)*(1.-night);
+  float hatching=fallen*subtle*(1.-.7*glass)*(1.-smoothstep(70.,190.,dist));
+  vec3 lampPool=vec3(0.);
+  float poolRim=0.;
+  if(lightCount>0 && dist<50.){
+    lampPool=lamplight(p,n,eye,base,spec)*(.49+.69*night)*(1.-smoothstep(30.,50.,dist));
+    float pool=gray(lampPool);
+    poolRim=smoothstep(.003,.02,pool)*(1.-smoothstep(.04,.26,pool));
+  }
+  if(printed*(tone.x*(graze+poolRim)+tone.y*hatching)>.004)mesh=halftone(page,pageStep,dist);
+  if(grade.x>.001){
+    // Group the tones. Shade leans to one family of violet and blue
+    // whatever the wall is made of, and sunlight to one of peach.
+    float shade=(1.-clamp(brightness*1.7,0.,1.))*(1.-night)*grade.x*strength;
+    vec3 cool=mix(vec3(.50,.30,.80),vec3(.34,.34,.88),openSky*openSky);
+    cool=mix(cool,vec3(.72,.24,.62),.4*bounced*(1.-above));
+    float body=gray(lit);
+    // Shade is never grey or black: the darkest tones are lifted into
+    // the same violet.
+    lit=mix(lit,cool*body*2.05+lit*.22,.50*shade)+cool*.045*shade*(1.-.6*glass);
+    // Down between towers the shade is high in key: the road is a pale
+    // lavender under the open sky and the walls a lighter violet.
+    float canyonShade=clamp((night-mist.y)*5.,0.,1.)*shade;
+    lit+=mix(vec3(.05,.035,.09),vec3(.18,.15,.29),openSky*openSky)*canyonShade*(1.-.7*glass);
+    vec3 peach=vec3(1.22,.80,.56)*gray(lit);
+    lit=mix(lit,peach,.24*clamp(brightness,0.,1.)*grade.x*strength*(1.-.6*glass));
+  }
+  if(grade.y>.001){
+    // The edge of a cast shadow burns red before it turns violet.
+    float ember=sunny*4.*shadow*(1.-shadow)*smoothstep(.02,.2,face);
+    lit+=grade.y*ember*(base*.55+.2)*vec3(1.35,.22,.06);
+  }
+  if(glass>.5&&grade.z>.001&&glow<.3){
+    // Dark panes mirror the evening: a hot band toward the sun, blue
+    // overhead and the stepped shadow of the block across the street.
+    vec3 ray=reflect(-eye,N);
+    ray.xy+=(w.rg-.5)*.07;
+    vec2 az=ray.xz*inversesqrt(dot(ray.xz,ray.xz)+.0001);
+    float west=dot(az,normalize(sun.xz))*.5+.5;
+    west*=west;
+    vec3 low=mix(mix(vec3(.46,.47,.90),vec3(1.42,.60,.34),west),vec3(.15,.19,.46)+vec3(.34,.10,.05)*west,night);
+    vec3 high=mix(vec3(.20,.24,.58),vec3(.05,.07,.21),night);
+    float steps=floor(atan(ray.x,ray.z)*7.+floor(p.y*.035)*1.7);
+    float skyline=-.1+.2*fract(sin(steps*12.9898)*43758.5453);
+    vec3 mirror=mix(low,high,smoothstep(.02,.62,ray.y));
+    float blocks=1.-smoothstep(skyline-.012,skyline+.012,ray.y);
+    mirror=mix(mirror,mix(vec3(.14,.11,.34),vec3(.035,.045,.12),night)+.3*bounce,blocks*.8);
+    // Two broad bars of shine cross the wall and slide as we pass.
+    float bars=sin((page.x+.55*page.y)*.21+dot(eye.xz,vec2(N.z,-N.x))*5.+eye.y*3.);
+    mirror+=(.5*low+.1)*(.22*smoothstep(.72,.8,bars)+.12*smoothstep(-.96,-.9,-bars)*step(bars,-.9));
+    float glance=1.-clamp(dot(eye,N),0.,1.);
+    float amount=grade.z*(.5+.4*glance*glance)*mix(1.,.55,smoothstep(160.,520.,dist));
+    lit=mix(lit,mirror*(.74+.52*w.a),amount)+glints*.35*amount;
+  }
+  if(tone.x>.001&&mesh.z<.5){
+    // Dots where the light is glancing, growing toward the shade.
+    // A flat wall is one tone and stays clean. Dots belong to the
+    // turn of a tank, a pipe or a dome, where the light falls away.
+    float r=.5*sqrt(graze)*(1.-smoothstep(.22,.5,mesh.z));
+    float ink=tone.x*printed*(1.-smoothstep(r-mesh.z,r+mesh.z,mesh.x))*smoothstep(.01,.08,graze);
+    lit*=mix(vec3(1.),vec3(.66,.46,.62),.6*ink);
+  }
+  if(tone.y>.001&&mesh.z<.5){
+    // Lines across a cast shadow.
+    float weight=hatching;
+    float r=(.04+.1*weight)*(1.-smoothstep(.2,.5,mesh.z));
+    float ink=tone.y*printed*(1.-smoothstep(r-mesh.z,r+mesh.z,mesh.y))*smoothstep(.02,.2,weight);
+    lit*=mix(vec3(1.),vec3(.56,.5,.84),.3*ink);
+  }
+  if(tone.x>.001&&mesh.z<.5&&poolRim>.01){
+    // A pool of lamplight breaks into dots at its rim.
+    float r=.52*sqrt(poolRim)*(1.-smoothstep(.22,.5,mesh.z));
+    lampPool*=1.-.8*tone.x*printed*(1.-smoothstep(r-mesh.z,r+mesh.z,mesh.x));
+  }
+  lit+=lampPool;
   vec3 raw = base*(vec3(.52,.51,.53)*(.6+.64*openSky)+bright*facing*vec3(.85,.76,.65))+.012+glints*.57;
   lit=mix(raw,lit,paint);
   lit*=grip;

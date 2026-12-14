@@ -23,9 +23,9 @@ export function hooks(geo) {
     const fx = flat > .001 ? dir.x/flat : 0
     const fz = flat > .001 ? dir.z/flat : -1
     const pitch = limit(dir.y+.07,.85)
-    const run = 11+.43*speed-5*pitch+(power ? 3 : 0)
+    const run = 19+.5*speed-5*pitch+(power ? 3 : 0)
     const width = 6+.04*speed-2*pitch
-    const lift = 38+.17*speed+18*pitch+(power ? 7 : 0)
+    const lift = 31+.2*speed+18*pitch+(power ? 5 : 0)
     const reach = 94+speed*.36
     // A shallow line pulls the player into the wall during a fall.
     // Wait for headroom to swing under the attachment.
@@ -83,7 +83,7 @@ export function hooks(geo) {
       let cost = penalty + sq((ahead-run)/14) + sq((Math.abs(across)-width)/11)
         + sq((dy-lift)/22) + sq(Math.max(0,24-dy)/9)
         + sq(Math.max(0,7-ahead)/6) + sq(Math.max(0,5-Math.abs(across))/4)
-        + sq(Math.max(0,Math.sqrt(dx*dx+dz*dz)-dy*.7)/16)
+        + sq(Math.max(0,Math.sqrt(dx*dx+dz*dz)-dy*1.1)/16)
         + (across*side < 0 ? .35 : 0)
       const entry = pool[candidates.length] ??= {point:new Vector3(),cost:0}
       entry.point.set(ax,ay,az)

@@ -4,8 +4,8 @@ import { gamepad } from './input/gamepad.js'
 
 const shortcuts = {
   KeyP:'togglePause', Escape:'togglePause', Slash:'togglePause',
-  KeyM:'toggleSound', KeyB:'togglePaint', KeyN:'toggleNight',
-  KeyT:'toggleChallenge', KeyR:'reset', KeyV:'summit', KeyF:'fullscreen', KeyH:'hide'
+  KeyM:'toggleSound', KeyN:'toggleNight',
+  KeyR:'reset', KeyV:'reset', KeyF:'fullscreen', KeyH:'hide'
 }
 const actions = {
   KeyE:'grip', Space:'jump', KeyQ:'dive', ControlLeft:'dive', ControlRight:'dive'
@@ -44,8 +44,11 @@ export function controls(canvas, config) {
   function on(target, type, fn, options) {
     target.addEventListener(type, fn, { signal:abort.signal, ...options })
   }
-  const state = { paused:false, sound:false, paint:true, night:false, challenge:false, hide:false, boundary:false, summit:false }
-  state.stats = config.stats?.enabled
+  const state = { paused:false, sound:false, music:false, night:false, hide:false, boundary:false, summit:false,
+    board:false, quality:'auto' }
+  // The saved settings, so the first frame does not announce them.
+  state.sound = !!config.sound?.effects
+  state.music = !!config.sound?.music
   const keys = new Set()
   const jump = button(), grip = button(), dive = button()
   let gripWins = false
@@ -71,10 +74,18 @@ export function controls(canvas, config) {
       held[actions[code]]?.set(code, false)
       return
     }
+    const typing = e.isComposing || e.target.isContentEditable || e.target.matches?.('textarea, input, select')
+    // Tab opens and closes the leaderboard. Shift+Tab, and Tab in a text
+    // field, still move focus.
+    if (code === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !typing) {
+      e.preventDefault()
+      reset()
+      if (!e.repeat) invoke('leaderboard')
+      return
+    }
     // OS shortcuts can swallow keyup, particularly on macOS.
     if (code === 'Tab' || e.metaKey || e.altKey) return reset()
-    if (e.defaultPrevented || e.isComposing ||
-        e.target.isContentEditable || e.target.matches?.('textarea, input, select')) return
+    if (e.defaultPrevented || typing) return
     const command = shortcuts[code]
     if (e.ctrlKey && !code.startsWith('Control') && command) return
     if (code === 'Space' && e.target.matches?.('button')) return
@@ -106,8 +117,11 @@ export function controls(canvas, config) {
   function sync(next) {
     let dirty = false
     for (const key in state) {
-      if (next[key] === undefined || !!next[key] === state[key]) continue
-      state[key] = !!next[key]
+      if (next[key] === undefined) continue
+      // Every option is a switch except the graphics mode, which has a name.
+      const value = key === 'quality' ? next[key] : !!next[key]
+      if (value === state[key]) continue
+      state[key] = value
       dirty = true
       if (key === 'paused') {
         pointer.pauseChanged()
@@ -137,7 +151,11 @@ export function controls(canvas, config) {
       run:keys.has('ShiftLeft') || keys.has('ShiftRight') || pointer.run || pad.run,
       jump:jump.tick(), jumpDown:jump.value && !jumped,
       grip:swing, gripDown:swing && !gripped, gripUp:!swing && gripped,
-      dive:plunge && !(swing && gripWins)
+      dive:plunge && !(swing && gripWins),
+      // The swing button thrown sideways: -1 left, 1 right.
+      whip:pointer.whip,
+      // A thumb on the swing button aims the swing with the view.
+      aim:pointer.aiming
     }
   }
 
@@ -159,5 +177,5 @@ export function controls(canvas, config) {
     ui.dispose()
   }
 
-  return { read, look, reset, sync, get device(){return ui.device}, get hide() { return state.hide }, dispose }
+  return { read, look, reset, sync, menu:ui, get device(){return ui.device}, get hide() { return state.hide }, dispose }
 }

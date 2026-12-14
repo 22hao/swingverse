@@ -1,6 +1,6 @@
 import {DynamicDrawUsage,ShapeUtils,Vector2} from 'three'
 import {Batch} from '../../batch.js'
-import {afterHours,song} from '../../../sound/scene.js'
+import {afterHours,session} from '../../../sound/scene.js'
 
 // Shadow play behind the ground-glass sash. Each drawing is cut in the
 // same coordinates as the piano. Depth runs from the soundboard up to
@@ -11,7 +11,7 @@ const foil={kind:'zinc',color:0xffb057,glow:.95}
 const dusk={kind:'iron',color:0x60203a,glow:.83}
 const {sin,cos,PI,min}=Math
 const pulse=(a,d)=>Math.exp(-(a*a)/(d*d))
-const loop=song*.5
+const loop=session
 const cycle=t=>t-loop*Math.round(t/loop)
 
 function musicians(b) {

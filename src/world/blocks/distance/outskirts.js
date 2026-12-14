@@ -7,10 +7,17 @@ import { skylineBlock } from './skyline.js'
 import { distantAir } from './dissolve.js'
 import { slipways } from './slipways.js'
 import { vast } from './vast.js'
+import { annex } from '../../street/map.js'
 
 // Allow the whole orbit of the camera around a player at any edge.
 const borough={center:544,halfWidth:962,halfDepth:696,wall:941,end:1218,ceiling:530}
 const crossing={...borough,center:-27,halfDepth:1268}
+// The inland annex is a second walkable rectangle beyond the old boundary.
+const south={left:annex.avenues[0],right:annex.avenues.at(-1),end:annex.crossings.at(-1)}
+const inland=area=>{
+  const reach=south.end+28, top=area.center-area.halfDepth
+  return {...area,center:(top+reach)*.5,halfDepth:(reach-top)*.5,annex:south}
+}
 const center=n=>n===-1?-82.5:74*n-2
 
 // In a long view, skip the subpixel faces of the ironwork and railings.
@@ -70,7 +77,7 @@ function strip(ctx,material,pieces,near){
   }
 }
 
-function parcel(extent,b,k,n,tiles,near=false){
+function parcel(extent,b,k,n,tiles,near=false,row=n===17){
   const roll=rng(66411+73571*k+2611*n)
   // At the edge of town the grid gives way to the winding streets
   // beyond it. Keep the waterfront and nearby lanes straight.
@@ -78,11 +85,11 @@ function parcel(extent,b,k,n,tiles,near=false){
   const district=n*.19+k*.036
   const x=k*82+12+bend*(97*Math.sin(district)+15*Math.sin(k*.56+n*.16))
   const z=center(n)+bend*(69*Math.cos(k*.224+n*.098)+12*Math.sin(k*.15-n*.48))
-  const yaw=near ? n===17 ? Math.PI:-Math.sign(k)*Math.PI*.5 :
+  const yaw=near ? row ? Math.PI:-Math.sign(k)*Math.PI*.5 :
     bend*(.21*Math.cos(district)+.091*Math.sin(k*.52+n*.11))
   const site=lot(b,x,z,yaw,roll,extent)
   b.push(x,0,z,yaw)
-  if(near)avenue(b,site,k,n,tiles)
+  if(near)avenue(b,site,k,n,tiles,row)
   else skylineBlock(site,k,n)
   b.pop()
 }
@@ -95,7 +102,7 @@ function paving(b,x1,x2,z1,z2){
 export function outskirts(ctx,atlas,washes,tiles){
   const material=distanceLight(ctx,atlas,washes,tiles)
   const skyline=distantAir(ctx)
-  const place=parcel.bind(null,ctx.crossing===true?crossing:borough)
+  const place=parcel.bind(null,inland(ctx.crossing===true?crossing:borough))
   const banks=vast(ctx,material,skyline)
   for(const dir of [-1,0,1]){
     const row=[],district=[]
@@ -114,10 +121,20 @@ export function outskirts(ctx,atlas,washes,tiles){
         if(n===17)paving(b,12+dir*943,12+dir*1004,1280,c)
       })
     }else{
-      for(let k=-12;k<=12;k++)row.push(b=>place(b,k,17,tiles,true))
+      // The annex pushes the last row inland between two of the avenues
+      // and turns a column of fronts to face it on either side.
+      const {west,east,north,south:last,bottom}=annex
+      for(let k=-12;k<=12;k++){
+        if(k<west||k>east)row.push(b=>place(b,k,17,tiles,true))
+        else row.push(b=>place(b,k,last+1,tiles,true,true))
+      }
+      for(const k of [west-1,east+1])for(let n=north+1;n<=last;n++){
+        row.push(b=>place(b,k,n,tiles,true,false))
+      }
       for(let k=-11;k<=11;k++)district.push(b=>{
-        paving(b,-29+k*82,53+k*82,1280,2995)
-        for(let n=18;n<=40;n++)place(b,k,n)
+        const beside=k===west-1||k===east+1, within=k>=west&&k<=east
+        paving(b,-29+k*82,53+k*82,beside||within?bottom:1280,2995)
+        for(let n=within?last+2:beside?last+1:18;n<=40;n++)place(b,k,n)
       })
     }
     banks.push(strip(ctx,material,row,true),strip(ctx,material,district,false))

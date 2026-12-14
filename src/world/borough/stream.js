@@ -22,7 +22,7 @@ function prepare(group,until) {
     emit(b,item)
     if (b.indexCount>start) sections.push({start,end:b.indexCount,from:v,to:b._count,range:item.range,on:false})
     drawn+=b.indexCount-start
-    if (drawn>=1200 && until!==Infinity) {
+    if (drawn>=300 && until!==Infinity) {
       if (performance.now()>=until) return
       drawn=0
     }
@@ -184,9 +184,11 @@ export function stream(ctx,blocks,materials,prefix='Borough') {
     for (const group of lot.groups) group.parts=group.draft=null
   }
   return (eye,sight)=>{
+    // The quality setting shortens how far away detail is drawn.
+    const k=ctx.quality?.detail??1
     // On the opposite bank keep the silhouette but retire the entire
     // set of local ornaments until a camera approaches the waterfront.
-    if (!inRange(area,eye,limit)) {
+    if (!inRange(area,eye,(limit-84)*k+84)) {
       if (asleep) return
       for (const lot of lots) sleep(lot)
       for (const layer of layers.values()) layer.flush(true)
@@ -201,14 +203,14 @@ export function stream(ctx,blocks,materials,prefix='Borough') {
     last.copy(eye)
     for (const lot of lots) {
       const distance=lot.box.distanceToPoint(eye)
-      if (distance>lot.range+84) {
+      if (distance>lot.range*k+84) {
         sleep(lot)
         continue
       }
       lot.awake=true
-      const mask=distance<=lot.range+24?sight.mask(lot.box):-1
+      const mask=distance<=lot.range*k+24?sight.mask(lot.box):-1
       for (const group of lot.groups) {
-        const d=distance-group.range
+        const d=distance-group.range*k
         if (d>84) {
           group.parts=group.draft=null
           continue
@@ -225,7 +227,8 @@ export function stream(ctx,blocks,materials,prefix='Borough') {
       else queue.sort((a,b)=>a.margin-b.margin)
       const until=performance.now()+(queue[0].margin<17?1.1:.52)
       for (const group of queue) {
-        if (cut && group.visible) prepare(group,Infinity)
+        // Only a group already in range shows parts in this shot.
+        if (cut && group.visible && group.margin<=0) prepare(group,Infinity)
         else {
           if (performance.now()>=until) break
           prepare(group,until)
@@ -236,7 +239,7 @@ export function stream(ctx,blocks,materials,prefix='Borough') {
     for (const group of nearby) {
       if (!group.parts) continue
       for (const part of group.parts) {
-        if (inRange(part.box,eye,part.range) && sight.visible(part.box,group.mask))
+        if (inRange(part.box,eye,part.range*k) && sight.visible(part.box,group.mask))
           layers.get(part.name).add(part)
       }
     }

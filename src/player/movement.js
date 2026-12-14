@@ -3,6 +3,7 @@ import { acrobat } from './acrobat.js'
 import { windup, setWeight, sweep } from './windup.js'
 import { repertoire } from './performance.js'
 import { tightrope, leaveCable, perch, footing, counterpoise, reach } from './balance.js'
+import { landingOf } from './phases.js'
 import { V, Y, Z, PI, TAU, sin, cos, abs, min, max, sqrt, smooth, sat, mix } from './atelier.js'
 
 const clamp = T.MathUtils.clamp
@@ -805,6 +806,30 @@ export function movement({table,root,uniforms,feet,eyes}) {
     }
   }
   let previousYaw,previousSpeed,strideSpeed,cycle=0,move=0,run=0,dash=0,steer=0,lean=0,lastMove=0
+  // A roll or a three-point landing replaces the whole figure for a moment.
+  // Keep the stride running underneath, so the shoes are in step when the
+  // figure is handed back.
+  const whole=table.bones.map(b=>({b,q:Q(),p:V()}))
+  let stunt=null,stuntAge=0,stuntSide=1,stuntTravel=0,stuntDepth=0,skid=0,rolled=false,paced=false
+  const stageLook=new T.Vector4(),stageMotion=new T.Vector4()
+  function threePoint(weight,rise) {
+    if(weight>=1) return fly.threePoint(stuntAge,stuntSide,stuntDepth,rise)
+    for(let i=0;i<whole.length;i++) {
+      const {b,q,p}=whole[i]
+      q.copy(b.quaternion)
+      p.copy(b.position)
+    }
+    stageLook.copy(uniforms.look.value)
+    stageMotion.copy(uniforms.motion.value)
+    fly.threePoint(stuntAge,stuntSide,stuntDepth,rise)
+    for(let i=0;i<whole.length;i++) {
+      const {b,q,p}=whole[i]
+      b.quaternion.slerp(q,1-weight)
+      b.position.lerp(p,1-weight)
+    }
+    uniforms.look.value.lerp(stageLook,1-weight)
+    uniforms.motion.value.lerp(stageMotion,1-weight)
+  }
   let traveling=false,stopSide=1,brace=0,arrival=0
   function park(leg) {
     const {target,yaw}=beam ? perch(beam,leg.side,stopSide) : stance(leg.side,stopSide)
@@ -846,6 +871,7 @@ export function movement({table,root,uniforms,feet,eyes}) {
   }
   return function update(t,dt,travelSpeed,reset=false,action) {
     const next=action?.mode??'ground'
+    feet.act=null
     const inAir=next!=='ground' && next!=='land'
     const landing=next==='land'
     const begin=reset || previousYaw===undefined
@@ -854,6 +880,30 @@ export function movement({table,root,uniforms,feet,eyes}) {
     const takeoff=!begin && !airborne && traveling ? supportLeg(legs,feet) : 0
     const beat=rig.beat=perform(t,dt,travelSpeed,begin,action,takeoff)
     if(touch) impact=contact(action,beat,travelSpeed)
+    // Hand the figure back from a finished roll through a short blend.
+    if(stunt && (begin || inAir || stunt==='roll' && stuntAge<0)) {
+      if(!begin && !inAir) blend=transition(t-dt,true,.19,null,0)
+      stunt=feet.stunt=null
+    }
+    // One slide the motor rolls out is one roll, however long it lasts.
+    const sliding=!inAir && action?.move==='roll'
+    if(begin || !sliding) rolled=false
+    if(touch && !begin && !beam) {
+      const kind=sliding ? 'roll' : landingOf(action.impact??0,travelSpeed)
+      if(kind==='roll' || kind==='three') {
+        stunt=feet.stunt=kind
+        stuntAge=stuntTravel=0
+        stuntDepth=smooth(30,58,action.impact??0)
+        paced=false
+      }
+    } else if(!stunt && sliding && !rolled && !begin) {
+      stunt=feet.stunt='roll'
+      stuntAge=stuntTravel=stuntDepth=0
+      stuntSide=stopSide
+      paced=false
+      blend=transition(t-dt,true,.1,null,0)
+    }
+    if(sliding && stunt==='roll') rolled=paced=true
     if(begin) blend=hop=null
     else if(airborne!==inAir || touch) {
       const launch=next==='jump' ? beat : null
@@ -868,7 +918,7 @@ export function movement({table,root,uniforms,feet,eyes}) {
       // Carry the whole pose through contact if neither sole is in reach.
       const gap=touch && airborne && beat.origin==='release' ? min(feet[0].y,feet[1].y)-previousRoot.y : 0
       const catchUp=gap>.14
-      blend=transition(t-dt,inAir||catchUp,catchUp ? .096+.126*smooth(.2,1.6,gap) : span,launch,coil)
+      blend=transition(t-dt,inAir||catchUp||!!stunt,catchUp ? .096+.126*smooth(.2,1.6,gap) : stunt ? .085 : span,launch,coil)
     }
     if(touch) {
       const along=V(sin(root.rotation.y),0,cos(root.rotation.y))
@@ -876,6 +926,7 @@ export function movement({table,root,uniforms,feet,eyes}) {
       // A ledge can interrupt a swing before she has time to set up for
       // landing. If the other leg is already out in front, land on it.
       lead=beat.count && abs(separation)<.24 ? beat.touch : separation>=0 ? 1 : -1
+      stuntSide=lead
       const pelvis=joints.hip
       // A very short hop can resolve in a single physics tick. Recover from
       // the existing stride in this case, without snapping to a wider stance.
@@ -888,9 +939,14 @@ export function movement({table,root,uniforms,feet,eyes}) {
       } : null
     }
     mode=next
-    const slide=landing ? impact.brake*(1-smooth(.058,.331,age)) : 0
-    const sink=landing ? impact.force*(.27+.73*smooth(0,impact.time,age))*
-      (1-smooth(impact.time,impact.recover,age)) : 0
+    // A fast stop the motor calls for rides the same braking legs as a
+    // landing that arrives too quickly, for as long as the motor holds it.
+    const braking=!inAir && action?.move==='skid' ? 1 : 0
+    skid=begin ? braking : damp(skid,braking,braking>skid ? 26 : 9,dt)
+    if(skid<.002) skid=0
+    const slide=max(landing ? impact.brake*(1-smooth(.058,.331,age)) : 0,skid)
+    const sink=max(landing ? impact.force*(.27+.73*smooth(0,impact.time,age))*
+      (1-smooth(impact.time,impact.recover,age)) : 0,.56*skid)
     const catchArm=landing ? impact.force*(.58+.42*smooth(0,impact.time+.009,age))*
       (1-smooth(impact.time+.025,min(.35,impact.recover+.033),age)) : 0
     const speed=inAir ? 0 : clamp(travelSpeed,0,topSpeed)
@@ -1071,7 +1127,7 @@ export function movement({table,root,uniforms,feet,eyes}) {
     if(landing) {
       center.x+=.044*lead*sink
       center.y-=(.284-.131*run+.066*slide+impact.depth)*sink
-    }
+    } else if(skid) center.y-=.21*skid
     if(landing && touchPose) {
       const carry=1-smooth(0,.084,age)
       center.lerp(touchPose.position,carry)
@@ -1175,6 +1231,12 @@ export function movement({table,root,uniforms,feet,eyes}) {
       rollBody=mix(rollBody,ready.lead*.163,ready.fold)
     }
     if(curb)pitch+=curb.lean
+    if(skid) {
+      // Sit back against the slide, shoulders square across the travel.
+      pitch-=.31*skid
+      yawBody-=.34*lead*skid
+      rollBody+=.09*lead*skid
+    }
     const chest=aim(pitch,yawBody,rollBody)
     pose('spine_01',aim(pitch*.86,mix(hipYaw,yawBody,.43),.61*rollBody))
     pose('spine_02',aim(pitch*.92,mix(hipYaw,yawBody,.83),.86*rollBody))
@@ -1195,7 +1257,28 @@ export function movement({table,root,uniforms,feet,eyes}) {
       uniforms.look.value.w=mix(uniforms.look.value.w,-.86,catchArm)
       uniforms.motion.value.y=mix(uniforms.motion.value.y,sin(age*27-2.9),catchArm)
     }
+    if(stunt) {
+      stuntAge+=dt
+      stuntTravel+=speed*dt
+      feet.contact=0
+      if(stunt==='roll') {
+        // Turn with the ground covered. In place, finish on the clock.
+        // The motor's slide lasts .62 s and the roll is spread over it.
+        const u=paced ? stuntAge/.62 : max(stuntAge/.64,min(stuntTravel/2.9,stuntAge/.36))
+        fly.tumble(u,stuntSide)
+        if(u>=1) {
+          stuntAge=-1
+          feet.contact=stuntSide
+        }
+      } else {
+        const rise=smooth(.4,.74,stuntAge)
+        const weight=(1-smooth(.62,.8,stuntAge))*(1-smooth(1.4,3.6,speed))
+        if(weight<=0) stunt=feet.stunt=null
+        else threePoint(weight,rise)
+      }
+    }
     if(inAir) fly(t,dt,travelSpeed,begin||!airborne,action)
+    feet.act=stunt || (skid>.3 ? 'skid' : inAir ? fly.turn || action.move || null : null)
     if(blend && !blend(t)) blend=null
     if(hop && (!inAir || !hop(root,joints.hip.b.position,dt,next)))hop=null
     airborne=inAir

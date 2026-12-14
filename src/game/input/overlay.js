@@ -1,10 +1,10 @@
 import './controls.css'
-import { icon, ring } from './ink.js'
+import { icon, ring, credit } from './ink.js'
 
 const key = text => '<kbd>'+text+'</kbd>'
 const control = (name, keys) => '<dt>'+name+'</dt><dd>'+keys+'</dd>'
 const config = (action, label, glyph, code='') => `
-  <button data-do="${action}" type="button" aria-keyshortcuts="${code === 'Esc'?'Escape':code}">
+  <button data-do="${action}" type="button"${code ? ` aria-keyshortcuts="${code === 'Esc'?'Escape':code}"` : ''}>
     ${icon(glyph)}<span>${label}</span>${code ? key(code) : ''}
   </button>`
 const touch = (role, label) => `
@@ -23,14 +23,14 @@ function markup() {
           <span>${key('Space')} Jump</span>
           <span>${key('Q')} Dive</span>
           <span>${key('Click')} <i>or drag</i> to look</span>
-          <span class="summit-key">${key('V')} To Summit</span>
+          <span class="summit-key">${key('R')} Restart</span>
           <span>${key('Esc')} Controls</span>
         </div>
-        <div class="thumbs">Hold ${icon('grip')} to swing<span> · Drag to aim</span> · ${icon('pause')} for Summit</div>
+        <div class="thumbs">Hold ${icon('grip')} to swing<span> · Drag to aim</span> · ${icon('pause')} for Restart</div>
         <div class="gamepad">
           <span>${key('A')} Jump</span>
           <span>${key('RT')} Hold to swing</span>
-          <span>${key('Menu')} <i>Controls &amp;</i> Summit</span>
+          <span>${key('Menu')} <i>Controls &amp;</i> Restart</span>
         </div>
       </div>
       <div class="pad">
@@ -39,6 +39,7 @@ function markup() {
       </div>
       <button class="pause" type="button" data-do="togglePause" aria-label="Pause and show controls"
               aria-keyshortcuts="P Escape" aria-haspopup="dialog">${ring}${icon('pause')}</button>
+      <button class="race-chip" type="button" data-do="reset" aria-label="Restart on the summit">${ring}${icon('flag')}</button>
       <output></output>
     </div>
     <dialog aria-labelledby="pause-title">
@@ -52,6 +53,7 @@ function markup() {
             ${control('Move / Jump',key('WASD')+' / '+key('Space'))}
             ${control('Walk / Sprint','Hold '+key('C')+' / '+key('Shift'))}
             ${control('Swing / Dive','Hold '+key('E')+' / '+key('Q'))}
+            ${control('Zip / Corner',key('Space')+' in air / '+key('E')+' + '+key('A')+key('D'))}
             ${control('Look','Click, drag or arrows')}
             ${control('Zoom','Scroll wheel')}
             ${control('Hide controls',key('H'))}
@@ -60,6 +62,7 @@ function markup() {
             ${control('Walk / Run','Push left stick farther')}
             ${control('Jump / Dive',icon('jump')+' / '+icon('dive'))}
             ${control('Swing','Hold '+icon('grip')+' + drag to aim')}
+            ${control('Zip / Corner',icon('jump')+' in air / flick '+icon('grip'))}
             ${control('Look','Drag on the right')}
             ${control('Zoom','Pinch above the sticks')}
           </dl>
@@ -67,6 +70,7 @@ function markup() {
             ${control('Move / Run','Left stick / '+key('LT'))}
             ${control('Jump / Dive',key('A')+' / '+key('B'))}
             ${control('Swing','Hold '+key('RT'))}
+            ${control('Zip / Corner',key('A')+' in air / '+key('RT')+' + stick')}
             ${control('Look','Right stick')}
             ${control('Zoom',key('LB')+' / '+key('RB'))}
             ${control('Choose / Back','D-pad · '+key('A')+' / '+key('B'))}
@@ -74,17 +78,17 @@ function markup() {
           <p>Move into walls to climb.<br>Release on the upswing to soar.</p>
         </div>
         <div class="options">
-          ${config('toggleSound','Sound off','muted','M')}
+          ${config('board','Leaderboard','trophy','Tab')}
+          ${config('toggleEffects','Sound on','sound','M')}
+          ${config('toggleMusic','Music on','music')}
           ${config('toggleNight','Sunset','sun','N')}
-          ${config('togglePaint','Painted','paint','B')}
+          ${config('reset','Restart','reset','R')}
+          ${config('quality','Auto graphics','gauge')}
           ${config('fullscreen','Fullscreen','full','F')}
-          ${config('reset','To Studio','reset','R')}
-          ${config('summit','To Summit','summit','V')}
-          ${config('toggleChallenge','Challenge','flag','T')}
-          ${config('toggleStats','Play stats','stats')}
         </div>
-        <small class="sharing" id="sharing">Play stats count active time and actions with a random 90-day browser ID.</small>
+        ${credit}
       </article>
+      <article class="race" tabindex="-1" hidden></article>
     </dialog>`
 }
 
@@ -94,14 +98,12 @@ export function overlay(on, state, invoke) {
   root.innerHTML = markup()
   const get = query => root.querySelector(query)
   const menu = get('dialog'), pad = get('.pad'), cue = get('.cue')
-  const summitKey = cue.querySelector('.summit-key')
   const output = get('output'), base = get('.stick'), knob = get('.stick i')
   const swing = get('[data-hold="grip"] svg:last-child')
-  const resetLabel = get('[data-do="reset"] span')
   const full = get('[data-do="fullscreen"]')
   const initial = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys'
   let mode = initial
-  let lastSound = state.sound, hidden = state.hide, fade, summit = false, shown = false
+  let lastSound = state.sound || state.music, hidden = state.hide, fade, summit = false, shown = false
   const notice = () => {
     output.textContent = state.boundary ? 'City limit · Turn back' : ''
   }
@@ -120,15 +122,25 @@ export function overlay(on, state, invoke) {
     const active = !!(document.fullscreenElement || document.webkitFullscreenElement)
     option('fullscreen',active,active?'Windowed':'Fullscreen',active?'exit':'full')
   }
-  const challenge = get('[data-do="toggleChallenge"]')
-  const stats = get('[data-do="toggleStats"]')
-  stats.setAttribute('aria-describedby','sharing')
-  get('.sharing').hidden = stats.hidden = state.stats===undefined
-  if (document.fullscreenEnabled || document.webkitFullscreenEnabled) challenge.classList.toggle('wide',stats.hidden)
-  else {
-    full.hidden = true
-    full.after(challenge)
-    stats.classList.add('wide')
+  const grade = get('[data-do="quality"] span')
+  const leaders = get('[data-do="board"]')
+  const pauseCard = get('article'), raceCard = get('article.race')
+  let raceKeys = null
+  full.hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled)
+  // The leaderboard, when there is one, leads the options across the full
+  // width. Whichever option is left alone on a row below takes it too.
+  function arrange() {
+    leaders.hidden = !state.board
+    leaders.classList.add('wide')
+    const rest = [...get('.options').children].filter(b=>!b.hidden && b !== leaders)
+    rest.forEach((b,i)=>b.classList.toggle('wide',i === rest.length-1 && rest.length%2 === 1))
+  }
+  arrange()
+  // The dialog shows the pause card, or the race's results and leaderboard.
+  function view(name) {
+    raceCard.hidden = name !== 'race'
+    pauseCard.hidden = !raceCard.hidden
+    if (name === 'menu' && menu.open) leaders.focus()
   }
   on(document,'fullscreenchange',showFull)
   on(document,'webkitfullscreenchange',showFull)
@@ -160,7 +172,6 @@ export function overlay(on, state, invoke) {
     get('.play').hidden = state.hide || state.paused
     if (summit !== state.summit) {
       summit = state.summit
-      summitKey.innerHTML = key('V') + (summit ? ' Retry' : ' To Summit')
       if (summit && !shown && !state.hide && !state.paused) {
         cue.hidden = false
         cue.classList.remove('done')
@@ -178,25 +189,27 @@ export function overlay(on, state, invoke) {
       else {
         menu.close()
         if (root.contains(document.activeElement)) document.activeElement.blur()
+        view('menu')
       }
     }
-    const {sound,night,paint,challenge} = state
-    option('toggleSound',sound,sound?'Sound on':'Sound off',sound?'sound':'muted')
+    if (leaders.hidden === state.board) arrange()
+    const {sound,music,night} = state
+    option('toggleEffects',sound,sound?'Sound on':'Sound off',sound?'sound':'muted')
+    option('toggleMusic',music,music?'Music on':'Music off',music?'music':'quiet')
     option('toggleNight',night,night?'Dusk':'Sunset',night?'moon':'sun')
-    option('togglePaint',paint,paint?'Painted':'Base',paint?'paint':'base')
-    option('toggleChallenge',challenge,challenge?'End run':'Challenge','flag')
-    if(!stats.hidden)option('toggleStats',state.stats,state.stats?'Stats on':'Stats off','stats')
-    resetLabel.textContent = challenge?'Retry':'To Studio'
+    // Auto picks the level from frame times. High and Low hold it.
+    grade.textContent = state.quality[0].toUpperCase()+state.quality.slice(1)+' graphics'
     if (fade && (state.boundary || state.paused || state.hide)) {
       clearTimeout(fade)
       fade = null
     }
     if (!fade) notice()
-    if (lastSound !== sound) {
-      lastSound = sound
+    // M switches sound and music together.
+    if (lastSound !== (sound || music)) {
+      lastSound = sound || music
       if (!state.paused && !state.hide && !state.boundary) {
         cue.hidden = true
-        output.textContent = sound?'Sound on':'Sound off'
+        output.textContent = lastSound?'Sound on':'Sound off'
         clearTimeout(fade)
         fade = setTimeout(()=>{ fade=null; notice() },1300)
       }
@@ -218,14 +231,15 @@ export function overlay(on, state, invoke) {
     if (mode === 'controller') activity(initial)
   }
   function navigate(step) {
-    const buttons = [...menu.querySelectorAll('button:not([hidden])')]
+    if (!raceCard.hidden) return raceKeys?.(step)
+    const buttons = [...pauseCard.querySelectorAll('button:not([hidden])')]
     const i = Math.max(0,buttons.indexOf(document.activeElement))
     if (!step) return buttons[i].click()
     if (Math.abs(step) === 1) {
       buttons[(i+step+buttons.length)%buttons.length].focus()
       return
     }
-    // Follow the visible rows even when Challenge takes Fullscreen's place.
+    // Follow the visible rows, whichever options this browser shows.
     const rows = [[buttons[0]]]
     for (const button of buttons.slice(1)) {
       if (rows.length === 1 || rows.at(-1)[0].offsetTop !== button.offsetTop) rows.push([])
@@ -260,6 +274,7 @@ export function overlay(on, state, invoke) {
     root.remove()
   }
   update()
-  return {pad, update, fullscreen, activity, stick, aim, press, navigate, unplug, dispose,
+  return {pad, update, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view,
+    raceCard, set raceKeys(fn){raceKeys=fn},
     get device(){return mode==='controller'?'gamepad':mode==='touch'?'touch':'keyboard'}}
 }

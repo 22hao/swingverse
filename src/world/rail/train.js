@@ -15,7 +15,7 @@ function metal(batch) {
 // Select coaches per view, keeping all the bodywork in one draw. The two
 // trains that can meet at a station share every vertex, but each keeps its
 // own index list. Change that list only at a carriage boundary.
-function selector(master,cuts,direction) {
+function selector(master,cuts,direction,y) {
   const array=master.index.array, count=cuts.length-1
   const g=new BufferGeometry()
   for(const key in master.attributes)g.setAttribute(key,master.attributes[key])
@@ -26,8 +26,8 @@ function selector(master,cuts,direction) {
     let dirty=false
     for(let i=0;i<count;i++) {
       const centre=x+direction*pitch*((count-1)*.5-i)
-      bounds.min.set(centre-9.43,railY-.01,z-1.635)
-      bounds.max.set(centre+9.43,railY+3.64,z+1.635)
+      bounds.min.set(centre-9.43,y-.01,z-1.635)
+      bounds.max.set(centre+9.43,y+3.64,z+1.635)
       const level=!frustum.intersectsBox(bounds)?0:bounds.distanceToPoint(p)<57?2:1
       if(state[i]!==level) {
         dirty=true
@@ -57,7 +57,7 @@ function selector(master,cuts,direction) {
   return {geometry:g,cull}
 }
 
-export function model(line,stops) {
+export function model(line,stops,y=railY) {
   const { vx,cars } = services[line]
   const direction = Math.sign(vx)
   const bare=new Batch(), print=new Batch(), glass=new Batch(), detail=new Batch(), far=new Batch()
@@ -77,7 +77,7 @@ export function model(line,stops) {
     cut[2]+=bare.indexCount+print.indexCount
   }
   return {
-    select:()=>selector(body,cuts,direction),
+    select:()=>selector(body,cuts,direction,y),
     glass:glass.geometry(),far:far.geometry(),spill:spill(cars.length,direction)
   }
 }

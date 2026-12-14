@@ -104,7 +104,7 @@ function observe(){
 
 async function checkDelivery(page,main,responses){
   const html=await main.text()
-  assert.match(html,/<title>2\.5D<\/title>/)
+  assert.match(html,/<title>swing city<\/title>/)
   assert.doesNotMatch(html,/\/scene\/|\.(?:glb|gltf|bin|fbx)\b/i)
   assert.equal(main.headers()['x-content-type-options'],'nosniff')
   const downloaded=responses.filter(res=>blocks.includes(pathOf(res)))
@@ -120,7 +120,7 @@ async function checkDelivery(page,main,responses){
     // P-256 public point, IV and authentication tag add 65 + 12 + 16 bytes.
     assert.equal((await res.body()).length,sizes.get(pathOf(res))+93)
   }
-  assert.equal(responses.filter(r=>pathOf(r).endsWith('.mp3')).length,0,'Audio was fetched before opt-in')
+  assert.equal(responses.filter(r=>pathOf(r).endsWith('.mp3')).length,0,'Audio was fetched before the first input')
   if(edge){
     assert.equal(await page.locator('script[src^="https://static.cloudflareinsights.com/beacon.min.js"]').count(),1)
     assert.equal(responses.filter(r=>isBeacon(new URL(r.url()))).length,1)
@@ -170,7 +170,8 @@ async function screen(page,name){
 }
 
 const eye=page=>page.evaluate(()=>qa.eye)
-const option=(page,name)=>page.locator('dialog [data-do="'+name+'"]')
+// The pause menu's own options, not the race card's buttons in the same dialog.
+const option=(page,name)=>page.locator('dialog article:not(.race) [data-do="'+name+'"]')
 async function pressed(page,name,value){
   assert.equal(await option(page,name).getAttribute('aria-pressed'),String(value),name)
 }
@@ -196,39 +197,166 @@ async function diveAfterJump(page,startHeight,down,up){
   }finally{await up()}
 }
 
-async function readyTrial(page){
-  await page.locator('.ink-route').waitFor()
-  await pressed(page,'toggleChallenge',true)
-  const progress=await page.locator('.ink-route .total').textContent()
-  assert.match(progress,/^0\s*\/\s*(12|16)$/)
-  assert.equal(await page.locator('time').textContent(),'0:00.00')
-  return progress
+const onSummit=page=>page.waitForFunction(()=>qa.eye[1]>459)
+
+// The moves that have no button of their own. A second tap of Jump in
+// mid-air is a web zip, which a standing jump alone could never match
+// for ground covered. The held swing button thrown to one side asks
+// for a corner swing, and says so on the button until the thumb comes
+// most of the way back. A thumb that lands just off a button, as one
+// does when playing by feel, still presses it.
+async function moves(page,send,home,jump,grip){
+  const settled=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())))
+  const off={...jump,x:jump.x-42}
+  await send('touchStart',off)
+  await page.locator('[data-hold="jump"].down').waitFor()
+  await send('touchEnd')
+  // Well clear of the roof, where a second tap can no longer be a jump.
+  await page.waitForFunction(y=>qa.eye[1]>y+3.6,home[1])
+  await send('touchStart',jump)
+  await send('touchEnd')
+  await page.waitForFunction(([x,,z])=>Math.hypot(qa.eye[0]-x,qa.eye[2]-z)>12,home)
+  const low={...grip,y:grip.y+56}
+  await send('touchStart',low)
+  await page.locator('[data-hold="grip"].down').waitFor()
+  assert.equal(await page.locator('.pad .down').count(),1,'A touch below the swing button pressed something else')
+  assert.equal(await page.locator('[data-hold="grip"].thrown').count(),0,'Swing button thrown at rest')
+  await send('touchMove',{...low,x:low.x+52})
+  await page.locator('[data-hold="grip"].down.thrown').waitFor()
+  await send('touchMove',{...low,x:low.x+33})
+  await settled()
+  assert.equal(await page.locator('[data-hold="grip"].thrown').count(),1,'Throw ended before the thumb came back')
+  await send('touchMove',{...low,x:low.x+20})
+  await page.locator('[data-hold="grip"].thrown').waitFor({state:'detached'})
+  await send('touchMove',{...low,x:low.x+52})
+  await page.locator('[data-hold="grip"].down.thrown').waitFor()
+  await send('touchMove',{...low,y:low.y-52})
+  await page.locator('[data-hold="grip"].thrown').waitFor({state:'detached'})
+  await send('touchMove',{...low,x:low.x-52})
+  await page.locator('[data-hold="grip"].down.thrown').waitFor()
+  await send('touchEnd')
+  assert.equal(await page.locator('.pad .down,.pad .thrown').count(),0)
+  await page.locator('.pause').tap()
+  await option(page,'reset').tap()
+  await page.waitForFunction(([x,,z])=>Math.hypot(qa.eye[0]-x,qa.eye[2]-z)<.5,home)
 }
 
+// The race starts by leaving the summit roof. No key starts the clock: R only
+// puts the player back on the tower, facing the course.
 async function trial(page){
   const press=key=>page.keyboard.press(key)
-  const start=await eye(page)
-  await press('t')
-  const initial=await readyTrial(page)
-  const first=initial.replace(/^0/,'1')
+  await press('r')
+  await onSummit(page)
+  assert(await page.locator('.ink-route .watch').isHidden(),'Clock shown before the start ring')
+  assert.equal(await option(page,'race').count(),0,'R is the one way back to the summit')
+  await page.keyboard.down('w')
   await page.keyboard.down('e')
   try{
-    await page.waitForFunction(text=>document.querySelector('.ink-route .total').textContent===text,first)
+    await page.locator('.ink-route .watch').waitFor()
+    await page.waitForFunction(()=>/^0 \/ \d+$/.test(document.querySelector('.ink-route .total').textContent))
+    await page.waitForFunction(()=>qa.eye[1]<440)
     const flying=await eye(page)
-    assert(flying[2]<start[2]-18 && flying[1]>start[1]+1,'Expected airborne forward travel')
-  }finally{await page.keyboard.up('e')}
-  assert.notEqual(await page.locator('time').textContent(),'0:00.00')
+    assert(flying[2]<290,'Expected a leap off the summit towards the river')
+  }finally{
+    await page.keyboard.up('e')
+    await page.keyboard.up('w')
+  }
+  assert.notEqual(await page.locator('.ink-route time').textContent(),'0:00.00')
   await pause(page)
   await page.locator('.ink-route').waitFor({state:'hidden'})
+  assert.equal(await option(page,'board').locator('kbd').textContent(),'Tab')
+  assert.equal(await option(page,'reset').locator('span').textContent(),'Restart')
+  // During a run R restarts it: back on the tower, the clock waiting for the ring.
   await press('r')
-  await page.waitForFunction(()=>!document.querySelector('dialog').open &&
-    document.querySelector('time').textContent==='0:00.00')
-  assert.equal(await readyTrial(page),initial,'Retry changed the course')
-  await press('t')
-  await page.locator('.ink-route').waitFor({state:'hidden'})
-  await pressed(page,'toggleChallenge',false)
-  assert(Math.hypot(...(await eye(page)).map((v,i)=>v-start[i]))<.15,'Reset missed the initial camera')
-  log('Keyboard swing through checkpoint '+first+', timer, pause, retry and free roam passed')
+  await page.waitForFunction(()=>!document.querySelector('dialog').open&&qa.eye[1]>459)
+  await page.locator('.ink-route .watch').waitFor({state:'hidden'})
+  log('Start ring, two rings by keyboard, timer, pause and restart passed')
+}
+
+// Link previews read the static HTML only: a large image, and on X a card
+// that plays the page in a frame. Framed, the page waits for a tap before
+// loading the game.
+async function checkShare(){
+  const page=await browser.newPage({viewport:{width:600,height:315},serviceWorkers:'block'})
+  try{
+    const metas=async path=>{
+      const response=await page.request.get(new URL(path,root).href,{maxRedirects:0})
+      assert.equal(response.status(),200,path)
+      const html=await response.text(),tags={}
+      for(const [,key,content] of html.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]*)">/g))tags[key]=content
+      tags.canonical=html.match(/<link rel="canonical" href="([^"]+)">/)?.[1]
+      assert.match(html,/<title>swing city<\/title>/,path)
+      return tags
+    }
+    const home=await metas('/')
+    const origin=new URL(home['og:url']).origin
+    assert.match(origin,/^https:\/\/[^/]+$/,'Share origin '+origin)
+    {
+      const tags=home,path='/'
+      for(const key of ['description','og:title','og:description','og:type','og:image:alt','twitter:title',
+        'twitter:description','twitter:image:alt'])assert(tags[key],path+' '+key)
+      assert.equal(tags['og:title'],'swing city')
+      assert.equal(tags['og:type'],'website')
+      assert.equal(tags['og:image:width'],'1200')
+      assert.equal(tags['og:image:height'],'630')
+      assert.equal(tags['twitter:card'],'player')
+      assert.equal(tags.canonical,origin+'/')
+      assert.equal(tags['og:url'],origin+'/')
+      for(const key of ['og:image','twitter:image'])assert.match(tags[key],new RegExp('^'+origin+'/share\\.jpg(\\?v=\\w+)?$'),key)
+      assert.equal(tags['twitter:creator'],tags['twitter:site'])
+      assert.match(tags['twitter:site'],/^@\w+$/,'X requires twitter:site on a player card')
+      assert.equal(tags['twitter:player'],origin+'/')
+      assert.deepEqual([tags['twitter:player:width'],tags['twitter:player:height']],['1200','630'])
+    }
+    // The image the tags name is served here, at its real size.
+    const image=await page.request.get(new URL('/share.jpg',root).href)
+    assert.equal(image.headers()['content-type'],'image/jpeg')
+    const bytes=await image.body()
+    assert(bytes.length<320*1024,'Share image is '+bytes.length+' bytes')
+    // Walk the JPEG segments to the frame header: height, then width.
+    let at=2
+    while(at<bytes.length&&![0xc0,0xc1,0xc2].includes(bytes[at+1]))at+=2+bytes.readUInt16BE(at+2)
+    assert.deepEqual([bytes.readUInt16BE(at+7),bytes.readUInt16BE(at+5)],[1200,630])
+    const manifest=await (await page.request.get(new URL('/manifest.webmanifest',root).href)).json()
+    assert.equal(manifest.name,'swing city')
+    // Every icon is an opaque PNG of its stated size; favicon.ico holds 16, 32 and 48 px.
+    const png=async path=>{
+      const bytes=await (await page.request.get(new URL(path,root).href)).body()
+      assert.equal(bytes.toString('latin1',1,4),'PNG',path)
+      assert([2,3].includes(bytes[25])&&!bytes.includes('tRNS'),path+' should be opaque')
+      return [bytes.readUInt32BE(16),bytes.readUInt32BE(20)]
+    }
+    for(const icon of manifest.icons)assert.equal((await png(icon.src)).join('x'),icon.sizes,icon.src)
+    assert.deepEqual(await png('/apple-touch-icon.png'),[180,180])
+    const ico=await (await page.request.get(new URL('/favicon.ico',root).href)).body()
+    assert.equal(ico.readUInt16LE(2),1)
+    assert.deepEqual([0,1,2].map(i=>ico[6+16*i]),[16,32,48])
+    assert.equal(ico.readUInt16LE(4),3)
+
+    // Framed, as in a post on X, the page shows the poster and loads nothing
+    // heavy until the tap. The stand-in parent is on the same origin, which
+    // the page's frame-ancestors allows.
+    const requests=[]
+    page.on('request',r=>requests.push(pathOf(r)))
+    const parent=new URL('/frame-parent',root).href
+    await page.route(parent,route=>route.fulfill({contentType:'text/html',
+      body:'<!doctype html><style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style><iframe src="/"></iframe>'}))
+    await page.goto(parent)
+    const frame=page.frameLocator('iframe')
+    await frame.locator('#poster').waitFor()
+    await page.waitForTimeout(500)
+    assert(requests.includes('/'),'The frame did not load the page')
+    assert.deepEqual(requests.filter(p=>p.startsWith('/scene/')||p.endsWith('.js')||p.endsWith('.mp3')),[],
+      'Loaded before the tap')
+    const script=page.waitForRequest(r=>/^\/assets\/index-[\w-]+\.js$/.test(pathOf(r)))
+    await frame.locator('#poster').click()
+    await script
+    assert.equal(await frame.locator('#poster').count(),0)
+    await frame.locator('#dawn-progress').waitFor()
+    log('Link preview tags, share image, icons and the framed poster passed')
+  }finally{
+    await page.close()
+  }
 }
 
 async function visit(touch){
@@ -260,7 +388,7 @@ async function visit(touch){
     await page.addInitScript(observe)
     const main=await page.goto(root.href)
     assert(main.ok())
-    assert.equal(await page.title(),'2.5D')
+    assert.equal(await page.title(),'swing city')
     await page.waitForFunction(()=>document.querySelector('#dawn.ready,#dawn.error'))
     assert.deepEqual(errors,[])
     assert.equal(await page.locator('#dawn-message').textContent(),'')
@@ -268,7 +396,11 @@ async function visit(touch){
     assert(progress.length>2&&progress.at(-1)===100&&progress.every((v,i)=>!i||v>=progress[i-1]),
       'Loading progress '+progress)
     assert(await page.evaluate(()=>!window.study&&!window.debug),'Capture API exposed')
-    assert.equal(await page.locator('a[href],img,.mark,.logo,.watermark').count(),0)
+    assert.equal(await page.locator('#poster').count(),0,'Poster shown outside a frame')
+    assert.equal(await page.locator('a[href]:not(.credit a),img,.mark,.logo,.watermark').count(),0)
+    // The one link: the author's line in the pause menu and the race card.
+    assert.deepEqual(await page.locator('.credit a').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel,a.textContent])),
+      [0,1].map(()=>['https://x.com/earthtojake','_blank','noopener','Made by @earthtojake']))
     assert.doesNotMatch(await page.locator('body').innerText(),/\bundefined\b|\bNaN\b/)
     await page.locator('.ink-controls.'+(touch?'touch':'keys')).waitFor()
     const script=assets.find(p=>p.endsWith('.js'))
@@ -279,12 +411,11 @@ async function visit(touch){
     const summit=await eye(page)
     assert(summit[1]>459&&Math.hypot(summit[0]-94,summit[2]-294)<9,
       'Expected first view on the summit, got '+summit)
-    if(touch){
-      await page.locator('.pause').tap()
-      await option(page,'reset').tap()
-    }else await page.keyboard.press('r')
-    await page.waitForFunction(()=>qa.eye[1]<100)
-    log('Summit start and return to studio passed')
+    // One way back, to the summit. The painted look has no switch.
+    assert.equal(await option(page,'reset').locator('span').textContent(),'Restart')
+    assert.equal(await option(page,'reset').locator('kbd').textContent(),'R')
+    assert.equal(await page.locator('dialog [data-do="summit"],dialog [data-do="togglePaint"]').count(),0)
+    log('Summit start and pause menu passed')
     if(touch)await mobile(page)
     else{
       await trial(page)
@@ -313,22 +444,28 @@ async function desktop(page,responses){
   assert(await page.locator('.play .pause').isHidden())
   await press('h')
   assert(await page.locator('.play .pause').isVisible())
-  await press('m')
+  // Sound and music are on by default and start with the first key.
   await page.waitForFunction(()=>qa.audible())
-  await pressed(page,'toggleSound',true)
   assert.deepEqual(responses.map(pathOf).filter(p=>p.endsWith('.mp3')).sort(),
     assets.filter(p=>p.endsWith('.mp3')).sort())
-  log('Both MP3s decoded and playing')
+  log('Both MP3s decoded and playing from the first key')
   await pause(page)
   await page.waitForFunction(()=>!qa.voices.size)
+  await pressed(page,'toggleEffects',true)
+  await pressed(page,'toggleMusic',true)
+  // Music off keeps the city sounds, and the browser remembers it.
+  await option(page,'toggleMusic').click()
+  await pressed(page,'toggleMusic',false)
+  await pressed(page,'toggleEffects',true)
+  assert.deepEqual(await page.evaluate(()=>[localStorage.getItem('swing-music'),localStorage.getItem('swing-sound')]),['off',null])
+  await option(page,'toggleMusic').click()
+  await pressed(page,'toggleMusic',true)
+  assert.equal(await page.evaluate(()=>localStorage.getItem('swing-music')),null)
+  assert.equal(await page.locator('dialog [data-do="toggleTwos"],dialog [data-do="toggleStats"],dialog .sharing').count(),0)
   assert(await page.locator('dialog .keys').isVisible())
   assert.deepEqual(await page.locator('dialog .keys dt:has-text("Walk / Sprint") + dd kbd').allTextContents(),
     ['C','Shift'])
-  await pressed(page,'togglePaint',true)
   await pressed(page,'toggleNight',false)
-  await option(page,'togglePaint').click()
-  await page.waitForFunction(()=>qa.paint===0)
-  await pressed(page,'togglePaint',false)
   await press('n')
   await pressed(page,'toggleNight',true)
   if(await page.evaluate(()=>document.fullscreenEnabled)){
@@ -344,43 +481,47 @@ async function desktop(page,responses){
   }
   await option(page,'reset').click()
   await page.waitForFunction(()=>qa.skyNight===1&&qa.night===1&&qa.audible())
-  assert.equal(await page.evaluate(()=>qa.paint),0)
+  // M mutes everything.
   await press('m')
   await page.waitForFunction(()=>!qa.voices.size&&qa.context.state==='suspended')
-  await pressed(page,'toggleSound',false)
+  await pressed(page,'toggleEffects',false)
+  await pressed(page,'toggleMusic',false)
+  // B no longer switches the painted look off.
   await press('b')
   await press('n')
   await press('r')
-  await page.waitForFunction(()=>qa.skyNight===0&&qa.night>=0&&qa.night<=.31&&qa.paint===1)
+  await page.waitForFunction(()=>qa.skyNight===0&&qa.night>=0&&qa.night<=.31)
+  assert.equal(await page.evaluate(()=>qa.paint),1)
   log('Pause, mute and visual options passed')
-  // The studio roof is flat. With the camera pointing forward, the
-  // steady rate of change in its Z coordinate measures the player's pace.
-  async function pace(){
+  // Each pace starts from a standstill on the summit, and R brings the player
+  // back. The summit is only a few metres across, so a run or a sprint
+  // carries on off its edge: compare ground covered rather than exact
+  // speeds, which test/footing.mjs checks in the capture build.
+  const back=key=>press(key).then(()=>page.waitForFunction(([x,,z])=>
+    Math.hypot(qa.eye[0]-x,qa.eye[2]-z)<.1,home))
+  async function pace(...keys){
     const wait=async(since,seconds)=>page.waitForFunction(([t,d])=>qa.time>=t+d,[since,seconds])
-    await wait(await page.evaluate(()=>qa.time),.20)
-    const [z,t]=await page.evaluate(()=>[qa.eye[2],qa.time])
+    const since=await page.evaluate(()=>qa.time)
+    for(const key of keys)await keyboard.down(key)
+    await wait(since,.20)
+    const [x,z,t]=await page.evaluate(()=>[qa.eye[0],qa.eye[2],qa.time])
     await wait(t,.22)
-    return page.evaluate(([z,t])=>(z-qa.eye[2])/(qa.time-t),[z,t])
+    const speed=await page.evaluate(([x,z,t])=>Math.hypot(qa.eye[0]-x,qa.eye[2]-z)/(qa.time-t),[x,z,t])
+    for(const key of keys.reverse())await keyboard.up(key)
+    await back('r')
+    return speed
   }
-  await keyboard.down('c')
-  await keyboard.down('w')
-  const walking=await pace()
-  await keyboard.up('c')
-  const normal=await pace()
-  await keyboard.down('Shift')
-  const sprint=await pace()
-  await keyboard.up('Shift')
-  await keyboard.up('w')
+  const walking=await pace('c','w')
+  const normal=await pace('w')
+  const sprint=await pace('Shift','w')
   log('Walk, default, sprint in m/s',...[walking,normal,sprint].map(n=>n.toFixed(2)))
   assert(walking>2.3&&walking<2.8,'C + W should walk')
-  assert(normal>7.1&&normal<8.1,'W should move at normal speed')
-  assert(sprint>16.1&&sprint<18.3,'Shift + W should sprint')
-  await press('r')
-  await page.waitForFunction(z=>Math.abs(qa.eye[2]-z)<.1,home[2])
+  assert(normal>2.5*walking&&normal<11,'W should move at normal speed')
+  assert(sprint>1.6*normal,'Shift + W should sprint')
   await press('Space')
   await diveAfterJump(page,home[1],()=>keyboard.down('q'),()=>keyboard.up('q'))
-  await press('r')
-  await page.waitForFunction(z=>Math.abs(qa.eye[2]-z)<.1,home[2])
+  // V is the same as R.
+  await back('v')
   await mouse.move(280,210)
   await mouse.down({button:'right'})
   await mouse.move(480,220)
@@ -390,8 +531,7 @@ async function desktop(page,responses){
   await mouse.wheel(0,-250)
   await page.waitForFunction(f=>qa.focus<f-.65,focus)
   log('Jump, dive, right-drag orbit and wheel zoom passed')
-  await press('r')
-  await page.waitForFunction(z=>Math.abs(qa.eye[2]-z)<.1,home[2])
+  await back('r')
   await mouse.click(480,220)
   await page.waitForFunction(()=>document.pointerLockElement===document.getElementById('scene'))
   await page.waitForFunction(t=>qa.time>t+.25,await page.evaluate(()=>qa.time))
@@ -419,24 +559,26 @@ async function mobile(page){
     return {x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2),id}
   }
   const buttons=()=>Promise.all(['.stick','[data-hold="grip"]','[data-hold="jump"]',
-    '[data-hold="dive"]','.pause'].map((selector,i)=>pad(selector,i+1)))
+    '[data-hold="dive"]','.pause','.race-chip'].map((selector,i)=>pad(selector,i+1)))
   const [stick,grip,jump,dive]=await buttons()
   const active=await eye(page)
   const forward={...stick,y:stick.y-60}
   await send('touchStart',stick)
   await send('touchMove',forward)
   await page.locator('.stick.moving.run').waitFor()
-  await page.waitForFunction(z=>qa.eye[2]<z-.45,active[2])
+  await page.waitForFunction(([x,,z])=>Math.hypot(qa.eye[0]-x,qa.eye[2]-z)>.45,active)
   await send('touchStart',forward,grip)
   await send('touchMove',forward,{...grip,x:grip.x-29})
   await page.locator('[data-hold="grip"].down').waitFor()
-  await page.waitForFunction(([x,y,z])=>qa.eye[1]>y+2&&qa.eye[2]<z-4,active)
+  await page.waitForFunction(([x,y,z])=>Math.abs(qa.eye[1]-y)>2&&Math.hypot(qa.eye[0]-x,qa.eye[2]-z)>4,active)
   await send('touchEnd')
   assert.equal(await page.locator('.pad .down,.stick.moving').count(),0)
+  // The first touches started sound and music.
+  await page.waitForFunction(()=>qa.audible())
   await page.locator('.pause').tap()
   await page.locator('dialog[open] .thumbs').waitFor()
   await option(page,'reset').tap()
-  await page.waitForFunction(z=>Math.abs(qa.eye[2]-z)<.1,active[2])
+  await page.waitForFunction(([x,,z])=>Math.hypot(qa.eye[0]-x,qa.eye[2]-z)<.1,active)
   await send('touchStart',jump)
   await send('touchEnd')
   await diveAfterJump(page,active[1],async()=>{
@@ -444,6 +586,8 @@ async function mobile(page){
     await page.locator('[data-hold="dive"].down').waitFor()
   },()=>send('touchEnd'))
   log('Two-thumb run and swing, jump, dive, pause and reset passed')
+  await moves(page,send,active,jump,grip)
+  log('Touch zip and corner flick passed in portrait')
   const a={x:245,y:303,id:1},b={x:173,y:300,id:2}
   await send('touchStart',a)
   const turn={...a,x:324}
@@ -456,14 +600,21 @@ async function mobile(page){
   await send('touchEnd')
   await page.setViewportSize({width:844,height:390})
   await screen(page,'landscape')
-  await buttons()
+  const [,wideGrip,wideJump]=await buttons()
+  // Start from the summit view again: the orbit above moved the eye.
   await page.locator('.pause').tap()
-  await option(page,'toggleChallenge').tap()
-  await readyTrial(page)
+  await option(page,'reset').tap()
+  await page.waitForFunction(t=>qa.time>t+.5,await page.evaluate(()=>qa.time))
+  await moves(page,send,await eye(page),wideJump,wideGrip)
+  log('Touch zip and corner flick passed in landscape')
+  // The race button beside pause puts the player on the tower. So does the menu.
+  await page.locator('.race-chip').tap()
+  await onSummit(page)
   await page.locator('.pause').tap()
-  await option(page,'toggleChallenge').tap()
-  await page.locator('.ink-route').waitFor({state:'hidden'})
-  log('Touch orbit, pinch, rotation and challenge controls passed')
+  await option(page,'reset').tap()
+  await page.waitForFunction(()=>!document.querySelector('dialog').open&&qa.eye[1]>459)
+  assert(await page.locator('.ink-route .watch').isHidden(),'Clock shown before the start ring')
+  log('Touch orbit, pinch, rotation and race controls passed')
 }
 
 let server
@@ -473,6 +624,7 @@ try{
     server=await serve(target,0)
     root.port=server.address().port
   }
+  await checkShare()
   if(!touch)await visit(false)
   if(!minimal)await visit(true)
 }finally{

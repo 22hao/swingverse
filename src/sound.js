@@ -17,12 +17,26 @@ async function load(ctx) {
   return {music,city}
 }
 
-// Call toggle synchronously inside a user gesture. Before then there is
-// no AudioContext, sound download or per-frame audio work.
+// Sound and Music are separate switches, both on unless turned off in this
+// browser. The score and its layers are Music; everything else is Sound.
+const keys = { music:'swing-music', effects:'swing-sound' }
+const score = new Set(['music','lift','drive'])
+function stored(key, on) {
+  try {
+    if (on === undefined) return localStorage.getItem(key) !== 'off'
+    if (on) localStorage.removeItem(key)
+    else localStorage.setItem(key,'off')
+  } catch { /* Storage unavailable. This page only. */ }
+  return true
+}
+
+// Call start, toggle or set synchronously inside a user gesture. Before then
+// there is no AudioContext, sound download or per-frame audio work.
 export function createSound() {
   const cue = createScene()
   const playing = new Map()
-  let ctx, master, stereo, bank, loading, last, generation=0
+  const on = { music:stored(keys.music), effects:stored(keys.effects) }
+  let ctx, master, mix, bank, loading, last, generation=0
   let enabled = false, audible = false
   function stop() {
     if (!audible) return
@@ -34,17 +48,20 @@ export function createSound() {
     const fading = master
     setTimeout(()=>fading.disconnect(),130)
   }
-  function toggle() {
-    if (enabled) {
-      enabled = false
-      stop()
-      setTimeout(()=>{ if (!enabled) ctx.suspend() },160)
+  function start() {
+    if (!on.music && !on.effects) {
+      if (enabled) {
+        enabled = false
+        stop()
+        setTimeout(()=>{ if (!enabled) ctx.suspend() },160)
+      }
       return enabled
     }
-    if (!globalThis.AudioContext) return false
+    if (!globalThis.AudioContext || enabled && ctx.state === 'running') return enabled
     ctx ??= new AudioContext({latencyHint:'interactive'})
     enabled = true
-    ctx.resume().catch(() => { enabled = false; stop() })
+    // Without a user gesture the context stays suspended until the next one.
+    ctx.resume().catch(() => {})
     loading ??= load(ctx).then(data=>{
       bank = data
     }).catch(error=>{
@@ -55,15 +72,35 @@ export function createSound() {
     })
     return enabled
   }
+  function set(part, value) {
+    on[part] = value
+    stored(keys[part],value)
+    if (audible) mix[part].level.gain.setTargetAtTime(+value,ctx.currentTime,.011)
+    return start()
+  }
+  // M: everything off if anything is on, otherwise everything on.
+  function toggle() {
+    const value = !on.music && !on.effects
+    set('music',value)
+    return set('effects',value)
+  }
+  // A sound made on the spot, such as the checkpoint bell: play(context, output).
+  function effect(play) {
+    if (audible && on.effects && ctx.state === 'running') play(ctx,mix.effects.level)
+  }
 
   function submit(id,name,at,rate,loop,left,right) {
     const now = ctx.currentTime
     let voice = playing.get(id)
     if (!voice) {
-      const music = name==='music'
+      const music = name==='music', {level,pair} = mix[score.has(name)?'music':'effects']
       const {buffer,delay} = music?bank.music:bank.city
       const start = starts[name]+delay
       const duration = music?song:durations[name]
+      // An overdub joins the score where the audio clock has it: the game's
+      // clock falls behind whenever frames are dropped. Eight bars divide the song.
+      const lead = playing.get('music')
+      if (lead && (name==='lift' || name==='drive')) at = (lead.at+now-lead.began)%duration
       const source = ctx.createBufferSource()
       source.buffer = buffer
       source.playbackRate.value = rate
@@ -71,12 +108,12 @@ export function createSound() {
       gain.gain.value = left
       source.connect(gain)
       let other
-      if (music) gain.connect(master)
+      if (music) gain.connect(level)
       else {
         other = ctx.createGain()
         other.gain.value = right
-        gain.connect(stereo,0,0)
-        source.connect(other).connect(stereo,0,1)
+        gain.connect(pair,0,0)
+        source.connect(other).connect(pair,0,1)
       }
       if (loop) {
         source.loopStart = start
@@ -88,7 +125,7 @@ export function createSound() {
         source.start(now,start+at)
         source.stop(now+(duration-at)/rate)
       }
-      voice = {source,gain,other,left,right,rate}
+      voice = {source,gain,other,left,right,rate,at,began:now}
       playing.set(id,voice)
     } else {
       if (Math.abs(voice.left-left)>.0004) {
@@ -117,8 +154,14 @@ export function createSound() {
       master.gain.value = 0
       master.gain.setTargetAtTime(1,now,.068)
       master.connect(ctx.destination)
-      stereo = ctx.createChannelMerger(2)
-      stereo.connect(master)
+      mix = {}
+      for (const part in on) {
+        const level = ctx.createGain(), pair = ctx.createChannelMerger(2)
+        level.gain.value = +on[part]
+        level.connect(master)
+        pair.connect(level)
+        mix[part] = {level,pair}
+      }
       audible = true
     }
     last = state.t
@@ -132,5 +175,6 @@ export function createSound() {
     }
   }
   document.addEventListener('visibilitychange',()=>{ if (document.hidden) stop() })
-  return { toggle, update, get enabled(){return enabled} }
+  return { start, toggle, set, effect, update, get enabled(){return enabled},
+    get music(){return on.music}, get effects(){return on.effects} }
 }

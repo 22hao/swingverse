@@ -8,16 +8,25 @@ import {controls} from './game/controls.js'
 import {createSound} from './sound.js'
 import {study} from './study.js'
 import {playStats} from './game/stats.js'
+import {perf} from './perf.js'
+import {graphics} from './graphics.js'
+import {vitals} from './vitals.js'
+import {leaderboard} from './game/routes/board.js'
+import {racePanel} from './game/routes/panel.js'
+import {summitLine} from './game/routes/today.js'
 
 const canvas=document.getElementById('scene')
 const screen=document.getElementById('dawn')
 const dial=document.getElementById('dawn-progress')
 const message=document.getElementById('dawn-message')
-const proof=__CAPTURE__&&new URLSearchParams(location.search).has('proof')
+const params=new URLSearchParams(location.search)
+const proof=__CAPTURE__&&params.has('proof')
+// The capture target can also run the real loop and menus, to test them step by step.
+const live=proof&&params.has('live')
 let lost=false
 const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
-const low=proof?new URLSearchParams(location.search).has('low'):
-  matchMedia('(pointer:coarse)').matches||navigator.deviceMemory<=4
+const gfx=graphics(params,proof),{low,quality}=gfx
+const report=proof?null:vitals()
 
 function progress(value){
   const v=Math.max(Number(dial.getAttribute('aria-valuenow')),Math.round(value*100))
@@ -25,7 +34,9 @@ function progress(value){
   dial.style.setProperty('--fraction',v/100)
 }
 
-function failed(reason){
+function failed(reason,error){
+  if(error)report?.error(error)
+  report?.stage('failed')
   screen.classList.remove('ready')
   screen.classList.add('error')
   message.textContent=reason
@@ -34,77 +45,98 @@ function failed(reason){
 
 canvas.addEventListener('webglcontextlost',e=>{
   e.preventDefault()
+  if(lost)return
   lost=true
-  failed('The graphics connection was lost.')
+  report?.lost()
+  // The scene's source data is released after upload, so it cannot be
+  // restored in place. Reload, on the lighter tier.
+  gfx.lost()
+  failed('The graphics connection was lost. Try again with lighter graphics.')
 })
+// When the browser hands the context back, reload by itself once. A second
+// loss in the same tab waits for the button.
+canvas.addEventListener('webglcontextrestored',()=>{if(!gfx.recovering)location.reload()})
 screen.querySelector('button').onclick=()=>location.reload()
 
 function realtime(ctx,game){
   const sound=createSound()
-  const stats=playStats(sync)
-  const {state}=game
+  // Sound and music are on by default. Browsers let them start on the first key or tap.
+  for(const type of ['keydown','pointerdown','pointerup','touchend'])addEventListener(type,()=>{sound.start()},{capture:true})
+  const stats=playStats()
+  const {state,race}=game
+  // Nothing about a run leaves the browser until the player presses Submit.
+  const board=leaderboard()
+  const today=summitLine(board)
+  let card=0,tabbed=false
   const ui=controls(canvas,{
-    stats,
-    toggleStats(){stats?.enable(!stats.enabled);sync()},
-    togglePaint(){state.paint=!state.paint;sync()},
+    sound,
     toggleNight(){state.night=!state.night;sync()},
-    togglePause(){state.paused=!state.paused;if(state.paused)stats?.idle();sync()},
+    togglePause(){
+      state.paused=!state.paused
+      // Opening the menu is a moment to look for a board that was out of reach.
+      if(state.paused){stats?.idle();board.retry()}
+      // Closing the results card returns the city to free roam.
+      else{
+        tabbed=false
+        if(race.finished)race.reset()
+      }
+      sync()
+    },
+    quality(){gfx.cycle();sync()},
     toggleSound(){sound.toggle();sync()},
-    toggleChallenge(){stats?.reset(false);game.challenge();resume()},
-    summit(){stats?.reset();game.summit();resume()},
-    reset(){stats?.reset();game.reset();resume()}
+    toggleEffects(){sound.set('effects',!sound.effects);sync()},
+    toggleMusic(){sound.set('music',!sound.music);sync()},
+    board(){tabbed=false;panel.board('menu')},
+    // Tab, from play or the pause menu: the leaderboard, and Tab again to leave it.
+    leaderboard(){
+      if(!board.available)return
+      if(panel.showing){
+        panel.back()
+        if(tabbed)this.togglePause()
+      }else{
+        tabbed=!state.paused
+        if(tabbed)this.togglePause()
+        panel.board(race.finished?'results':'menu')
+      }
+    },
+    // R always goes back to the summit. During a run or on its results
+    // card that clears the race too, for a clean retry from the start.
+    reset(){stats?.reset();game.summit();resume()}
   })
+  const panel=racePanel({host:ui.menu.raceCard,board,view:ui.menu.view,device:()=>ui.device,
+    frame:()=>race.frame,shared:()=>stats?.share()})
+  ui.menu.raceKeys=panel.navigate
+  board.on(e=>{if(e.type==='status')sync()})
+  board.probe()
 
-  let prev=performance.now(),lastStep=prev,pending=0,refresh=false,resize=false
-  let frames=0,duration=0,scale=1,minScale=.54,good=0
+  let prev=performance.now(),lastStep=prev,pending=0,refresh=false,resize=false,moved=false
+  const pace=gfx.pace(ctx.renderer,()=>{resize=true})
 
   function fit(){
     const {clientWidth:w,clientHeight:h}=canvas
-    const budget=low?1100000:3110400
-    const nominal=Math.min(devicePixelRatio,Math.sqrt(budget/(w*h)))
-    // A half-size buffer is still legible on a large display. On a small
-    // window it erases the linework, street signs and even the sling.
-    minScale=Math.max(.54,Math.min(1,Math.sqrt((low?430000:695000)/(w*h))/nominal))
-    scale=Math.max(minScale,scale)
-    ctx.resize(w*nominal*scale,h*nominal*scale)
+    ctx.resize(...pace.size(w,h))
     resize=refresh=false
-    frames=0;duration=0
   }
 
   function resume(){
+    tabbed=false
     ui.reset()
     state.paused=false
     sync()
   }
   function sync(){
-    ui.sync({...state,stats:stats?.enabled,sound:sound.enabled,challenge:game.challengeOn,boundary:game.motor.action.boundary})
+    ui.sync({...state,sound:sound.effects,music:sound.music,
+      boundary:game.motor.action.boundary,quality:quality.mode,board:board.available})
     sound.update(game.listen())
     pending=0;lastStep=prev=performance.now()
     refresh=true
-  }
-
-  function balance(elapsed){
-    duration+=Math.min(.28,elapsed);frames++
-    if(frames<9||duration<1.18)return
-    const fps=frames/duration
-    duration=frames=0
-    const target=low?33:48
-    let next=scale
-    if(fps<target&&scale>minScale){
-      next=Math.max(minScale,scale*Math.max(.81,Math.sqrt(fps/target)))
-      good=0
-    }else if(fps>55&&scale<1&&++good>3){
-      next=Math.min(1,scale+.075)
-      good=0
-    }else if(fps<=55)good=0
-    if(Math.abs(next-scale)>.014){scale=next;resize=true}
   }
 
   addEventListener('resize',()=>{resize=true})
   document.addEventListener('visibilitychange',()=>{
     lastStep=prev=performance.now()
     pending=0
-    frames=duration=0
+    pace.reset()
   })
   fit()
   sync()
@@ -128,25 +160,54 @@ function realtime(ctx,game){
     // the visible wall time across those ticks for actual playtime and FPS.
     const clock=Math.max(beat,Math.min(elapsed,3)/12)
     let n=0
+    const began=perf.now()
     while(pending+1e-8+(n<expected?slack:-slack)>=beat&&n<12){
       const input=ui.read()
+      if(!moved&&(input.x||input.y||input.jump||input.grip||input.dive)){
+        moved=true
+        report?.stage('input')
+      }
       game.step(input,ui.look(beat))
       stats?.step(input,ui.device,game.motor.action,game.challengeOn,game.finished,beat,clock)
       pending-=beat
       n++
       if(sound.enabled)sound.update(game.listen())
     }
+    const {frame}=perf
+    frame.step=perf.now()-began
     // Count new game frames. Fast displays may call paint several times per tick.
     if(n){
       stats?.painted()
-      balance(span)
       lastStep=now
+    }
+    for(let news;(news=race.poll());){
+      if(news.type==='start')card=0
+      else if(news.type==='pass')sound.effect((bell,out)=>chime(bell,out,news.index,news.last))
+      else if(news.type==='finish')card=game.t+.2
+    }
+    // The card comes up as the finish is crossed, once its flash has cleared.
+    if(card&&!state.paused&&game.t>=card){
+      card=0
+      if(race.finished){
+        state.paused=true
+        stats?.idle()
+        panel.results(race.result)
+        sync()
+      }
     }
     if(!n&&!refresh&&!resize)return
     if(resize)fit()
     refresh=false
-    ui.sync({sound:sound.enabled,challenge:game.challengeOn,boundary:game.motor.action.boundary})
+    ui.sync({sound:sound.effects,music:sound.music,boundary:game.motor.action.boundary})
+    const drawing=perf.now()
     game.render(n*beat,ui.hide)
+    today.show(race.ready&&!state.paused&&!ui.hide)
+    frame.render=perf.now()-drawing
+    if(n){
+      // The governor sees the wall time between drawn frames and how much
+      // of it the main thread used. A new scale applies from the next frame.
+      pace.frame(span,frame.step+frame.render,now)
+    }
   }
   requestAnimationFrame(paint)
 }
@@ -160,18 +221,30 @@ async function start(){
   const loading=load(n=>{
     downloaded=.2*n
     progress(built+downloaded)
-  },low,{sundown:sky,...art}).catch(error=>{loadError=error})
+  },low,{sundown:sky,...art}).then(scene=>{
+    report?.stage('scene')
+    return scene
+  }).catch(error=>{loadError=error})
   async function checkpoint(){
     await later()
     if(loadError)throw loadError
   }
   await checkpoint()
-  const ctx=makeStage(canvas,{sky,art,low})
+  let mark=perf.span('boot')
+  let ctx
+  try{
+    ctx=makeStage(canvas,{sky,art,low,quality})
+  }finally{
+    // Tally the visit with its GPU family, or with none when WebGL 2 is missing.
+    report?.gpu(ctx?.renderer.getContext())
+    report?.stage('page')
+  }
   const w=canvas.clientWidth,h=canvas.clientHeight
-  const factor=proof?1:Math.min(devicePixelRatio,Math.sqrt((low?1100000:3110400)/(w*h)))
+  const factor=proof?1:gfx.nominal(w,h)
   ctx.resize(w*factor,h*factor)
   built=.06
   progress(built+downloaded)
+  mark=perf.span('stage',mark)
   await checkpoint()
   await city(ctx,async n=>{
     built=.06+n*.60
@@ -180,13 +253,17 @@ async function start(){
     if(n===1)await loading
     await checkpoint()
   })
+  mark=perf.span('city',mark)
+  report?.stage('world')
   const {asset}=await loading
   progress(.87);await later()
+  mark=perf.now()
   const game=play(ctx,asset)
   ctx.shapes.length=0
   if(!proof)game.summit()
   ctx.prime()
   release(ctx,game.actor.root)
+  mark=perf.span('player',mark)
   // A linked shader can still stall the first turn when its geometry and
   // samplers reach the driver for the first time. Exercise the other sides
   // on a small buffer under the loading screen, without advancing the game.
@@ -213,11 +290,18 @@ async function start(){
   progress(.985);await later()
   game.render(0,proof)
   if(lost)return
+  perf.span('first frames',mark)
+  perf.span('ready')
+  report?.stage('frame')
   progress(1)
   await later()
   if(proof){
     screen.hidden=true
     window.study=study(ctx,game)
+    if(live){
+      game.summit()
+      realtime(ctx,game)
+    }
   }else{
     screen.classList.add('ready')
     realtime(ctx,game)
@@ -226,6 +310,24 @@ async function start(){
 
 start().catch(error=>{
   console.error(error)
+  if(lost)return
   failed(String(error).includes('WebGL')?
-    'This scene needs a browser with WebGL 2 enabled.':'The scene could not load.')
+    'This scene needs a browser with WebGL 2 enabled.':'The scene could not load.',error)
 })
+
+// The cue for a checkpoint: a bright bell, a step up a five-note scale each time,
+// and a rising chord at the last one. Played with the other sounds, through out.
+const step=index=>12*Math.floor(index/5)+[0,2,4,7,9][index%5]
+function chime(bell,out,index,last){
+  const at=bell.currentTime, root=293.66, loud=last ? .55 : 1
+  const notes=last ? [0,4,7,12].map((n,i)=>[root*2**((step(index)+n-12)/12),i*.07,.9]) : [[root*2**(step(index)/12),0,.5]]
+  for(const [pitch,delay,length] of notes) for(const [type,ratio,level] of [['triangle',1,.2],['sine',2,.09],['sine',3.01,.04]]){
+    const tone=bell.createOscillator(), gain=bell.createGain()
+    tone.type=type; tone.frequency.value=pitch*ratio
+    gain.gain.setValueAtTime(0,at+delay)
+    gain.gain.linearRampToValueAtTime(level*loud,at+delay+.006)
+    gain.gain.exponentialRampToValueAtTime(.0001,at+delay+length)
+    tone.connect(gain).connect(out)
+    tone.start(at+delay); tone.stop(at+delay+length+.05)
+  }
+}

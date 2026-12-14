@@ -39,7 +39,11 @@ export function lot(batch,x,z,angle,roll,area=core){
   const mx=area.halfWidth*Math.abs(c)+area.halfDepth*Math.abs(s)
   const mz=area.halfDepth*Math.abs(c)+area.halfWidth*Math.abs(s)
   const range=Math.hypot(eyeX,eyeZ), ux=eyeZ/range, uz=-eyeX/range
-  const edge=Math.hypot(Math.max(0,Math.abs(x-12)-area.wall),Math.max(0,z-area.end))
+  let edge=Math.hypot(Math.max(0,Math.abs(x-12)-area.wall),Math.max(0,z-area.end))
+  if(area.annex){
+    const {left,right,end}=area.annex
+    edge=Math.min(edge,Math.hypot(Math.max(0,left-x,x-right),Math.max(0,z-end)))
+  }
   const seed=roll()
   const roofTint=[0x64475b,0x535575,0x454259,0x4d4562][Math.floor(seed*4)]
   const pick=list=>list[Math.floor(roll()*list.length)]

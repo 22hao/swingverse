@@ -278,7 +278,9 @@
 }
 .ink-controls .options button.wide:is(:hover,:active) {background:#473150}
 .ink-controls .options button.wide svg {color:var(--sun)}
-.ink-controls .sharing {grid-column:1/-1;display:block;color:#73444b;font-size:12px;line-height:1.25;margin:6px 2px 0}
+.ink-controls .credit {grid-column:1/-1;display:block;text-align:center;margin:12px 0 -6px;font-size:13px;line-height:1}
+.ink-controls .credit a {display:inline-block;padding:4px 8px;color:#73444b;text-decoration:none}
+.ink-controls .credit a:is(:hover,:focus-visible) {color:var(--ink);text-decoration:underline}
 @media (max-width:720px) {
   .ink-controls dialog {margin:auto}
 }

@@ -1,8 +1,7 @@
 // One counter per active session. Measure actions after the motor has
 // accepted them. No event log, positions or input history leave the game.
 const lifetime=90*86400000
-const visitorKey='2.5d-browser'
-const preferenceKey='2.5d-stats'
+const visitorKey='swing-browser'
 const categories=['swing_ms','run_ms','air_ms','climb_ms','swim_ms']
 const validID=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 
@@ -15,7 +14,6 @@ function kind(a){
 }
 
 export function counter({read,write,uuid,send,now=Date.now}){
-  let allowed=read(preferenceKey)!=='off'
   let report,visitor,last=0,lastInput=0,next=0,live=false,frame=false
   let mode,anchor,diving,attempt,completed,metres,jumpBuffer
   function identify(time){
@@ -33,7 +31,7 @@ export function counter({read,write,uuid,send,now=Date.now}){
     report={
       version:1,session:uuid(),player:identify(time),input,revision:0,live:1,
       active_ms:0,frames:0,swings:0,dives:0,jumps:0,climbs:0,resets:0,
-      challenges:0,finishes:0,metres:0,peak_cms:0,
+      challenges:0,finishes:0,shares:0,metres:0,peak_cms:0,
       swing_ms:0,run_ms:0,air_ms:0,climb_ms:0,swim_ms:0
     }
     next=metres=0
@@ -49,7 +47,7 @@ export function counter({read,write,uuid,send,now=Date.now}){
     diving=attempt=completed=false
   }
   function publish(active){
-    if(!allowed||!report||!report.active_ms)return
+    if(!report||!report.active_ms)return
     const data={...report,revision:++report.revision,live:+active,metres:Math.round(metres)}
     for(const key of categories)data[key]=Math.round(data[key])
     data.active_ms=Math.round(data.active_ms)
@@ -61,7 +59,6 @@ export function counter({read,write,uuid,send,now=Date.now}){
     frame=false
   }
   function step(input,device,a,challenge,finished,dt,clock=dt){
-    if(!allowed)return
     const time=now()
     const intent=input.x||input.y||input.jumpDown||input.grip||input.dive
     const k=kind(a)
@@ -74,6 +71,8 @@ export function counter({read,write,uuid,send,now=Date.now}){
       idle()
       start(time,device)
     }
+    // A race starts when its clock does, any number of times a session.
+    if(!challenge)attempt=completed=false
     if(challenge&&!attempt&&!finished){report.challenges++;attempt=true}
     if(attempt&&finished&&!completed){report.finishes++;completed=true}
     if(k==='swing_ms'&&a.anchor&&a.anchor!==anchor)report.swings++
@@ -107,19 +106,17 @@ export function counter({read,write,uuid,send,now=Date.now}){
       next=last+30000
     }
   }
-  function enable(value,persist=true){
-    allowed=value
-    report=visitor=null
-    frame=live=false
-    if(!value)write(visitorKey,null)
-    if(persist)write(preferenceKey,value?null:'off')
+  // A shared result. The picture and the words stay on the device.
+  function share(){
+    if(!report||now()-last>=1800000)return
+    report.shares++
+    publish(live)
   }
-  return {step,reset,painted,idle,enable,get enabled(){return allowed}}
+  return {step,reset,painted,idle,share}
 }
 
-export function playStats(onPreference){
-  const restricted=navigator.globalPrivacyControl||navigator.doNotTrack==='1'
-  if(restricted||!crypto.randomUUID)return null
+export function playStats(){
+  if(!crypto.randomUUID)return null
   // Report only from the deployed site named at build time (PLAY_ORIGIN).
   const current=!!__PLAY_ORIGIN__&&location.origin===__PLAY_ORIGIN__
   function send(data){
@@ -141,12 +138,6 @@ export function playStats(onPreference){
     uuid:()=>crypto.randomUUID(),send
   })
   addEventListener('pagehide',stats.idle)
-  addEventListener('storage',e=>{
-    if(e.key===preferenceKey||e.key===null){
-      stats.enable(e.newValue!=='off',false)
-      onPreference()
-    }
-  })
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stats.idle()})
   return stats
 }

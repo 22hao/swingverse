@@ -11,24 +11,29 @@ function sheet(name, material, shadow, textured, finish) {
   return {name,material,shadow,textured,finish,b:new Batch(),sections:[]}
 }
 
-function segment(layer,start,block) {
+// A coarse district culls whole blocks: consecutive drawings of one block
+// share a section, so far fewer boxes are tested every frame.
+function segment(layer,start,block,coarse=false) {
   const end=layer.b.indexCount
-  if (end>start) layer.sections.push({start,end,block})
+  if (end<=start) return
+  const last=layer.sections.at(-1)
+  if (coarse && last?.block===block && last.end===start) last.end=end
+  else layer.sections.push({start,end,block})
 }
 
-function structures(p,walls,decks,wall) {
+function structures(p,walls,decks,wall,coarse) {
   const a=walls.b,b=decks.b
   a.push(p.x,0,p.z)
   b.push(p.x,0,p.z)
   const start=b.indexCount
   if (p.pave!==false) paving(b,p,decks.material)
-  segment(decks,start,p.envelope)
+  segment(decks,start,p.envelope,coarse)
   for (const m of p.masses) {
     const sides=a.indexCount, top=b.indexCount
     for (const f of m.faces) if (!f.hidden) wall(f,a,p)
     roof(b,m)
-    segment(walls,sides,p.envelope)
-    segment(decks,top,p.envelope)
+    segment(walls,sides,p.envelope,coarse)
+    segment(decks,top,p.envelope,coarse)
   }
   a.pop()
   b.pop()
@@ -46,7 +51,7 @@ function* parcels(ctx,program,materials) {
   }
 }
 
-function architecture(p,layers,materials) {
+function architecture(p,layers,materials,coarse) {
   for (const item of p.draws) {
     const {range,layer}=item
     if (range!==Infinity) continue
@@ -55,7 +60,7 @@ function architecture(p,layers,materials) {
     b.push(p.x,0,p.z)
     emit(b,item)
     b.pop()
-    segment(target,start,p.envelope)
+    segment(target,start,p.envelope,coarse)
   }
 }
 
@@ -88,8 +93,8 @@ export function build(ctx,program) {
     if (p.district!=='parks') program.yards?.(p)
     p.obstacles=null
     p.envelope=new Box3()
-    structures(p,layers.walls,layers.decks,wall)
-    architecture(p,layers,materials)
+    structures(p,layers.walls,layers.decks,wall,program.coarse)
+    architecture(p,layers,materials,program.coarse)
     blocks.push(p)
   }
   const view=sight(blocks)

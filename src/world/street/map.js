@@ -15,6 +15,34 @@ const expanded = {
 }
 export const grid = borough => borough ? expanded : core
 
+// The inland annex: a narrower grid that carries eighteen of the avenues
+// past the last cross street. Low row houses fill the western columns,
+// towers around a raised park the rest. Block columns and rows use the
+// same numbering as the boroughs. Streets pass beneath the park.
+const west=-6, east=10
+export const annex = {
+  west, east, north:17, south:22,
+  heights:{west, east:-1},
+  downtown:{west:0, east},
+  park:{west:4, east:6, north:18, south:21},
+  avenues:Array.from({length:east-west+2},(_,i)=>avenue(west+i)),
+  crossings:Array.from({length:6},(_,i)=>1293+74*i),
+  left:avenue(west-1), right:avenue(east+2), top:1280, bottom:1724
+}
+export const inAnnex = (k,n) => k>=annex.west && k<=annex.east && n>=annex.north && n<=annex.south
+// The inland elevated line runs above the street south of the park.
+const underEl = (j,face) => j===annex.park.south && face==='S' || j===annex.park.south+1 && face==='N'
+export const inHeights = (k,n) => inAnnex(k,n) && k<=annex.heights.east
+export const inPark = (k,n) => {
+  const {west,east,north,south}=annex.park
+  return k>=west && k<=east && n>=north && n<=south
+}
+// Roads covered by the park deck, between its outer kerbs.
+export const underPark = (x,z) => {
+  const {west,east,north,south}=annex.park
+  return x>avenue(west)+9 && x<avenue(east+1)-9 && z>74*north-33 && z<74*south+29
+}
+
 // These gaps are deliberate. Leave the viaduct clear, resist lining both
 // sides of every street, and keep a view into the canyon by the two alleys.
 const planted = {
@@ -85,6 +113,17 @@ function plantedRow(x,z,yaw,k,j,face,shelter) {
   return rows[(v>>>9)%rows.length]
 }
 
+// The row-house streets are lined end to end. The shopping avenues
+// between them keep a looser rhythm in front of the awnings.
+const lined=[[-23,-17,-7,0,7,18,24],[-22,-8,-2,6,18,23],[-24,-18,-6,6,17,23],[-21,-7,1,8,19,24]]
+const loose=[[-19,-6,7,19],[-18,6,18],[-20,-7,19]]
+function shadedRow(k,j,face,shelter) {
+  if(shelter) return []
+  const v=Math.imul(Math.imul(311*k+2027*j+face.charCodeAt(0),0x9e3779b9)>>>7,0x21f0aaad)>>>0
+  if(face==='N'||face==='S') return lined[v%lined.length]
+  return v%5<3 ? loose[(v>>>4)%loose.length] : []
+}
+
 function boarding(k,j) {
   if(k<-10||k>11||k===-4 && j>=0 && j<=3) return false
   if(j<=7 && k>=-4 && k<=4) return false
@@ -105,40 +144,48 @@ const repairs = new Set(['1/0/E','-2/4/S','-8/5/N','5/3/S','-7/10/E',
 export function sidewalks(borough=false) {
   const edges = []
   const {crossings}=grid(borough)
+  function block(zone,k,j,north,south) {
+    const cz = (north + south) / 2
+    const cx = 82 * k + 12
+    function face(name, x, z, yaw, length) {
+      const dist = Math.hypot(x-12,z+2)
+      const shelter = zone===2 ?
+        name==='E'&&boarding(k+1,j)||name==='W'&&boarding(k,j)
+        : name === 'E' ? j===0 && k===-1 || stops.has((k+1)+'/'+j)
+        : name === 'W' && (j===0 && k===1 || stops.has(k+'/'+j))
+      const address=k+'/'+j+'/'+name
+      const cafe=!shelter && cafes.has(address)
+      const trees=zone===2 ? cafe || underEl(j,name) ? [] : inHeights(k,j) ? shadedRow(k,j,name,shelter)
+        : plantedRow(x,z,yaw,k,j,name,shelter)
+        : planted[k+'/'+j]?.[name] ?? []
+      const works=stacks.has(address)?1:repairs.has(address)?2:0
+      const bike=bikeway(z+10) || bikeway(z-10)
+      const station=Math.abs(k)===9 && (z===-55 || z===-29)
+      edges.push({
+        k,j,x,z,yaw,length,face:name,dist,shelter,cafe,works,bike,station,
+        outer:zone>0,borough:zone===2,trees,
+        lamps: shelter ? [-13, 4] : cafe ? [-13,19] : station ? [-18,18] : [-13,13]
+      })
+    }
+    face('N', cx, north, Math.PI, 56)
+    face('S', cx, south, 0, 56)
+    face('E', cx+28, cz, Math.PI/2, south-north)
+    face('W', cx-28, cz,-Math.PI/2, south-north)
+  }
   // Keep the original core in drawing order so the seeded details on its
   // pavements, vehicles and lighting don't shift as new districts come in.
   for (let zone=0; zone<=(borough?2:1); zone++) for (let j=-1;j<crossings.length-2;j++) {
     const north = crossings[j+1] + halfRoad(crossings[j+1]) + 4
     const south = crossings[j+2] - halfRoad(crossings[j+2]) - 4
-    const cz = (north + south) / 2
     const extent=borough?11:4
     for (let k=-extent;k<=extent;k++) {
       if (zone!==(Math.abs(k)>4||j>7 ? 2 : Math.abs(k)>2||j>3 ? 1 : 0)) continue
-      const cx = 82 * k + 12
-      function face(name, x, z, yaw, length) {
-        const dist = Math.hypot(x-12,z+2)
-        const shelter = zone===2 ?
-          name==='E'&&boarding(k+1,j)||name==='W'&&boarding(k,j)
-          : name === 'E' ? j===0 && k===-1 || stops.has((k+1)+'/'+j)
-          : name === 'W' && (j===0 && k===1 || stops.has(k+'/'+j))
-        const address=k+'/'+j+'/'+name
-        const cafe=!shelter && cafes.has(address)
-        const trees=zone===2 ? cafe ? [] : plantedRow(x,z,yaw,k,j,name,shelter)
-          : planted[k+'/'+j]?.[name] ?? []
-        const works=stacks.has(address)?1:repairs.has(address)?2:0
-        const bike=bikeway(z+10) || bikeway(z-10)
-        const station=Math.abs(k)===9 && (z===-55 || z===-29)
-        edges.push({
-          k,j,x,z,yaw,length,face:name,dist,shelter,cafe,works,bike,station,
-          outer:zone>0,borough:zone===2,trees,
-          lamps: shelter ? [-13, 4] : cafe ? [-13,19] : station ? [-18,18] : [-13,13]
-        })
-      }
-      face('N', cx, north, Math.PI, 56)
-      face('S', cx, south, 0, 56)
-      face('E', cx+28, cz, Math.PI/2, south-north)
-      face('W', cx-28, cz,-Math.PI/2, south-north)
+      block(zone,k,j,north,south)
     }
+  }
+  // The park keeps its own perimeter walk above the street.
+  if (borough) for (let j=annex.north;j<=annex.south;j++) for (let k=annex.west;k<=annex.east;k++) {
+    if (!inPark(k,j)) block(2,k,j,74*j-29,74*j+25)
   }
   return edges
 }

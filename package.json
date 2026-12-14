@@ -1,5 +1,5 @@
 {
-  "name": "2.5d",
+  "name": "swing",
   "version": "1.0.0",
   "private": true,
   "description": "An open-world, painterly, third-person web-swinging game set in Brooklyn at dusk.",
@@ -15,8 +15,10 @@
     "dev": "npm run build && npm run preview --",
     "preview": "node scripts/serve.mjs",
     "test": "npm run test:activity && vite build --mode test && node test/browser.mjs --local",
-    "test:activity": "node --test test/activity.test.mjs",
+    "test:activity": "node --test \"test/*.test.mjs\"",
     "test:footing": "vite build --mode capture && node scripts/replay.mjs --footing --size 800x450",
+    "test:race": "vite build --mode capture && node test/race.mjs",
+    "test:course": "vite build --mode capture && node test/course.mjs",
     "capture": "vite build --mode capture",
     "edge": "npm run pack && vite build --mode edge",
     "deploy": "npm run edge && npx wrangler@4.173.1 deploy"

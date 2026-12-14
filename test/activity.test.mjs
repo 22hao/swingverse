@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {counter,playStats} from '../src/game/stats.js'
+import {counter} from '../src/game/stats.js'
 import {activity,digest} from '../worker/activity.js'
 
 const origin='https://example.com'
@@ -117,29 +117,6 @@ test('reload, UTC day and expiry separate sessions and preserve the ID only with
   const c=browser(a.store,first+91*86400000)
   c.tick()
   assert.notEqual(c.packets[0].player,p.player)
-})
-
-test('opting out forgets the local ID and suppresses all further writes across reloads',()=>{
-  const a=browser()
-  a.tick()
-  a.stats.enable(false)
-  a.stats.idle()
-  a.tick()
-  assert.equal(a.packets.length,1)
-  assert.equal(a.store.has('2.5d-browser'),false)
-  const b=browser(a.store)
-  b.tick()
-  assert.equal(b.packets.length,0)
-  b.stats.enable(true)
-  b.tick()
-  assert.notEqual(b.packets[0].player,a.packets[0].player)
-  const old=Object.getOwnPropertyDescriptor(globalThis,'navigator')
-  try{
-    for(const value of [{globalPrivacyControl:true},{doNotTrack:'1'}]){
-      Object.defineProperty(globalThis,'navigator',{configurable:true,value})
-      assert.equal(playStats(),null)
-    }
-  }finally{Object.defineProperty(globalThis,'navigator',old)}
 })
 
 test('cumulative packets survive lost, duplicated, and reordered writes',async()=>{

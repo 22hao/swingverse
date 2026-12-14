@@ -1,5 +1,5 @@
 import { Frustum, Matrix4, Sphere } from 'three'
-import { sidewalks, walkY } from '../street/map.js'
+import { annex, sidewalks, walkY } from '../street/map.js'
 import { rng } from '../batch.js'
 import { cast, palette, ensemble } from './wardrobe.js'
 import { clamp, pi } from './pattern.js'
@@ -395,6 +395,18 @@ function districts(ctx,players){
   }
   for(const e of sidewalks(expanded))cell(e.k,e.j)[e.face]=e
   if(crossing)islandBlocks(cell)
+  // The raised park has no kerbs of its own. Its rooms only hold the
+  // people placed there by the park plan.
+  const {park}=annex
+  if(expanded)for(let k=park.west;k<=park.east;k++)for(let j=park.north;j<=park.south;j++){
+    const g=cell(k,j),x=82*k+12,z=74*j-2
+    const face=(x,z,yaw,length)=>({x,z,yaw,length,k,j,outer:true,borough:true,trees:[]})
+    g.S=face(x,z+27,0,56)
+    g.E=face(x+28,z,Math.PI*.5,54)
+    g.N=face(x,z-27,Math.PI,56)
+    g.W=face(x-28,z,-Math.PI*.5,54)
+    g.skip=true
+  }
   for(const g of grid.values()){
     g.sphere=new Sphere()
     const pier=g.S.island&&g.S.j===-1
@@ -451,13 +463,16 @@ export function routes(ctx,players,outside) {
   const grid=districts(ctx,players),resident=new Set()
   const guests=ctx.sidewalkGuests??=[],visitors=[],nearby=[]
   const frustum=new Frustum(),matrix=new Matrix4(),person=new Sphere(),list=[]
-  const max=ctx.low?91:128
-  const far=max*max
+  const most=ctx.low?91:128
+  let max=most,far=max*max
   const trail=new Sphere(undefined,5.31)
   const sun=ctx.u?.sun?.value
   let frame=0
   person.radius=1.21
   return (t,dt,camera,player)=>{
+    // The quality setting shortens how far away people walk.
+    max=most*(ctx.quality?.crowd??1)
+    far=max*max
     frame++
     list.length=0
     if(outside)outside.length=0

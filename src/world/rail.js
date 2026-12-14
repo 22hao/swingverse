@@ -26,6 +26,7 @@ export function rail(ctx) {
     platforms(ctx)
   }
   const map = paint(ctx.low)
+  ctx.carriagePaint = map
   const options = { dynamic:true, shadow:false, side:DoubleSide, alphaTest:.48, depthWrite:true, opacity:1 }
   const stops=ctx.borough===true
   // The cars at the far ends of the avenue come out from under the

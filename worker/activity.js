@@ -1,16 +1,23 @@
 // One cumulative record per game session. Only the dates and totals go to
 // storage, never a path through the city, a list of actions or a network ID.
-const counts=['swings','dives','jumps','climbs','resets','challenges','finishes']
+const counts=['swings','dives','jumps','climbs','resets','challenges','finishes','shares']
 const clocks=['swing_ms','run_ms','air_ms','climb_ms','swim_ms']
 const metrics=['active_ms','frames',...counts,'metres','peak_cms',...clocks]
 const updates=['updated_at','revision','live',...metrics]
 const fields=['session_id','player_id','day','started_at','input_type',...updates]
-const snapshot=`INSERT INTO play_sessions (${fields.join(',')})
-  VALUES (${fields.map(()=>'?').join(',')})
-  ON CONFLICT(session_id) DO UPDATE SET ${updates.map(k=>k+'=excluded.'+k).join(',')}
+const statement=skip=>{
+  const keep=k=>k!==skip
+  return `INSERT INTO play_sessions (${fields.filter(keep).join(',')})
+  VALUES (${fields.filter(keep).map(()=>'?').join(',')})
+  ON CONFLICT(session_id) DO UPDATE SET ${updates.filter(keep).map(k=>k+'=excluded.'+k).join(',')}
   WHERE excluded.player_id=play_sessions.player_id
     AND excluded.revision>play_sessions.revision
     AND excluded.active_ms>=play_sessions.active_ms`
+}
+const snapshot=statement()
+// A database made before shares were counted keeps working until its
+// column is added: see "Play counts" in README.md.
+const legacy=statement('shares')
 const uuid=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 const validID=id=>typeof id==='string'&&uuid.test(id)
 const within=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max
@@ -30,6 +37,7 @@ function valid(p){
     Math.abs(clocks.reduce((s,k)=>s+p[k],0)-p.active_ms)<=3
 }
 
+// The salt keeps the game's first name: stored IDs depend on it.
 export async function digest(id){
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('2.5D/play/v1/'+id))
   return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
@@ -45,12 +53,19 @@ export async function activity(request,db,now=Date.now()){
     request.headers.get('Content-Type')?.split(';')[0]!=='application/json'||
     !within(size,1024)||!size)return reply(404)
   const p=await request.json().catch(()=>null)
+  // A page loaded before shares were counted sends none.
+  if(p&&typeof p==='object'&&!('shares' in p))p.shares=0
   if(!valid(p))return reply(400)
   try{
     const [session,player]=await Promise.all([digest(p.session),digest(p.player)])
     const time=Math.floor(now/1000)
-    await db.prepare(snapshot).bind(session,player,date(now),time,p.input,time,p.revision,p.live,
-      ...metrics.map(k=>p[k])).run()
+    const head=[session,player,date(now),time,p.input,time,p.revision,p.live]
+    try{
+      await db.prepare(snapshot).bind(...head,...metrics.map(k=>p[k])).run()
+    }catch(error){
+      if(!/shares/.test(String(error?.message)))throw error
+      await db.prepare(legacy).bind(...head,...metrics.filter(k=>k!=='shares').map(k=>p[k])).run()
+    }
     // Prune in small indexed batches as players arrive. An empty site
     // creates no recurring jobs, and no history beyond this window is read.
     if(p.revision===1)await db.prepare(`DELETE FROM play_sessions WHERE session_id IN

@@ -1,6 +1,6 @@
 import { DynamicDrawUsage, FrontSide, Frustum, InstancedMesh, Matrix4, Sphere } from 'three'
 import { Batch, rng } from '../batch.js'
-import { asphalt, grid } from './map.js'
+import { annex, asphalt, grid } from './map.js'
 
 const iron={kind:'iron',color:0x403d48}
 const rim={kind:'iron',color:0x777076}
@@ -181,6 +181,9 @@ export function streetMetal(ctx,edges,map) {
   }
   for(const [x,z] of [[-21.2,-24.5],[-37.1,24],[39.8,-37.7],[6,39.95],
     [61.3,-67],[-102.64,94],[127,96],[15.5,178.8],[-39.6,30]]) cover(x,z,true)
+  const local=ctx.borough ? annex : {avenues:[],crossings:[]}
+  for(const x of local.avenues) for(const z of local.crossings) cover(x-3.1,z+1.84)
+  for(const z of local.crossings) for(const x of local.avenues.slice(0,-1)) cover(x+21,z+2+r())
   const layers=[layer(ctx,plate,plates,'Cast covers',map),layer(ctx,gully,drains,'Gullies')]
   const frustum=new Frustum(),m=new Matrix4(),bound=new Sphere()
   bound.radius=.68

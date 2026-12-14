@@ -1,6 +1,6 @@
 import { CanvasTexture, FrontSide } from 'three'
 import { Batch, rng } from '../batch.js'
-import { asphalt, grid, bikeway, halfRoad, walkY } from './map.js'
+import { annex, asphalt, grid, bikeway, halfRoad, walkY } from './map.js'
 import { runoff, roadGlaze } from './rain.js'
 import { ironPrints, streetMetal } from './iron.js'
 
@@ -300,12 +300,37 @@ function surface(ctx) {
     let last=west
     for(const x of avenues){
       const face=()=>r()<.47 ? 'avenue':'express'
-      tile(x,a,0,face(),(c-a)/2)
-      tile(x,c,Math.PI,face(),(c-a)/2)
+      // Twelve avenues carry on inland to the next cross street.
+      const end=ctx.borough && c===south && annex.avenues.includes(x) ? annex.crossings[0]-6 : c
+      tile(x,a,0,face(),(end-a)/2)
+      tile(x,end,Math.PI,face(),(end-a)/2)
       blank(last,x-9,a,c)
       last=x+9
     }
     blank(last,east,a,c)
+  }
+  if(ctx.borough) {
+    const {avenues:lanes,crossings:streets,left,right,top,bottom}=annex
+    const gaps=lanes.map((x,i)=>[i ? lanes[i-1]+9 : left,x-9])
+    gaps.push([lanes.at(-1)+9,right])
+    for(const z of streets) {
+      for(const x of lanes) tile(x,z-6,0,'small',12)
+      for(const [a,c] of gaps) {
+        const key=()=>r()<.46?'local':'back'
+        tile(a,z,Math.PI/2,key(),(c-a)/2)
+        tile(c,z,-Math.PI/2,key(),(c-a)/2)
+      }
+    }
+    for(const [a,c] of gaps) blank(a,c,top,streets[0]-6)
+    for(let j=0;j<streets.length;j++) {
+      const a=streets[j]+6, c=j===streets.length-1 ? bottom : streets[j+1]-6
+      for(const x of lanes) {
+        const face=()=>r()<.47 ? 'avenue':'express'
+        tile(x,a,0,face(),(c-a)/2)
+        tile(x,c,Math.PI,face(),(c-a)/2)
+      }
+      for(const [l,e] of gaps) blank(l,e,a,c)
+    }
   }
   backdrop.build(ctx,{name:'Courtyards',shadow:false,side:FrontSide})
   const map=asphaltAtlas(ctx.low)

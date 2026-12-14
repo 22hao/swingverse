@@ -1,5 +1,6 @@
 import {courts} from './borough/courts.js'
 import {build} from './borough/build.js'
+import {atlas} from './borough/atlas.js'
 import {slip} from './borough/slip.js'
 import {garden} from './borough/garden.js'
 import {press} from './borough/press.js'
@@ -24,6 +25,8 @@ export function borough(ctx) {
     },
     decorate(p){lanes.dress(p)},
     slip,garden,press,mint,college,parks,
-    fronts,shop,iron,attic,yards,fresco,makeIron,makeLetter,makePark,paintFresco
+    fronts,shop,iron,attic,yards,fresco,makeIron,paintFresco,
+    // One set of printed plates serves every quarter drawn from this plan.
+    makeLetter:()=>atlas(ctx,makeLetter),makePark:()=>atlas(ctx,makePark)
   })
 }

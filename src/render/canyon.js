@@ -36,6 +36,8 @@ export function canyon(shapes){
     // Hold that key a moment as the line comes tight.
     const draw=smoothstep(-velocity.y,49,96)
     fall=dt?draw+(fall-draw)*exp(-dt*(draw<fall?1.43:4.5)):draw
+    // Under the cornices the evening drops toward night, and a long drop
+    // between towers takes it most of the way: light and dark by turns.
     const key=cover*(.31+.52*fall)+.115*fall
     print=dt?key+(print-key)*exp(-dt*(key>print?4.3:3.25)):key
     return print

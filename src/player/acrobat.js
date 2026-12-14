@@ -2,6 +2,7 @@ import {coast} from './coast.js'
 import {freeFlight} from './performance.js'
 import {swimming} from './swim.js'
 import {descent} from './descent.js'
+import {hang,hangShapes} from './hang.js'
 import * as T from 'three'
 import { V, X, Y, Z, PI, TAU, sin, cos, min, max, smooth, sat, mix } from './atelier.js'
 
@@ -141,7 +142,7 @@ export function acrobat({rig,root,uniforms}) {
 
   // The hand takes the load first. A delayed copy of strand tension drives
   // the pelvis, so a fast catch lifts the shoulder before the knees react.
-  let carried=0, lastBend=0, arrest=0, drawTime=0
+  let carried=0, lastBend=0, arrest=0, drawTime=0, wrap=0
   function switchLead(beat) {
     return beat.links && beat.variation>(beat.style===3 ? .75 : .5)
       && (beat.style===0 || beat.style===1 || beat.style===3)
@@ -401,8 +402,39 @@ export function acrobat({rig,root,uniforms}) {
       turn+=6*shock
       bankIn-=7*shock
     }
-    const limit=46+10*carry
-    const tilt=clamp(-15*line.x-h*(bankIn+5*accent)-13*bank,-limit,limit)
+    // Wrapped round the corner of a building, the whole figure lies in
+    // toward the wall. The outside leg sweeps wide and the eyes are
+    // already down the next street.
+    const hug=Math.abs(wrap), wall=Math.sign(wrap)
+    if(hug) {
+      // The outside leg trails into the turn and leads out of it.
+      const round=smooth(.12,.8,action.moveAge??age)
+      turn+=(14+9*round)*hug*h*wall
+      twist-=9*hug
+      lean-=6*hug
+      if(foot===-wall) {
+        longOpen+=27*hug
+        longLift+=hug*(41*round-13)
+        longKnee=mix(longKnee,22,.6*hug)
+        shortKnee+=14*hug
+      } else {
+        shortOpen+=24*hug
+        shortLift+=hug*(27*round-9)
+        shortKnee=mix(shortKnee,48,.6*hug)
+        longKnee+=16*hug
+      }
+      if(h===wall) {
+        reach+=hug*(31*round-14)
+        spread+=31*hug
+        elbow=mix(elbow,12,hug)
+      } else {
+        reach=mix(reach,34,.7*hug)
+        spread=mix(spread,58,.7*hug)
+        elbow=mix(elbow,34,.7*hug)
+      }
+    }
+    const limit=46+10*carry+16*hug
+    const tilt=clamp(-15*line.x-h*(bankIn+5*accent)-13*bank-27*wrap,-limit,limit)
     lean=clamp(lean+accent*5-5*jerk,-55,60+20*stretch)
     const base=roll(tilt).multiply(pitch(lean))
     const hip=base.clone().multiply(yaw(h*turn)).multiply(roll(h*(4+4*stride-7*jerk)))
@@ -420,7 +452,7 @@ export function acrobat({rig,root,uniforms}) {
     local.copy(line).applyQuaternion(back.clone().invert())
     const overhead=Math.atan2(local.z,max(.15,local.y))/D
     if(overhead < -23) back.multiply(pitch(max(-29,overhead+23)))
-    const gaze=h*(5+16*(1-catchUp)+8*hang-23*crest)+15*bank
+    const gaze=h*(5+16*(1-catchUp)+8*hang-23*crest)+15*bank+29*wrap
     const focus=pitch(clamp(lean*.36-11*up,-26,16)).multiply(yaw(gaze)).multiply(roll(.48*tilt))
     pelvis.set(-h*(.037+.026*depth),.866+.049*catchUp-.055*snap-.048*jerk+.081*pullUp,-.06*line.z-.105*stretch)
     spine(hip,back,focus)
@@ -455,6 +487,19 @@ export function acrobat({rig,root,uniforms}) {
     ;({aimX,aimY,furrow,drag,jolt}=line)
   }
   const descentPose=descent({spine,pelvis,leg,arm,pitch,yaw,roll})
+  // Between two lines: one clear shape at the top of each arc, and now and
+  // then a full turn about the spine on the way up to it.
+  const top=hang({spine,pelvis,leg,arm,pitch,yaw,roll})
+  let figure=0, trick=null, lastTrick=null, trickTime=0, trickSpan=1, trickSide=1, flipUntil=-1
+  const trickAxis=V(), trickTurn=Q()
+  function crest(beat,v) {
+    const line=top.draw(beat,v,bank,figure)
+    ;({aimX,aimY,furrow,drag,jolt}=line)
+  }
+  function drawIn(beat) {
+    const line=top.spin(beat,bank,trick==='barrel' ? 1 : 0)
+    ;({aimX,aimY,furrow,drag,jolt}=line)
+  }
   let freefall=0
   function highDive(beat) {
     const line=descentPose.draw(beat)
@@ -619,6 +664,9 @@ export function acrobat({rig,root,uniforms}) {
     if(beat.origin==='release') {
       const carry=arc.weight(beat,v)*(1-brake)*(1-dive)
       overlay(carry,highRelease,beat,v)
+      const open=top.weight(beat,v,action)*(1-brake)*(1-dive)*(1-.85*carry)*(1-freefall)
+      overlay(open,crest,beat,v)
+      if(trick) overlay(sin(PI*smooth(0,1,trickTime/trickSpan))**.6*(1-brake),drawIn,beat,v)
     }
     overlay(dive,plunge,beat,v)
     overlay(freefall*(1-brake),highDive,beat,v)
@@ -996,6 +1044,139 @@ export function acrobat({rig,root,uniforms}) {
     jolt=.53-.84*press
   }
 
+  // Which side of the player a point in the world lies on.
+  const aside=V()
+  const cornerSide=point=>aside.copy(point).sub(root.position).applyAxisAngle(Y,-root.rotation.y).x
+  // Where a joint is now, in the player's frame.
+  const grasp=V()
+  function locate(name,out) {
+    out.set(0,0,0)
+    for(let joint=joints[name];joint.parent;joint=joint.parent)
+      out.applyQuaternion(joint.b.quaternion).add(joint.b.position)
+    return out
+  }
+
+  // Hauled straight to a point. The first tug folds the elbows and snaps
+  // the knees up. Then the spine lies along the line, head first, with both
+  // fists on it and the legs streaming. The shoes come through for the perch.
+  function zip(age,v,action,beat,perch) {
+    const h=hand
+    const anchor=action.anchor.clone().sub(root.position).applyAxisAngle(Y,-root.rotation.y)
+    const line=anchor.clone().sub(V(0,1.27,0))
+    const distance=line.length()
+    line.normalize()
+    const yank=sin(PI*sat(age/.24))
+    const away=smooth(.06,.3,age)
+    const arrive=perch ? smooth(6.2,1.7,distance)*smooth(.1,.3,age) : 0
+    const tail=sin(age*9.3+beat.variation*PI)
+    const climb=Math.atan2(line.y,Math.hypot(line.x,line.z))/D
+    const lean=mix(mix(17+24*yank,clamp(82-climb,6,104),away),-16,arrive)
+    const base=roll(-21*line.x-13*bank+h*5*(1-arrive)).multiply(pitch(lean))
+    const hip=base.clone().multiply(yaw(h*(7-5*arrive)))
+    const back=base.clone().multiply(pitch(15*yank-11*away*(1-arrive)+13*arrive)).multiply(yaw(-h*9*away))
+    const head=roll(-9*line.x).multiply(pitch(clamp(lean-56*away-9*arrive,-24,34)))
+      .multiply(yaw(13*bank))
+    pelvis.set(-h*.021,.905-.05*yank+.03*arrive,-.05-.05*away*(1-arrive))
+    spine(hip,back,head)
+    const snap=yank*(1-away)
+    leg(h,base,-15+57*snap+79*arrive+3*tail,6,5,13+71*snap+84*arrive,36-25*arrive,4)
+    leg(-h,base,5+46*snap+96*arrive-3*tail,8,8,37+52*snap+66*arrive,31-21*arrive,-5)
+    // The second fist takes the line a hand's breadth below the first.
+    lastBend=clamp(21+44*yank+33*arrive,9,65)
+    pull(h,anchor,lastBend)
+    locate('hand'+key(h),grasp).addScaledVector(line,-.17)
+    const other=clavicle(-h,24,13)
+    const {upper,fore}=arms[-h]
+    const gap=clamp(grasp.distanceTo(other),.2,upper+fore-.02)
+    const fold=Math.acos(clamp((gap*gap-upper*upper-fore*fore)/(2*upper*fore),-1,1))/D
+    pull(-h,grasp.sub(other).multiplyScalar(40).add(other),clamp(fold,6,118))
+    aimX=.3*line.x+.3*bank
+    aimY=.2*line.y+.12
+    furrow=-.52
+    drag=h*(.2+.5*yank)
+    jolt=.3-1.1*yank+.5*arrive
+  }
+
+  // Off a perch like a dart. Uncoil from the heels through the crown,
+  // both arms thrown straight back along the ribs.
+  function spring(beat,v) {
+    const h=beat.foot
+    const u=smooth(0,.16,beat.age), settle=smooth(.2,.5,beat.age)
+    const climb=Math.atan2(max(0,v.y),max(4,Math.hypot(v.x,v.z)))/D
+    const lean=mix(57,clamp(80-climb,16,72),u)
+    const base=roll(-13*bank+h*4*u).multiply(pitch(lean))
+    const hip=base.clone().multiply(yaw(h*5*u))
+    const back=base.clone().multiply(pitch(mix(27,-14+5*settle,u))).multiply(yaw(-h*6*u))
+    const head=roll(-6*bank).multiply(pitch(mix(34,lean-55,u))).multiply(yaw(11*bank))
+    pelvis.set(-h*.015,mix(.63,.94,u),-.05)
+    spine(hip,back,head)
+    leg(h,base,mix(97,-19+6*settle,u),7,5,mix(127,6+9*settle,u),mix(-8,39,u),4)
+    leg(-h,base,mix(106,-3+13*settle,u),8,7,mix(132,17+24*settle,u),mix(-5,35,u),-4)
+    arm(h,mix(36,-53,u),mix(23,15+9*settle,u),8,mix(66,8,u),.44-.3*settle,12,-8)
+    arm(-h,mix(29,-61,u),mix(26,19+11*settle,u),8,mix(73,12,u),.44-.3*settle,12,-9)
+    aimX=.3*bank
+    aimY=.25
+    furrow=-.5
+    drag=.2*h
+    jolt=1-1.6*u
+  }
+
+  // A hard landing with speed in hand goes over one shoulder. The knees
+  // stay folded until the shoes come round to the roof again.
+  function keys(u,a,b,c,d,e,f) {
+    const list=[a,b,c,d,e,f]
+    const x=5*sat(u), i=min(4,Math.floor(x)), t=x-i
+    const p=list[i], q=list[i+1]
+    const before=i ? .5*(q-list[i-1]) : 0, after=i<4 ? .5*(list[i+2]-p) : 0
+    return mix(p,q,t*t*(3-2*t))+t*(1-t)*((1-t)*before-t*after)
+  }
+  function tumble(u,h) {
+    const k=(...list)=>keys(u,...list)
+    const over=sin(PI*sat(u))
+    const base=roll(-h*19*over).multiply(yaw(h*23*over)).multiply(pitch(k(26,98,176,254,331,371)))
+    const fold=k(36,60,72,67,47,29)
+    const back=base.clone().multiply(pitch(fold)).multiply(yaw(-h*17*over))
+    const head=base.clone().multiply(pitch(fold+k(9,35,39,31,11,-21)))
+    pelvis.set(-h*.05*over,k(.61,.64,.45,.37,.47,.63),k(-.04,.02,.05,0,-.05,-.06))
+    spine(base,back,head)
+    leg(h,base,k(93,71,109,119,105,83),9,6,k(113,85,129,135,123,104),k(8,24,20,12,2,-4),4)
+    leg(-h,base,k(59,37,97,113,117,97),12,9,k(97,53,119,131,129,112),k(14,30,22,14,4,-2),-5)
+    arm(-h,k(75,119,85,63,49,29),k(22,18,34,40,36,34),k(18,26,22,14,12,10),k(35,23,85,97,71,47),.31,14,-10)
+    arm(h,k(49,97,71,59,41,-13),k(34,28,40,44,42,40),14,k(49,31,93,101,75,49),.31,12,-12)
+    aimX=-.2*h
+    aimY=k(-.5,-.6,0,.2,.1,.2)
+    furrow=-.6
+    drag=h*over
+    jolt=k(.9,.2,-.6,-.2,.4,.1)
+  }
+
+  // A drop with nowhere to run it off. One shoe flat, the other knee and
+  // the opposite palm on the roof, the free arm thrown back, then the eyes
+  // come up first.
+  function threePoint(age,h,depth,rise) {
+    const low=smooth(0,.085,age)*(1-rise)
+    const up=smooth(.17,.36,age)
+    pelvis.set(-h*.04*low,mix(.86,.455-.04*depth,low),-.07*low)
+    const hip=roll(-h*7*low).multiply(pitch(8+27*low)).multiply(yaw(h*18*low))
+    const back=roll(-h*4*low).multiply(pitch(13+47*low)).multiply(yaw(-h*15*low))
+    const head=roll(-h*3*low).multiply(pitch(6+low*mix(47,-9,up))).multiply(yaw(-h*9*low*up))
+    spine(hip,back,head)
+    for(const {side,solve,socket,reach} of legs) {
+      const front=side===h
+      const start=socket.clone().applyQuaternion(hip).add(pelvis)
+      const end=front ? V(side*.17,.096,.25+.03*low) : V(side*.21,mix(.096,.215,low),mix(-.08,-.43,low))
+      end.sub(start).clampLength(.27,reach-.006).add(start)
+      solve(start,end,side*(front ? .19 : .4),front ? 0 : .97*low,front ? 0 : .5*low,side*(front ? .3 : .72))
+    }
+    plant(-h,V(-h*.2,.03+.5*rise,.37-.2*rise),true,rise)
+    arm(h,-12-57*low,36+25*low,7,25,.32,14,-12)
+    aimX=-.15*h
+    aimY=mix(-.6,.2,up)
+    furrow=-.7*low
+    drag=-.4*h*low
+    jolt=1-2*smooth(0,.12,age)
+  }
+
   // These are local rotations, so a wrist always travels on its parent's
   // arc through a change of action. Preserve an interrupted blend as well.
   const bones=Object.values(joints).filter(j=>j.parent).map(({b})=>({
@@ -1008,10 +1189,11 @@ export function acrobat({rig,root,uniforms}) {
   let interval=1
   const swim=swimming({spine,pelvis,leg,pitch,yaw,roll,arms,clavicle,elbow})
   let mode, elapsed=0, riding=false, surfaced=-Infinity, castSpan=.114, falling=0, braceUntil=-Infinity
+  let lastMove=null
   const lastHip=V(), startHip=V()
   const look=uniforms.look.value, motion=uniforms.motion.value
   const lastLook=look.clone(), lastMotion=motion.clone()
-  return function fly(t,dt,speed,reset,action) {
+  function fly(t,dt,speed,reset,action) {
     const age=action.age??0
     const reach=action.hand||0
     const hoist=action.hoist!=null
@@ -1023,7 +1205,9 @@ export function acrobat({rig,root,uniforms}) {
     // cleared the chest. A real contact prediction always takes priority.
     const descend=(action.dive || action.velocity?.y < -6) && (phase<.22 || phase>.48)
     const abort=somersault && (descend || (action.touchdown??Infinity)<.43)
-    const change=abort || hoist!==riding || mode!==action.mode || (reach!==0 && reach!==hand)
+    const move=action.move||null
+    const change=abort || hoist!==riding || mode!==action.mode || (reach!==0 && reach!==hand) || move!==lastMove
+    lastMove=move
     if(reset) nextTurn=surfaced=-Infinity
     if(!reset && mode==='swim' && action.mode==='jump')surfaced=t
     if(change || reset) {
@@ -1036,12 +1220,38 @@ export function acrobat({rig,root,uniforms}) {
       // Decide once, while the last grip still remembers the catch.
       const rise=action.releaseRise??beat.vy
       const release=!reset && mode==='swing' && action.mode==='air' && !riding && elapsed>.21
-      const choice=arrest>.3 || beat.style===2 || beat.variation>.76
+      // A release the motor grades as well timed is always answered.
+      const timed=(action.releaseQuality??0)>.7
+      const choice=arrest>.3 || beat.style===2 || beat.variation>.76 || timed
       somersault=0
-      if(release && choice && t>=nextTurn && !action.dive && action.clearance>8 &&
-          (action.touchdown??Infinity)>.43 && rise>22 && beat.speed>=18) {
-        somersault=1.12-.128*smooth(32,84,Math.hypot(rise,beat.speed))
-        nextTurn=t+3.4
+      if(release) {
+        // A different shape at the top of every arc. A high or fast release
+        // earns a turn as well, never the same one twice running.
+        figure=(figure+1+Math.floor(beat.variation*(hangShapes-1)*.999))%hangShapes
+        const lift=max(rise,beat.vy), room=action.clearance
+        const clear=!action.dive && (action.touchdown??Infinity)>.43
+        const turns=[]
+        if(clear && choice && t>=nextTurn && room>8 && rise>22 && beat.speed>=18) turns.push('flip')
+        if(clear && room>6 && lift>9 && lift<34) turns.push('twist')
+        if(clear && room>8 && beat.speed>=27 && lift>-3 && lift<14) turns.push('barrel')
+        const open=turns.filter(name=>name!==lastTrick)
+        const keen=beat.variation>.38 || lift>19 || timed
+        const n=beat.variation*7.31
+        const pick=keen && open.length ? open[Math.floor((n-Math.floor(n))*open.length)] : null
+        lastTrick=pick
+        if(pick==='flip') {
+          somersault=1.12-.128*smooth(32,84,Math.hypot(rise,beat.speed))
+          nextTurn=t+3.4
+          flipUntil=t+.7
+        } else if(pick) {
+          trick=pick
+          trickTime=1e-4
+          trickSpan=pick==='twist' ? .58-.1*smooth(20,45,beat.speed) : .52
+          trickSide=pick==='twist' ? beat.hand : -beat.hand
+          const course=action.velocity
+          trickAxis.copy(course).applyAxisAngle(Y,-root.rotation.y).normalize()
+          if(pick==='twist' || !(trickAxis.lengthSq()>.5)) trickAxis.copy(Y)
+        }
       }
       arrest=action.mode==='swing' && (action.catchAge??Infinity)<.07 ? smooth(49,89,action.catchSpeed||0) : 0
       const fast=smooth(48,97,action.velocity?.length()||0)
@@ -1112,10 +1322,15 @@ export function acrobat({rig,root,uniforms}) {
     if(mode==='swim') {
       const expression=swim(t,dt,reset||change,v,bank,action)
       ;({aimX,aimY,furrow,drag,jolt}=expression)
-    } else if(hoist) ascend(age,dt,first,v,action,beat)
+    } else if((move==='zip' || move==='point') && action.anchor) zip(action.moveAge??age,v,action,beat,move==='point')
+    else if(hoist) ascend(age,dt,first,v,action,beat)
     else if(mode==='swing') {
       const tension=action.tension??1
       carried=reset||change ? tension : mix(carried,tension,1-Math.exp(-dt*8))
+      // The corner is the anchor: the wall is on the side the line leaves.
+      const side=move==='corner' && action.anchor ? Math.sign(cornerSide(action.anchor))||hand : 0
+      wrap=reset ? side : mix(wrap,side,1-Math.exp(-dt*7))
+      if(Math.abs(wrap)<.004) wrap=0
       swing(age,v,action,beat,righting)
     } else if(mode==='wall') wall(age,dt,reset||change,v,beat,action.lip)
     else if(mode==='vault') vault(age,action,beat)
@@ -1127,6 +1342,7 @@ export function acrobat({rig,root,uniforms}) {
       if(righting) falling=mix(falling,v.y,brake)
       v.y=falling
       floatPose(t,v,action,beat)
+      if(move==='launch') overlay(1-smooth(.3,.58,beat.age),spring,beat,v)
     }
     look.set(aimX,aimY,look.z,furrow)
     const pace=v.length()
@@ -1172,5 +1388,33 @@ export function acrobat({rig,root,uniforms}) {
     lastHip.copy(pelvis)
     lastLook.copy(look)
     lastMotion.copy(motion)
+    // The turn itself is laid over the finished pose, about the pelvis, so
+    // the solvers above never see it. Close it quickly if the next line,
+    // a dive or a roof arrives first: back if it has barely begun.
+    if(reset) {
+      trick=null
+      flipUntil=-1
+    }
+    if(trick) {
+      const closing=mode!=='air' || action.dive || (action.touchdown??Infinity)<.3
+      const done=smooth(0,1,trickTime/trickSpan)
+      trickTime+=dt*(closing ? (done<.28 ? -2.6 : 2.6) : 1)
+      if(trickTime<=0 || trickTime>=trickSpan) trick=null
+      else {
+        trickTurn.setFromAxisAngle(trickAxis,TAU*trickSide*smooth(0,1,trickTime/trickSpan))
+        joints.hip.b.quaternion.premultiply(trickTurn)
+      }
+    }
+    // Named for the sound of the cloth going round.
+    fly.turn=trick || (mode==='air' && t<flipUntil ? 'flip' : null)
   }
+  fly.turn=null
+  function expression() {
+    look.set(aimX,aimY,look.z,furrow)
+    motion.set(drag,jolt,motion.z,motion.w)
+  }
+  // Poses played on the roof, for movement.js. Each draws the whole figure.
+  fly.tumble=(u,side)=>{ tumble(u,side); expression() }
+  fly.threePoint=(age,side,depth,rise)=>{ threePoint(age,side,depth,rise); expression() }
+  return fly
 }

@@ -6,9 +6,12 @@ uniform vec2 shaftPx;
 uniform vec2 stepSize;
 uniform float nearZ,farZ,focus,paint,night,vision,inkLoad;
 uniform vec3 sunRay;
+uniform vec4 press,extra,burst,dash,panel;
 varying vec2 point;
 vec4 filmDepths;
 float actorMask;
+// How much of this pixel is a shaft of light laid over the scenery.
+float beamMask;
 
 float meters(vec2 p){
   float d=texture2D(depths,p).r;
@@ -65,22 +68,95 @@ vec3 scan(vec2 p, float z) {
   float outOf= smoothstep(max(9.,focus*2.3),min(280.,max(80.,focus*26.)),z);
   float tooNear = 1.-smoothstep(focus*.14,focus*.62,z);
   float d = min(1.,outOf+tooNear);
-  float gap=clamp((.07+1.31*d+wide*wide*.53)*paint,0.,2.75);
+  // Nothing goes soft away from the focal plane. Its colour plates slip
+  // out of register instead: red one way, blue the other, the drawing
+  // doubled where it is nearest the lens.
+  float slip=(.07+1.31*d+1.9*tooNear*tooNear+wide*wide*.53)*press.y;
+  float gap=clamp(slip*paint,0.,4.4);
   vec2 offset=vec2(gap*min(1.3,1./(stepSize.y*930.)),.17*gap)*px;
   vec4 center=texture2D(film,p);
   // Zero is the runner, one is scenery. Light spills add only RGB so
   // their transparent margins cannot cut holes in a moving drawing.
   actorMask=clamp(1.-center.a,0.,1.);
+  beamMask=clamp(center.a-1.,0.,1.);
   vec3 c=center.rgb;
-  vec3 l=texture2D(film,p-offset).rgb, r=texture2D(film,p+offset).rgb;
-  c=mix(c,vec3(l.r,.64*c.g+.18*(l.g+r.g),r.b),.76);
-  float spread=paint*max(tooNear*2.,.97*outOf)+.13;
-  vec2 dia = px*spread;
-  vec3 copies=(texture2D(film,p+vec2(-dia.x,-dia.y*.58)).rgb+
-               texture2D(film,p+vec2(dia.x*.58,-dia.y)).rgb+
-               texture2D(film,p+vec2(dia.x,dia.y*.58)).rgb+
-               texture2D(film,p+vec2(-dia.x*.58,dia.y)).rgb)*.25;
-  return mix(c,copies,.49*paint*d);
+  vec4 l=texture2D(film,p-offset), r=texture2D(film,p+offset);
+  // A plate of the street never prints over the figure in front of it.
+  float keep=step(.5,center.a);
+  l.rgb=mix(l.rgb,c,max(beamMask,keep*(1.-step(.5,l.a))));
+  r.rgb=mix(r.rgb,c,max(beamMask,keep*(1.-step(.5,r.a))));
+  vec3 printed=mix(c,vec3(l.r,.64*c.g+.18*(l.g+r.g),r.b),.76);
+  // However much light a shaft adds it stays its own colour, never
+  // burnt out to white: the brightest plate is held and the others follow.
+  if(beamMask>.001)printed*=1./max(1.,mix(1.,max(max(printed.r,printed.g),printed.b)*.88,beamMask));
+  return printed;
+}
+// Drawn accents for the big moments, redrawn twelve times a second.
+// Each is a few lines of ink around a point of the picture.
+vec3 flourishes(vec3 col,vec2 p,float grain){
+  float aspect=stepSize.y/stepSize.x;
+  float open=1.-actorMask;
+  if(burst.w>.001){
+    // A catch: a jagged star thrown out from the anchor, hollow and thinning.
+    vec2 d=(p-burst.xy)*vec2(aspect,1.);
+    float r=length(d),a=atan(d.y,d.x)*(13./6.2832);
+    float frame=floor(burst.z*4.);
+    float ray=floor(a+frame*.37),tip=abs(fract(a+frame*.37)-.5)*2.;
+    float jag=hash(vec2(ray,frame+3.));
+    float reach=(.035+.085*sqrt(burst.z))*(.6+.55*burst.w);
+    float star=reach*(.42+tip*(.5+.9*jag));
+    float fade=(1.-burst.z)*(1.-burst.z)*min(1.,burst.w);
+    float pen=.0026+.004*(1.-burst.z);
+    float line=1.-smoothstep(pen,pen*1.8,abs(r-star));
+    float red=1.-smoothstep(pen,pen*1.8,abs(r-star-.0052));
+    float blue=1.-smoothstep(pen,pen*1.8,abs(r-star+.0052));
+    float flecks=step(.58,jag)*(1.-smoothstep(.1,.22,1.-tip))*step(star*1.25,r)*step(r,star*(1.5+.6*jag));
+    col=mix(col,vec3(1.25,.16,.42),.8*red*fade*open);
+    col=mix(col,vec3(.1,.86,1.2),.8*blue*fade*open);
+    col=mix(col,vec3(1.5,1.42,1.2),max(line,flecks)*fade*open);
+  }
+  if(dash.w>.001){
+    // A rush: short strokes thrown out in threes and fours from the
+    // point we are heading for, each bunch one colour of the press.
+    // The middle of the view, where the next mark is read, stays clear.
+    vec2 d=(p-dash.xy)*vec2(aspect,1.);
+    float r=length(d),a=atan(d.y,d.x)*(72./6.2832);
+    float frame=floor(time*12.);
+    float ray=floor(a),across=abs(fract(a)-.5);
+    float bunch=floor(ray*.25);
+    float h=hash(vec2(ray,frame)),g=hash(vec2(ray+31.,frame));
+    float c=hash(vec2(bunch+19.,frame));
+    float from=.44+.32*hash(vec2(bunch+7.,frame))+.05*g;
+    float along=(r-from)/(.06+.15*h);
+    float body=smoothstep(0.,.3,along)*(1.-smoothstep(.5,1.,along));
+    float width=(.0011+.003*g)*body;
+    float line=step(.58,hash(vec2(bunch,frame)))*step(.22,h)*step(0.,along)*step(along,1.)*
+      (1.-smoothstep(width,width+.0014,across*r*(6.2832/72.)));
+    vec3 tint=c<.34?vec3(1.42,1.3,1.08):c<.6?vec3(.3,1.08,1.45):c<.84?vec3(1.45,.28,.6):vec3(.07,.04,.2);
+    float clear=smoothstep(.2,.36,length((p-.5)*vec2(aspect,1.)));
+    col=mix(col,tint,.82*line*min(1.,dash.w)*open*clear);
+  }
+  if(panel.w>.001){
+    // A hard landing: wedges of light spring from the feet and a flat
+    // ring runs out along the ground.
+    vec2 d=(p-panel.xy)*vec2(aspect,1.);
+    float r=length(d),a=atan(d.y,d.x)*(30./6.2832);
+    float frame=floor(panel.z*3.);
+    float ray=floor(a+frame*.41),across=abs(fract(a+frame*.41)-.5);
+    float h=hash(vec2(ray,frame+11.));
+    float fade=(1.-panel.z)*(1.-panel.z)*min(1.,panel.w);
+    float inner=.06+.2*panel.z+.07*h;
+    float body=smoothstep(inner,inner+.1,r)*(1.-smoothstep(inner+.1,inner+.2+.2*h,r));
+    float wedge=step(.55,h)*smoothstep(0.,.08,body)*(1.-smoothstep(.0,.0045*body+.0005,across*r*(6.2832/30.)))*
+      step(inner,r)*step(-.02,d.y+.3*abs(d.x));
+    float ring=length(d*vec2(1.,2.9));
+    float wave=.07+.45*panel.z;
+    float shock=(1.-smoothstep(.004,.011,abs(ring-wave)))*step(.35,hash(vec2(floor(a*.5),frame)));
+    float plain=step(panel.z,.34)*min(1.,panel.w);
+    col=mix(col,mix(vec3(.16,.07,.38),vec3(1.3,.5,.36),smoothstep(.2,.5,gray(col))),.26*plain*open);
+    col=mix(col,vec3(1.5,1.36,1.02),max(wedge*.9,shock)*fade*open);
+  }
+  return col;
 }
 /* actor */
 void main(){
@@ -97,32 +173,64 @@ void main(){
   float grain=hash(coord);
   if(paint>.001)col=rush(col,p,z,grain);
   // Edge registration. Keep line weight on the foreground of a depth step.
-  vec2 ix=px*vec2(1.04,1.15);
+  // One pen for every screen: its width is a share of the picture's
+  // height, never less than a pixel.
+  float nib=clamp(stepSize.x>stepSize.y?.00091/stepSize.x:.00091/stepSize.y,.95,2.2);
+  vec2 ix=px*vec2(1.04,1.15)*nib;
   vec2 ex=vec2(ix.x,0.),ey=vec2(0.,ix.y);
   vec4 Z=vec4(meters(p-ex),meters(p+ex),meters(p-ey),meters(p+ey));
   filmDepths=Z;
   float edges=max(max(Z.x,Z.y),max(Z.z,Z.w))/max(.05,z)-1.;
-  float dry=smoothstep(.11,.49,edges)*(1.-smoothstep(10.,45.,z));
-  float inking=dry*(.4+.6*grain)*(1.-smoothstep(.45,.76,y));
+  // A flat wall is a straight line in reciprocal depth, so the second
+  // difference is zero across it and jumps where two faces meet.
+  // The corner that points at us catches light. The one that turns
+  // away, and every outline, takes ink.
+  vec4 R=1./max(Z,vec4(.05));
+  float fold=(R.x+R.y+R.z+R.w-4./max(.05,z))*z/(stepSize.y*1.1*nib);
+  float behind=step(min(min(Z.x,Z.y),min(Z.z,Z.w)),z*.985);
+  float reach=1.-smoothstep(26.,92.,z);
+  // The contour is heaviest on the side away from the sun.
+  vec2 away=-sunRay.xy*inversesqrt(dot(sunRay.xy,sunRay.xy)+.0001);
+  vec4 step4=smoothstep(vec4(.07),vec4(.3),Z/max(.05,z)-1.);
+  float lee=dot(step4,.4+.6*max(vec4(0.),vec4(-away.x,away.x,-away.y,away.y)));
+  float outline=min(1.,lee)*(1.-smoothstep(38.,120.,z));
+  float crease=smoothstep(.34,.8,fold)*(1.-behind)*reach*step(edges,.07);
+  float arris=smoothstep(.3,.75,-fold)*(1.-behind)*reach*step(edges,.07);
+  float figure=actorMask*(1.-smoothstep(2.,26.,z));
+  crease=mix(crease,smoothstep(1.3,3.2,fold)*(1.-behind),figure);
+  arris*=1.-figure;
+  if(figure>.01){
+    // The runner is drawn with a finer rule than the street. A step of
+    // a few centimetres is a line, so an arm reads against the body, a
+    // hand against the leg and the jaw against the collar.
+    float grainSize=z*2.*invProj[1].y*stepSize.y*nib;
+    float least=max(.032,5.*grainSize);
+    vec4 gap=smoothstep(vec4(least),vec4(least*2.4),Z-z);
+    float limb=dot(gap,.45+.55*max(vec4(0.),vec4(-away.x,away.x,-away.y,away.y)));
+    outline=max(outline,min(1.,limb)*figure);
+  }
+  // Press harder in shade and lift the pen in full light.
+  float pen=mix(1.,.34,smoothstep(.3,.72,y))*(.82+.18*grain);
+  float inking=press.x*clamp(outline*(.5+.5*reach)+.7*crease,0.,1.)*mix(pen,1.22,.7*figure);
+  float glint=press.x*arris*smoothstep(.16,.5,y)*(1.-night)*(1.-actorMask);
   vec2 q=coord*clamp(1100.*px.y,.68,1.4);
-  float mask=clamp((.56-y)*2.3,0.,1.);
   mat2 tilt=mat2(.765,.644,-.644,.765);
   vec2 page=tilt*q;
   float screen=length(fract(page*.199)-.5);
   float dots=(1.-smoothstep(.192,.34,screen))-.205;
-  float hatch=sin(page.x*1.29+.35*grain);
   float mid=.15+.85*smoothstep(.025,.27,y);
-  float softLight=smoothstep(.28,.74,y)*(1.-smoothstep(.62,.96,y));
-  float shadeDots=(.45+sin(page.y*.048+page.x*.01)*.29+sin(page.x*.0103)*.19);
-  vec3 chroma = vec3(1.06,.81,.94);
   vec3 ink = mix(vec3(.022,.021,.078),col*.36,.43);
-  vec3 work=scatterLight(mix(col,ink,inking*.49),p,z);
-  work+=chroma*(-.055*dots*softLight*(.62+shadeDots)+.010*hatch*mask*mid);
+  vec3 work=scatterLight(mix(col,ink,inking*.74)+glint*col*vec3(.62,.34,.2),p,z);
   work+=vec3(.95,.81,1.)*(grain-.5)*(.016+.010*mid);
   vec2 vignette=p*(1.-p)*4.;
   float corner=1.-pow(max(.0,vignette.x*vignette.y),.36);
   work*=1.-.19*corner;
   work+=vec3(.014,.003,.021)*corner;
+  // The halo of a lamp is printed through a screen: solid at the lamp,
+  // breaking into dots as it fades.
+  float halo=gray(veil);
+  float raster=mix(1.,.5+1.3*smoothstep(-.12,.2,dots+.4*halo),press.w*smoothstep(.02,.1,halo)*(1.-smoothstep(.2,.6,halo))*step(z,3000.));
+  veil=mix(vec3(halo),veil,1.+.5*press.w)*raster;
   work+=veil*(.39+.12*night)*(1.-.36*clamp(work,0.,1.));
   work=(work-.42)*vec3(1.047,1.049,1.06)+vec3(.429,.431,.429);
   work=mix(vec3(gray(work)),work,1.011);
@@ -164,6 +272,7 @@ void main(){
   }
   work=edgeActor(work,p,z);
   work=impressionInk(work,p,q,dots,grain);
+  if(extra.x>.001)work=flourishes(work,p,grain);
   col=mix(col,work,paint);
   gl_FragColor=vec4(filmic(max(col,vec3(0.))),1.);
 }

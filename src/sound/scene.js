@@ -4,10 +4,17 @@ import { services, pitch, railY, trains, halt, period } from '../world/rail/rout
 import { sailings } from '../world/river/lines.js'
 import { rests as perches } from '../world/loft/flight.js'
 
-export const song = 96
+// The score runs in half-time at 144, in sixteen eight-bar phrases.
+export const bar = 240/144
+export const song = 128*bar
+// The quartet's own tune keeps its 48 seconds, whatever the score does.
+export const session = 48
 export const guard = .1
 export const starts = { music: guard }
-export const durations = { ...clips, lift: song/2, ...river, ...rose }
+// Two overdubs ride on the score, eight bars each: one for a swing at speed, and
+// the drums for the peak of a run, which come last in the bank.
+export const drive = 8*bar
+export const durations = { ...clips, lift: 8*bar, ...river, ...rose, drive }
 let cursor = 0
 for (const [name, seconds] of Object.entries(durations)) {
   starts[name] = cursor + guard
@@ -25,7 +32,6 @@ const near = (d, radius) => radius / Math.hypot(radius, d)
 const clamp = x => Math.min(1, Math.max(0, x))
 const vents = [[5,17],[-9,14],[-10,-16],[7,-12],[25,20],[34,-25]]
 // Semitones above the pencil's Eb. Trace the opening guitar figure.
-const route = [-7,0,-3,-5,   -3,2,0,-3,   -5,0,2,5]
 // Listen to a few of the vehicles in the 30-second light cycle. Place
 // the Doppler midpoint at their approximate passing times in the street.
 const passes = [
@@ -167,8 +173,8 @@ function waterfront(ships,t,x,y,z,immersion,pan,place) {
   }
 }
 
-// "After Hours" — same changes and 80 bpm pickup as the two choruses
-// of Wet Paint. The piano answers a low tenor below the guitar. Quarter
+// "After Hours" — the quartet's tune, 16 bars at 80 with a pickup, on its
+// own clock. The piano answers a low tenor below the guitar. Quarter
 // note, articulation, concert pitch, touch. Turn falls a whole tone.
 export const afterHours = [
   [.61,'Grace',56,.59], [1.07,'Lean',60,.76], [2.52,'Fall',53,.63],
@@ -206,27 +212,29 @@ function roseRoom(time,x,y,z,place) {
   const sx=roof?101.2:122.14, sy=roof?26.38:-17.48, sz=roof?134.85:141.9
   const d=Math.hypot(x-sx,y+1.4-sy,z-sz)
   const range=roof?12.75:10
-  if (d>range+2) return
+  if (d>range+2) return 0
   // The monitors face the painted record. Attenuate sharply behind
   // the wall, and reach silence before dropping any still-ringing keys.
   const edge=clamp((range-d)/(roof?4.75:6))
   const front=.12+.88*clamp(x-sx+1)
   const level=(roof?.35:.286)*front*edge*edge*(3-2*edge)
   for (const [i,note] of afterHours.entries()) {
-    const age=cycle(time-note.at,song/2)*note.rate
+    const age=cycle(time-note.at,session)*note.rate
     const name=roof?note.radio:note.window
     if (name && age<rose[name]) {
       const side=roof?note.offset:0
       place(name+i,name,age,sx,sy,sz+side,roof?6.45:4.6,level*note.touch,note.rate)
     }
   }
+  return edge
 }
 
 // submit(id, sample, seconds into sample, playback rate, loop, L, R).
 // Coordinates follow the orbit camera, looking down -Z at zero yaw.
 export function createScene() {
   let previous = -Infinity, step = 0, steps = [], hits = []
-  let lastMode, lastHand, lastAge, lastMark, cast = 0, lift = 0
+  let lastMode, lastHand, lastAge, lastMark, cast = 0, lift = 0, drums = 0
+  let lastAct, lastVy = 0, swoop = -Infinity, scrape = 0
   let flutter = -Infinity
   let sleeve = 0, travel = 0
   let entry = -Infinity, lastStroke = -Infinity
@@ -234,7 +242,7 @@ export function createScene() {
   const disturbed = new Map()
   return function cue({ t,scoreTime,x,y=0,z,yaw=0,foot=0,speed=0,wind=.5,
     mode='ground',age=0,impact=0,vy=0,hand=0,tension=0,mark=0,borough=false,
-    crossing=false,stroke=0,immersion=0,splash=0,splashAge=Infinity }, submit) {
+    crossing=false,stroke=0,immersion=0,splash=0,splashAge=Infinity,act=null,peak=0 }, submit) {
     const cos = Math.cos(yaw), sin = Math.sin(yaw)
     const swim = mode==='swim'
     const submerged = crossing ? clamp((immersion-.81)*1.66) : 0
@@ -252,9 +260,10 @@ export function createScene() {
 
     const delta = t-previous
     if (delta<0 || delta>.55) {
-      steps = []; hits = []; step = cast = lift = 0
+      steps = []; hits = []; step = cast = lift = drums = 0
       sleeve = travel = 0
-      lastMode = lastHand = lastAge = undefined
+      lastMode = lastHand = lastAge = lastAct = undefined
+      lastVy = scrape = 0; swoop = -Infinity
       disturbed.clear()
       entry = flutter = lastStroke = -Infinity
     }
@@ -369,10 +378,9 @@ export function createScene() {
       }
     }
     if (mark>lastMark && delta>=0) {
+      // The pitched note for a checkpoint is the bell; this is its tick.
       const sign = mark%2 ? 1 : -1
-      const pitch = route[(mark-1)%route.length]
       shot('flick',0,.207,-.27*sign,1+.054*sign)
-      shot('pencil',.053,.32,.11*sign,2**(pitch/12))
     }
     lastMark=mark
     if (start && age<.25 && t!==previous) {
@@ -389,7 +397,14 @@ export function createScene() {
           break
         }
         case 'jump': shot(lastMode==='swim'?'stroke2':'jump',0,.285,0,.97+pull*.17); break
-        case 'land': shot(impact>12?'land2':'land',0,.24+.27*clamp(impact/18)); break
+        case 'land': {
+          // A light step, a crouch, then the whole body takes a hard one.
+          const hard=clamp((impact-24)/30)
+          shot(impact>12?'land2':'land',0,.24+.27*clamp(impact/18),0,1-.13*hard)
+          if (impact>9) shot('cloth'+(1+cast%4),.05,.1+.12*clamp(impact/30),.2)
+          if (hard>0) shot('land',.021,.17+.2*hard,-.18,.71)
+          break
+        }
         case 'wall': shot('scuff2',0,.34); shot('cloth2',.08,.16); break
         case 'vault': shot('tar3',0,.22); shot('jump',.09,.29,.14,1.14); break
       }
@@ -404,6 +419,63 @@ export function createScene() {
         shot('cloth'+(1+sleeve%4),0,.139*plunge,sleeve%2?.59:-.53,1.13+.26*plunge)
       }
     } else travel=0
+    // Flourishes of the figure: a shoulder roll over the roof, a hand
+    // slapped down beside the shoes, the jacket going round in the air.
+    if (act!==lastAct && act && t!==previous) {
+      const turn=1+.07*Math.sin(cast*3.1+step)
+      if (act==='roll') {
+        shot('cloth3',.07,.25,-.3,.84*turn)
+        shot('scuff1',.15,.24,.21,.93*turn)
+        shot('cloth1',.27,.2,.34,.9)
+        shot('tar2',.47,.2,-.12,.88)
+      } else if (act==='three') {
+        shot('tar5',.05,.25,-.33,.74)
+        shot('scuff3',.09,.2,.28,.82)
+      } else if (act==='skid') shot('scuff2',0,.3,0,.8)
+      else if (act==='zip' || act==='point') {
+        // A short line thrown flat and hauled in at once: tighter and
+        // higher than a swing's cast, with the reel running under it.
+        const pitch=1.31+.06*Math.sin(++cast*2.41)
+        shot('snap',0,.4+.1*plunge,-.2*hand,pitch)
+        shot('whip',.02,.3,.3*hand,pitch+.2)
+        shot('spool',.03,.33,-.1*hand,act==='point' ? 1.22 : 1.5)
+      } else if (act==='corner') {
+        // The line comes round the brick with her weight on it.
+        shot('whip',0,.3+.1*fast,-.5*hand,.58)
+        shot('scuff'+(1+cast%3),.05,.12,-.6*hand,1.4)
+        shot('cloth'+(1+cast%4),.08,.2,.3*hand,.9)
+      } else if (act==='launch') {
+        // Both shoes off the ledge and the jacket snapping straight.
+        shot('release',0,.26,0,.8)
+        shot('cloth2',.03,.24,-.3,1.3)
+        shot('whip',.05,.2+.1*fast,.2,.7)
+      } else {
+        const gain=.13+.11*fast
+        shot('cloth2',.03,gain,-.44,1.22*turn)
+        shot('whip',.06,.72*gain,.12,.56*turn)
+        shot('cloth4',act==='twist'?.24:.2,gain,.47,1.34*turn)
+        if (act!=='twist') shot('cloth1',.37,.8*gain,-.2,1.1)
+      }
+    }
+    lastAct=act
+    // Shoes dragging to a stop, for as long as the slide lasts.
+    if (act==='skid') {
+      scrape+=speed*Math.max(0,Math.min(.12,delta))
+      if (scrape>1.3) {
+        scrape=0
+        const n=++step
+        shot('scuff'+(1+n%3),0,.13+.11*clamp(speed/9),n%2?.22:-.2,.72+.09*Math.sin(n*2.3))
+      }
+    } else scrape=0
+    // The air folds over at the bottom of a fast arc as the fall turns
+    // into a climb under the line.
+    if (swing && tension>.3 && lastVy<0 && vy>=0 && speedInAir>26 && t-swoop>.5 && t!==previous) {
+      swoop=t
+      const depth=clamp((speedInAir-26)/40)
+      shot('whip',0,.1+.15*depth,.3*hand,.47-.07*depth)
+      shot('cloth'+(1+cast%4),.04,.09+.1*depth,-.4*hand,.78)
+    }
+    lastVy=vy
     lastMode=mode; lastHand=hand; lastAge=age
     hits = hits.filter(e=>{
       const when = (t-e.time)*e.rate
@@ -430,9 +502,14 @@ export function createScene() {
     previous = t
     // Edited takes can run one continuous score across changes in world time.
     const clock = scoreTime ?? t
-    roseRoom(clock,x,y,z,place)
-    pan('lift','lift',clock,.61*lift,0,1,true)
-    const music = .51*(1-.22*rumble-.35*submerged)
+    // The score makes way for the quartet: theirs is another tune at another tempo.
+    const room = roseRoom(clock,x,y,z,place)
+    pan('lift','lift',clock,.52*lift,0,1,true)
+    // A run at its peak brings the drums in on the bar the score is
+    // playing, and they leave with it.
+    drums += (clamp(peak)-drums)*(1-Math.exp(-Math.max(0,delta)/(peak>drums?.35:.9)))
+    if (drums>.004) pan('drive','drive',clock,.48*drums,0,1,true)
+    const music = .62*(1-.22*rumble-.35*submerged)*(1-.9*room)
     submit('music','music',cycle(clock,song),1,true,music,music)
   }
 }

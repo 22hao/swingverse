@@ -1,12 +1,12 @@
-# 2.5D
+# swing city
 
-**[Play it in your browser: 25d.earthtojake.com](https://25d.earthtojake.com/)**
+**[Play it in your browser: swing.earthtojake.com](https://swing.earthtojake.com/)**
 
-An open-world, third-person web-swinging game in a painterly Brooklyn at dusk. Swing between towers, dive down avenues, climb walls, ride the trains, ferries and aerial tram, and race a 16-checkpoint challenge. The whole city is built in code and painted by custom shaders in Three.js.
+An open-world, third-person web-swinging game in a painterly Brooklyn at dusk. Swing between towers, dive down avenues, climb walls, ride the trains, ferries and aerial tram, and race the clock from the summit through spheres of light, round the city and across the bridge. The whole city is built in code and painted by custom shaders in Three.js.
 
-[![2.5D: leaping off a Brooklyn rooftop at sunset](docs/screenshot.jpg)](https://25d.earthtojake.com/)
+[![Leaping off a Brooklyn rooftop at sunset](docs/screenshot.jpg)](https://swing.earthtojake.com/)
 
-[![Swinging through the city](docs/preview.webp)](https://25d.earthtojake.com/)
+[![Swinging through the city](docs/preview.webp)](https://swing.earthtojake.com/)
 
 [Watch the 30-second trailer](https://x.com/earthtojake/status/2131870709098107222)
 
@@ -14,7 +14,9 @@ The look is inspired by the Spider-Verse films. This project is not affiliated w
 
 ## Controls
 
-You start on top of the tallest tower. Hold **W + E** to leap and chain swings down the avenue. For a faster dive, sprint with **W + Shift**, jump with **Space** and hold **Q**, then switch to **E** near the rooftops and release on the upswing for height. Move into a wall to climb.
+You start on top of the tallest tower. Hold **W + E** to leap and catch a line. It stays on for as long as you hold it: let go of **E** on the upswing to launch, and press it again to catch the next one. For a faster dive, sprint with **W + Shift**, jump with **Space** and hold **Q**, then switch to **E** near the rooftops and release on the upswing for height. Move into a wall to climb.
+
+Speed builds over a chain of well-timed releases: let go early on the upswing to be thrown forward, later to be thrown up. In the air your momentum is your own: the stick only bends the flight, so use a web zip to change direction, or to reach a roof edge ahead and spring off it. Near a building's corner, a hard turn on the line whips you round it at full speed. Fly into a wall and you run up it on the speed you brought. Land fast and you roll it out.
 
 | Action | Keyboard and mouse | Touch | Standard gamepad |
 | --- | --- | --- | --- |
@@ -25,28 +27,33 @@ You start on top of the tallest tower. Hold **W + E** to leap and chain swings d
 | Jump | Space | Jump | A |
 | Swing | Hold E | Hold Swing and drag to aim | Hold RT |
 | Dive | Hold Q or Ctrl | Hold Dive | Hold B |
+| Web zip | Space in mid-air | Jump in mid-air | A in mid-air |
+| Point launch | Space again as a zip reaches a ledge or roof edge | Jump again as it lands | A again as it lands |
+| Corner swing | Hold E and steer hard with A or D | Hold Swing and flick it sideways | Hold RT and push the stick sideways |
 | Pause and controls | Esc, P or / | Pause | Menu |
 
 Keyboard shortcuts:
 
 | Key | Action |
 | --- | --- |
-| V | Back to the top of the tower |
-| R | Rooftop studio |
-| T | Start or end the challenge (R retries) |
-| B | Painted / base rendering, same view |
+| R | Restart on the summit; during a race or on its results card, a clean retry (V works too) |
 | N | Sunset / dusk |
-| M | Sound on or off |
+| M | Mute everything, or turn sound and music back on |
+| Tab | Leaderboard (Tab again to close; Shift+Tab moves between buttons) |
 | F | Fullscreen |
 | H | Hide or show the overlay |
 
-In the pause menu, use the D-pad to move, A to select and B to resume. The challenge clock starts when you move, and your best run's splits are saved in the browser.
+Sound and music are on from your first key or tap, and have separate switches in the pause menu that the browser remembers. In the pause menu, use the D-pad to move, A to select and B to resume. On a gamepad, View restarts on the summit, as R does.
+
+### The race
+
+The race starts on the summit where you arrive, facing the river, and the clock starts the moment you leave the roof, however you leave it. Hit each sphere of light in turn: down the avenue to the water, out over the river where the air tram's cable and the mooring masts give you something to swing from, back to the waterfront, round the city with a block to set up each hard turn, then onto the bridge: beside it, under its deck twice, over it, and down its length to finish on the far bank. A sphere counts from any side the moment you touch it, with a bell that climbs a note each time. Miss one and the game says so at once: turn back for it. The sphere to reach is bright, keeps its true size and shows through buildings as a faint outline; the one after it is a small faint preview; a map in the corner shows the streets and turns with you, and an arrow at the edge of the screen gives the way and the distance when the sphere is out of view. **Restart** (**R**, or the flag button beside pause on a touch screen) takes you back to the summit, and during a run it retries. Your best run's splits are saved in the browser. If the site has a leaderboard (see [Race leaderboard](#race-leaderboard)), the results card asks for a name and puts your time on it.
 
 ## How it works
 
-- **Three.js 0.180** with hand-written GLSL. Every building, street, bridge, train and passer-by is generated at load time ([`src/world/`](src/world)). The [material](src/render/light.js) layers [surface patterns](src/render/swatches.js), [brush marks](src/render/paper.js), light and shadows in [`wash.frag`](src/render/wash.frag). The [final pass](src/render/finish.frag) adds ink, color separation and depth effects. Press **B** to compare with plain shading.
+- **Three.js 0.180** with hand-written GLSL. Every building, street, bridge, train and passer-by is generated at load time ([`src/world/`](src/world)). The [material](src/render/light.js) layers [surface patterns](src/render/swatches.js), [brush marks](src/render/paper.js), light and shadows in [`wash.frag`](src/render/wash.frag). The [final pass](src/render/finish.frag) adds ink, color separation and depth effects.
 - **Player**: a rigged human model with a retargeted walk, re-dressed in code ([`src/player/`](src/player)). Swinging, climbing, parkour and swimming live in [`src/game/`](src/game).
-- **Audio**: the score and city sounds are synthesized offline in plain JavaScript ([`scripts/sound/`](scripts/sound)) and encoded to MP3 with FFmpeg. No samples.
+- **Audio**: the score, a bass-and-drums loop in half-time at 144 BPM, and the city sounds are synthesized offline in plain JavaScript ([`scripts/sound/`](scripts/sound)) and encoded to MP3 with FFmpeg. No samples.
 - **Vite** builds the client. The paintings ([`art/`](art)) and the character are packed into one binary scene file.
 - **Cloudflare Worker** ([`worker/`](worker)) serves the build. Scene blocks are sent only to same-origin POSTs and encrypted per request with ephemeral ECDH and AES-GCM ([`src/delivery.js`](src/delivery.js)). It also accepts optional, anonymous play counts (see [Play counts](#play-counts)).
 
@@ -104,7 +111,11 @@ npm test               # play-count unit tests, then browser checks on a test bu
 npm run test:footing   # movement and climbing against the real city geometry
 ```
 
-`npm test` runs the [play-count tests](test/activity.test.mjs) on Node's SQLite, builds `out/test` and drives it in headless Chromium through a temporary local Worker ([`test/browser.mjs`](test/browser.mjs)): delivery, keyboard, mouse, simulated touch in both orientations, the challenge, audio and the visual toggles. Screenshots go to `out/shots/`. Playwright's Chromium is used if installed (`npx playwright install chromium`); otherwise set `CHROME` to a Chromium executable. Software WebGL works but is slow, so allow several minutes.
+`npm test` runs the [play-count tests](test/activity.test.mjs) on Node's SQLite, builds `out/test` and drives it in headless Chromium through a temporary local Worker ([`test/browser.mjs`](test/browser.mjs)): delivery, keyboard, mouse, simulated touch in both orientations, the race, audio and the visual toggles. The leaderboard's own tests ([`test/race.test.mjs`](test/race.test.mjs)) run with the play-count tests. Screenshots go to `out/shots/`. Playwright's Chromium is used if installed (`npx playwright install chromium`); otherwise set `CHROME` to a Chromium executable. Software WebGL works but is slow, so allow several minutes.
+
+`npm run test:course` flies the race with two scripted pilots, a newcomer holding Swing and a practised one releasing on the upswing, zipping and swinging round corners, and fails if either cannot finish or the times drift out of range ([`test/course.mjs`](test/course.mjs)). Run it after moving a checkpoint or retuning the movement.
+
+`npm run test:race` builds `out/capture` and plays the race in a browser from the start to the leaderboard ([`test/race.mjs`](test/race.mjs)): a missed checkpoint, leaving the course, the results card, names, sharing, play without a database, touch and gamepad.
 
 `npm run test:footing` builds `out/capture`, which adds a deterministic `?proof` clock, and checks individual physics steps. [`scripts/replay.mjs`](scripts/replay.mjs) uses the same build to render scripted input to PNG frames; run it with `--help`.
 
@@ -117,28 +128,70 @@ npx wrangler login
 npm run deploy    # packs, builds out/edge, then runs wrangler deploy
 ```
 
-To use your own domain, uncomment `routes` in `wrangler.jsonc`. If you turn on Cloudflare Web Analytics for the site, `node test/browser.mjs https://your.domain/ --edge` checks the live deployment, including the analytics beacon.
+To use your own domain, uncomment `routes` in `wrangler.jsonc` and set `origin` in `site` at the top of [`vite.config.js`](vite.config.js): link previews need absolute URLs, so the page title, description, share image ([`share/card.jpg`](share/card.jpg)) and icons ([`share/`](share)) are written into the HTML for that address. On X the link plays the game inside the post: the page carries a player card that names the page itself, and when it is framed it shows the share image with a tap-to-play button and loads nothing heavy until the tap. To make that possible the game page may be framed by itself and by `https://x.com` and `https://twitter.com` (`frame-ancestors` in [`worker/index.js`](worker/index.js)), and every other path refuses framing. Set `player` in `site` to `null` for a plain large-image card. If you turn on Cloudflare Web Analytics for the site, `node test/browser.mjs https://your.domain/ --edge` checks the live deployment, including the analytics beacon.
+
+To move the game to a new address, serve it at both (add the new one to `routes`) and set `HOME` in `vars` to the new origin, e.g. `"vars": {"HOME": "https://new.example.com"}`. Pages and files asked for at any other address then answer `301` to the same path and query at `HOME`, while play counts, load counts and race requests are still answered where they arrive, so games opened before the move finish their sessions. Build with `PLAY_ORIGIN` set to the new origin.
 
 ### Play counts
 
-The game can report anonymous session totals (active time, swings, jumps, distance and so on) to `/play` on first movement, every 30 seconds of play and when play stops. A random browser ID lasts 90 days, and the Worker hashes both IDs before storage. There are no positions, keystrokes or network addresses, and no read endpoint. Players can switch **Stats off** in the pause menu, and Do Not Track and Global Privacy Control turn reporting off automatically.
+The game can report anonymous session totals (active time, swings, jumps, distance and so on) to `/play` on first movement, every 30 seconds of play and when play stops. A random browser ID lasts 90 days, and the Worker hashes both IDs before storage. There are no positions, keystrokes or network addresses, and no read endpoint.
 
 Reporting is off unless you set it up:
 
-1. `npx wrangler d1 create 2-5d-play`, then uncomment `d1_databases` in `wrangler.jsonc` and paste the database ID.
-2. `npx wrangler d1 execute 2-5d-play --remote --file worker/play.sql`
+1. `npx wrangler d1 create swing-play`, then uncomment `d1_databases` in `wrangler.jsonc` and paste the database ID.
+2. `npx wrangler d1 execute swing-play --remote --file worker/play.sql`, and the same with `worker/vitals.sql`
 3. Deploy with your site's origin: `PLAY_ORIGIN=https://your.domain npm run deploy`
 
 Rows older than 90 days are pruned as new sessions arrive.
+
+The same switches cover load counts at `/vitals`: daily tallies of how many pages reached each loading stage (scene downloaded, city built, first frame, first input), load-time buckets, lost graphics contexts and error messages (a hash and the first 80 characters, with addresses cut to a file name). Each tally is keyed only by day, device class (phone, tablet, desktop) and GPU family, and no request leaves a row of its own.
+
+Race starts, finishes and shares are counted with the other totals. A database made before shares were counted keeps working; to start counting them, add the column once:
+
+```sh
+npx wrangler d1 execute swing-play --remote --command "ALTER TABLE play_sessions ADD COLUMN shares INTEGER NOT NULL DEFAULT 0"
+```
+
+### Race leaderboard
+
+With a database bound, the results card offers to put a finished run on today's board and the all-time board, and the pause menu gains a **Leaderboard**. Without one, the leaderboard is hidden and best times stay in the browser.
+
+1. Bind the same D1 database as the play counts (step 1 above), then `npx wrangler d1 execute swing-play --remote --file worker/race.sql`
+2. Optional: uncomment `ratelimits` in `wrangler.jsonc` to limit writes per browser at the edge.
+3. Deploy. Board reads are cached at the edge for ten seconds, so a busy day doesn't reach the database on every view (the Cache API works on a custom domain, not on `workers.dev`).
+
+To try it locally, `npm run preview -- --board` keeps a board in memory until the server stops.
+
+**What is stored.** One row per browser, per course version and per board: the name the player typed, the time and its splits, the input type (keyboard, touch or gamepad) and a hash of a random browser ID. The name is the only identifying thing stored. There are no accounts, network addresses or paths through the city. Nothing about a run leaves the browser until the player presses Submit, whatever the Stats setting. Daily boards older than five weeks are deleted as players arrive.
+
+**Checks.** The Worker trusts nothing the game says: names are 3 to 12 letters, digits, spaces, `_` or `-`, folded to ASCII, with no links and no words from a blocklist that sees through case, repeated letters, digits for letters and separators ([`names.js`](src/game/routes/names.js)). A run must pass every checkpoint in order, with no split and no total faster than the course allows and under an hour, and is accepted once, on a signed ticket the game asks for on Submit, and not within seconds of the browser's last entry. The run's own clock is what is checked, so a slow phone, a long wait on the summit or a run sent minutes after it ended all count. If the board can't be reached at the finish, the card keeps the run and the name, says so, and sends them when the board is back while the page is open.
+
+**Moderation.** Hide a name from both boards at once:
+
+```sh
+npx wrangler d1 execute swing-play --remote --command "UPDATE race_times SET hidden=1 WHERE name='Some Name'"
+```
+
+A browser with a hidden row stays hidden under any new name. To refuse a name from now on, add it in lower case without spaces, `_` or `-` (lookalikes with digits for letters are refused too); to refuse a browser, add its hashed ID:
+
+```sh
+npx wrangler d1 execute swing-play --remote --command "INSERT OR IGNORE INTO race_bans (entry) VALUES ('somename')"
+npx wrangler d1 execute swing-play --remote --command "INSERT OR IGNORE INTO race_bans SELECT DISTINCT player_id FROM race_times WHERE name='Some Name'"
+```
+
+Boards show the change within ten seconds. `UPDATE race_times SET hidden=0 ...` and `DELETE FROM race_bans ...` undo it.
+
+**Course versions.** The checkpoints live in [`course.js`](src/game/routes/course.js). Bump its `version` whenever one moves or the movement is retuned: best times and boards are kept per version, so old times never compete with a different course.
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `src/` | The game: [`main.js`](src/main.js), `world/` (the city), `player/`, `game/` (movement, camera, input, challenge), `render/` (shaders), `sound/` |
+| `src/` | The game: [`main.js`](src/main.js), `world/` (the city), `player/`, `game/` (movement, camera, input, race), `render/` (shaders), `sound/` |
 | `art/` | Sky and mural paintings, packed into the scene |
+| `share/` | The share image and icons shown when a link is posted |
 | `scripts/` | Pack, rig, audio recorder, local server and replay tool |
-| `worker/` | Cloudflare Worker, play counter and its schema |
+| `worker/` | Cloudflare Worker, play counter, race leaderboard and their schemas |
 | `test/` | Unit and browser tests |
 | `out/` | Everything generated or downloaded (ignored by git) |
 

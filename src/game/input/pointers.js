@@ -1,10 +1,16 @@
 // Touch uses a floating walk stick, free camera drag, and a second stick
 // embedded in the swing button so both thumbs can stay down through a turn.
+const SLOP = 22
+// How far the swing button has to be thrown to ask for a corner, as a
+// share of its travel, and how far back it has to come to be thrown again.
+const THROW = .82, SETTLE = .6
+
 export function pointers(on, canvas, state, held, ui, invoke) {
   const active = new Map()
+  const holds = [...ui.pad.querySelectorAll('[data-hold]')]
   let move, swing, pinch
   let x=0, y=0, run=false, dx=0, dy=0, zoom=0
-  let aimX=0, aimY=0
+  let aimX=0, aimY=0, whip=0
   let locked=false, restore=false, exited=-Infinity, captureStart
   const captured = () => document.pointerLockElement === canvas
   function lock(event) {
@@ -65,11 +71,27 @@ export function pointers(on, canvas, state, held, ui, invoke) {
     zoom += Math.max(-2, Math.min(2, pixels * (e.ctrlKey ? .038 : .0075)))
   },{passive:false})
 
+  // A thumb finds its button by feel. One that lands just off a button
+  // still presses it: the nearest within SLOP pixels of its edge.
+  function nearby(x,y) {
+    let best = SLOP, found
+    for (const button of holds) {
+      const r = button.getBoundingClientRect()
+      if (!r.width) continue
+      const d = Math.hypot(Math.max(r.left-x,0,x-r.right),Math.max(r.top-y,0,y-r.bottom))
+      if (d < best) {
+        best = d
+        found = button
+      }
+    }
+    return found
+  }
+
   function down(e) {
     const touch = e.pointerType === 'touch'
     const id = e.pointerId
     if (state.paused || active.has(id) || !touch && e.button > 2) return
-    const target = e.target.closest('[data-hold]') ?? canvas
+    const target = e.target.closest('[data-hold]') ?? (touch ? nearby(e.clientX,e.clientY) : null) ?? canvas
     const source = { target, id, x:e.clientX, y:e.clientY, ox:e.clientX, oy:e.clientY }
     const action = target.dataset.hold
     if (e.pointerType === 'mouse' && (captured() || action)) return
@@ -125,6 +147,13 @@ export function pointers(on, canvas, state, held, ui, invoke) {
       // Gentle response near the centre for fine aim on a long swing.
       aimX = a*scale*unit
       aimY = b*scale*unit
+      // Thrown hard to one side, the held button asks for a corner swing.
+      // It stays thrown until the thumb comes most of the way back, so
+      // one throw is one request however long it is held over.
+      const side = Math.abs(a) > Math.abs(b)*1.5 ? Math.sign(a) : 0
+      if (side && unit > THROW) whip = side
+      else if (unit < SETTLE || side !== whip) whip = 0
+      p.target.classList.toggle('thrown',!!whip)
       ui.aim(a*scale,b*scale)
     }
   }
@@ -163,7 +192,8 @@ export function pointers(on, canvas, state, held, ui, invoke) {
     else {
       if (p === swing) {
         swing = null
-        aimX = aimY = 0
+        aimX = aimY = whip = 0
+        p.target.classList.remove('thrown')
         ui.aim(0,0)
       }
       held[p.role].set(p.id,false)
@@ -199,7 +229,8 @@ export function pointers(on, canvas, state, held, ui, invoke) {
     dx = dy = zoom = 0
   }
   return {
-    look, reset, get x(){return x}, get y(){return y}, get run(){return run},
+    look, reset, get x(){return x}, get y(){return y}, get run(){return run}, get whip(){return whip},
+    get aiming(){return !!swing},
     lock, pauseChanged, get restore(){return restore},
     get justExited(){return performance.now()-exited < 180},
     dispose(){

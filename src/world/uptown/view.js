@@ -175,10 +175,10 @@ function page(mesh,sections,frustum,sky) {
     s.offset=-1
     s.show=-1
   }
-  let frame=0,prior=0,count,changed
+  let frame=0,prior=0,count,changed,reach=1
   const planes=frustum.planes
   function visit(q,p,mask) {
-    if(q.range2<Infinity && beyond(q.box,p,q.range2))return
+    if(q.range2<Infinity && beyond(q.box,p,q.range2*reach))return
     const keep=mask?clip(q.box,planes,mask):0
     if(keep<0)return
     if(!q.parts){
@@ -188,7 +188,7 @@ function page(mesh,sections,frustum,sky) {
     }
     for(const s of q.parts){
       if(s.front && (p.x-s.front.x)*s.front.nx+(p.z-s.front.z)*s.front.nz<0)continue
-      if(s.range2<Infinity && beyond(s.box,p,s.range2))continue
+      if(s.range2<Infinity && beyond(s.box,p,s.range2*reach))continue
       if(keep && clip(s.box,planes,keep)<0)continue
       if((s.backing&&hidden(s.backing,p))||sky.covered(s.box,p))continue
       if(s.show!==frame-1)changed=true
@@ -196,7 +196,9 @@ function page(mesh,sections,frustum,sky) {
       count++
     }
   }
-  return p=>{
+  // detail scales how far away short-range sections are drawn.
+  return (p,detail=1)=>{
+    reach=detail*detail
     count=0
     changed=false
     frame++
@@ -229,13 +231,16 @@ function page(mesh,sections,frustum,sky) {
 export function sightlines(ctx,sites) {
   const view=new Matrix4(), last=new Matrix4(), frustum=new Frustum(), sky=horizon(sites)
   const pages=[]
+  let detail=1
   ctx.tick((t,dt,camera)=>{
     view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
-    if(last.equals(view))return
+    const k=ctx.quality?.detail??1
+    if(last.equals(view)&&k===detail)return
     last.copy(view)
+    detail=k
     frustum.setFromProjectionMatrix(view,camera.coordinateSystem,camera.reversedDepth)
     sky.set(camera.position)
-    for(const render of pages)render(camera.position)
+    for(const render of pages)render(camera.position,k)
   })
   return (mesh,sections)=>pages.push(page(mesh,sections,frustum,sky))
 }

@@ -2,6 +2,7 @@ import {Texture,NoColorSpace} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'meshoptimizer/decoder'
 import {loadPack} from './delivery.js'
+import {perf} from './perf.js'
 
 async function painting(name,bytes,map=new Texture()){
   // ImageBitmap applies the UV flip at decode time. Sample the painting's
@@ -19,6 +20,7 @@ async function painting(name,bytes,map=new Texture()){
 
 export async function load(progress=()=>{},low=false,targets={}){
   const file=await loadPack(__SCENE_PARTS__,progress)
+  const fetched=perf.span('scene download')
   const size=new DataView(file).getUint32(0,true)
   const {paintings,descriptor}=JSON.parse(new TextDecoder().decode(new Uint8Array(file,4,size)))
   let offset=4+size,finished=0
@@ -47,5 +49,6 @@ export async function load(progress=()=>{},low=false,targets={}){
   const [asset,sky,...others]=await Promise.all([loader.parseAsync(descriptor,''),...maps])
   const art=Object.fromEntries(others.map(map=>[map.name,map]))
   progress(1)
+  perf.span('scene decode',fetched)
   return {asset,sky,art}
 }

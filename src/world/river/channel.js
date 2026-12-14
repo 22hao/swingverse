@@ -140,6 +140,11 @@ void main() {
   vec4 ink=texture2D(mirror,screen+wave);
   float strength=(.73+.118*chop)*(1.-.43*smoothstep(.47,2.7,slope));
   strength*=1.-smoothstep(1460.,1590.,dist);
+  // A mast or a crane leg mirrored from water level would run the
+  // whole width of the river. Toward the viewer it breaks into
+  // separate dabs and thins out.
+  float nearby=1.-smoothstep(14.,150.,dist);
+  strength*=mix(1.,.16+.84*smoothstep(.3,.56,stroke+.5*nib),nearby)*(1.-.5*nearby*nearby);
   c=c*(1.-ink.a*strength)+ink.rgb*2.*strength;
   for (int i=0;i<MARKERS;i++) {
     vec3 post=buoys[i];

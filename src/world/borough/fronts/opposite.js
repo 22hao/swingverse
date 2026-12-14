@@ -4,7 +4,7 @@ import { DataTexture, NearestFilter, Vector4 } from 'three'
 // At this scale a pair of depth planes is enough for the painted skyline
 // to change on either side of an avenue, open up across a park, etc.
 export function opposite(ctx) {
-  const rows = ctx.crossing ? 704 : 384
+  const rows = ctx.crossing ? 784 : 384
   const north = ctx.crossing ? 1408 : 192
   const grid = new Vector4(1024,north,1/2048,1/(rows*4))
   const map = new DataTexture(new Uint8Array(512 * rows * 4), 512, rows)

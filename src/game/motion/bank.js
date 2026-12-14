@@ -12,7 +12,7 @@ const rideable = s => !s.dynamic && s.grip && s.player && (!s.r || s.r >= 2) && 
 export function wallRide(geo,body,p,v,action,rope) {
   const normal = new Vector3(), point = new Vector3()
   const end = new Vector3(), planNormal = new Vector3(), probes = []
-  let face, slide, blocked, target, line
+  let face, slide, blocked, target, line, spent, pulled
   function finish() {
     face = null
     action.ascent = null
@@ -22,7 +22,7 @@ export function wallRide(geo,body,p,v,action,rope) {
 
   function clear() {
     finish()
-    slide = blocked = target = line = null
+    slide = blocked = target = line = spent = null
   }
 
   function block() {
@@ -164,7 +164,9 @@ export function wallRide(geo,body,p,v,action,rope) {
     return point.y >= p.y+5 && rope.hoist(point)
   }
 
-  function enter(side,heading,power) {
+  // With `free` the run is made on the speed brought to the wall alone:
+  // no line is thrown, and it lasts as long as that speed does.
+  function enter(side,heading,power,free=false) {
     if (!side) return false
     const {s,nx,nz,speed} = side
     if (!rideable(s) ||
@@ -181,13 +183,14 @@ export function wallRide(geo,body,p,v,action,rope) {
     action.ascent = normal
     action.hoist = 0
     action.holdDist = .41-hit.depth
-    const rise = clamp(.8*speed+.55*v.y,9,power ? 38 : 30)
+    const rise = free ? clamp(.9*speed+.55*v.y,12,40) : clamp(.8*speed+.55*v.y,9,power ? 38 : 30)
     const lip = geo.top(s,p.x,p.z)-p.y
     const step = lip < 5.2 ? Math.sqrt(47*(lip+.54)) : 0
     // A descending impact slides into the loaded web. Let its tension
     // brake the fall before turning upward on the same face.
     v.set(0,v.y < -25 ? v.y : Math.max(v.y,rise,step),0)
-    if (target !== face || line !== action.anchor) {
+    pulled = false
+    if (!free && (target !== face || line !== action.anchor)) {
       rope.release()
       pull(power)
     }
@@ -195,7 +198,8 @@ export function wallRide(geo,body,p,v,action,rope) {
     return true
   }
 
-  function guide(heading,power,dt) {
+  function guide(heading,power,dt,free=false) {
+    spent = null
     if (!face) return false
     const hit = geo.overlap(face,p.x,p.z,.86)
     const height = geo.top(face,p.x,p.z)
@@ -211,7 +215,21 @@ export function wallRide(geo,body,p,v,action,rope) {
       v.y *= .83
       return false
     }
-    if (!action.anchor && !pull(power) && v.y < 1) {
+    if (free) {
+      if (v.y < 1.5) {
+        // Out of speed within reach of the top: one pull gets over it.
+        // Further down the hands take over from here.
+        const lip = height-p.y
+        if (lip < 5.2 && !pulled) {
+          pulled = true
+          v.y = Math.sqrt(47*(lip+.54))
+        } else {
+          spent = face
+          finish()
+          return false
+        }
+      }
+    } else if (!action.anchor && !pull(power) && v.y < 1) {
       block()
       return false
     }
@@ -230,5 +248,5 @@ export function wallRide(geo,body,p,v,action,rope) {
     v.z = normal.z*tuck
     return true
   }
-  return {enter,guide,clear,align,block,measure,approach,aiming,ramp,skim}
+  return {enter,guide,clear,align,block,measure,approach,aiming,ramp,skim,get spent() { return spent }}
 }

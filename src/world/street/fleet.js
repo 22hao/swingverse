@@ -6,7 +6,7 @@ import {
 import { Batch, rng } from '../batch.js'
 import { motor, motorBend, motorPaint, motorShapes } from './motors.js'
 import { haul, haulBend, haulPaint, haulColors } from './haul.js'
-import { avenue, grid, halfRoad, asphalt } from './map.js'
+import { annex, avenue, grid, halfRoad, asphalt } from './map.js'
 import { nearby } from './nearby.js'
 import { roadSpray } from './spray.js'
 
@@ -204,11 +204,11 @@ export function traffic(borough=false) {
   }
   // Address the core groups first. Their IDs and liveries stay constant
   // as the avenue pairs continue past the original grid in both directions.
-  const extra=[], outer=[]
-  function service(path,buses,coreStart=0,coreCount=0,sparse=false,extension=false) {
+  const extra=[], outer=[], inland=[]
+  function service(path,buses,coreStart=0,coreCount=0,sparse=false,extension=false,lead=0) {
     paths.push(path)
     path.groups=[]
-    const pad=path.side?xPad:zPad, count=path.stops.length-1
+    const pad=(path.side?xPad:zPad)+lead, count=path.stops.length-1
     path.pad=pad
     // A whole convoy stays within a 30m tail of the current arc. This broad
     // phase lets a camera or runner skip all but the nearby stretches.
@@ -218,18 +218,25 @@ export function traffic(borough=false) {
       path.at(path.bounds,4*j,(a+b)*.5)
       path.bounds[4*j+2]=.5*(b-a)+1
     }
+    // The inland stretch joins either end of an avenue pair. Seat those
+    // queues last so the older streets keep their vehicles.
+    if(lead){
+      inland.push([path,buses,0,lead,true,sparse])
+      inland.push([path,buses,count-lead,count,true,sparse])
+    }
     if(extension){
-      outer.push([path,buses,0,count,true,sparse])
+      outer.push([path,buses,lead,count-lead,true,sparse])
       return
     }
     if(coreCount) route(path,buses,pad+coreStart,pad+coreStart+coreCount)
     if(coreStart) extra.push([path,buses,pad,pad+coreStart,true,sparse])
     extra.push([path,buses,pad+coreStart+coreCount,count-pad,true,sparse])
-    if(pad){
-      outer.push([path,buses,0,pad,true,sparse])
-      outer.push([path,buses,count-pad,count,true,sparse])
+    if(pad>lead){
+      outer.push([path,buses,lead,pad,true,sparse])
+      outer.push([path,buses,count-pad,count-lead,true,sparse])
     }
   }
+  const south=borough?annex:null
   for (const d of [-1,1]) {
     for (const z of crossings.slice(1))
       service(sideStreet(z,d,avenues),z===-42,z<=257?2:0,z<=257?7:0,false,z>553)
@@ -238,13 +245,21 @@ export function traffic(borough=false) {
     const extent=borough?12:4
     for (let k=-extent;k<=extent;k+=2) {
       const x=avenue(k+(d===1?0:1)), core=Math.abs(k)<=2, extension=Math.abs(k)>4
-      service(uptown(x,d,1.58,crossings),false,core?4:0,core?13:0,false,extension)
-      if (k===0) service(uptown(x,d,4.66,crossings),true,4,13)
-      else service(uptown(x,d,4.66,crossings),true,0,0,true,extension)
+      const far=south && k>=south.west && k<=south.east
+      const lanes=far?[...crossings,...south.crossings]:crossings, lead=far?south.crossings.length:0
+      service(uptown(x,d,1.58,lanes),false,core?4:0,core?13:0,false,extension,lead)
+      if (k===0) service(uptown(x,d,4.66,lanes),true,4,13,false,false,lead)
+      else service(uptown(x,d,4.66,lanes),true,0,0,true,extension,lead)
     }
   }
   for(const pass of extra) route(...pass)
   for(const pass of outer) route(...pass)
+  if(south) for (const d of [-1,1]) for (const z of south.crossings) {
+    const path=sideStreet(z,d,south.avenues)
+    service(path,false,0,0,false,true)
+    inland.push(outer.pop())
+  }
+  for(const pass of inland) route(...pass)
   // Give each queue a mix of makes. Work only within the common short
   // wheelbase so the reservations, turn clearances and timings stay put.
   let adjacent
@@ -523,7 +538,9 @@ export function fleet(ctx,edges,lights) {
     }
     const viewer=camera.position
     const atCurb=viewer.y<12 && viewer.z> -150
-    positions(poses,time,meters,atCurb?speed:null,motion,viewer,317,active)
+    // The quality setting shortens how far away traffic is animated.
+    const reach=317*(ctx.quality?.crowd??1)
+    positions(poses,time,meters,atCurb?speed:null,motion,viewer,reach,active)
     passing.length=0
     if(bridge) {
       road=ctx.roadPoses(time,viewer)
@@ -540,7 +557,7 @@ export function fleet(ctx,edges,lights) {
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     frustum.setFromProjectionMatrix(clip)
     for(const group of areas.visible(viewer,frustum)) for(const area of group){
-      if((area.x-viewer.x)**2+(area.z-viewer.z)**2>338**2) continue
+      if((area.x-viewer.x)**2+(area.z-viewer.z)**2>(reach+21)**2) continue
       for(let i=area.start;i<area.end;i++) active.push(i)
     }
     for (const m of all) m.count=0

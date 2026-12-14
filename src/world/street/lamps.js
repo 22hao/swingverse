@@ -4,7 +4,7 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Batch, rng } from '../batch.js'
-import { grid, halfRoad, walkY } from './map.js'
+import { annex, grid, halfRoad, underPark, walkY } from './map.js'
 import { phase } from './fleet.js'
 
 const pi = Math.PI
@@ -28,11 +28,13 @@ const streets = [
   'Pilots Walk', 'Trestle St', 'Cordage St', 'Inkman St', 'Raisin St',
   'Kingfisher Pl', 'Sumac St', 'Glass St', 'Finch St', 'Meridian St',
   'Copper St', 'Quarry St', 'Atlas St', 'Twine St', 'Herring St',
-  'Locket St', 'Prism St', 'Eider St', 'Sundial Pl'
+  'Locket St', 'Prism St', 'Eider St', 'Sundial Pl',
+  'Lantern St', 'Orrery St', 'Heron St', 'Ledger St', 'Marigold St', 'Parapet St'
 ]
-const atlasW=768, atlasH=1024
-const signX=row=>row%3*256
-const signY=row=>Math.floor(row/3)*42
+// The inland street names fill two more lines below the original sheet.
+const atlasW=768, atlasH=1108, firstSheet=43
+const signX=row=>(row<firstSheet?row:row-firstSheet)%3*256
+const signY=row=>row<firstSheet?Math.floor(row/3)*42:1024+Math.floor((row-firstSheet)/3)*42
 
 function crossingIcons(c) {
   const hand=[[4.5,6,4.5,14,1.17],[7.5,3,7.5,12,1.17],[10.5,2,10.5,12,1.19],
@@ -875,7 +877,9 @@ export function lamps(ctx,edges,lights) {
   // The wide shadow map subtends nearly half a metre per texel.
   const bake=ctx.borough?0:1
   const lanterns=fixtures(ctx,n,lamp,hook,paint,bake)
-  const signals=fixtures(ctx,4*avenues.length*(crossings.length-1),signal,span,paint,bake)
+  const inland=ctx.borough?annex:{avenues:[],crossings:[]}
+  const signals=fixtures(ctx,4*(avenues.length*(crossings.length-1)+inland.avenues.length*inland.crossings.length),
+    signal,span,paint,bake)
   const cells=new Map()
   let id=0
   function add(x,z,yaw,h,family,reach,y,steel,color,curve=0) {
@@ -921,14 +925,8 @@ export function lamps(ctx,edges,lights) {
       lights.lamp(x+(reach+.106)*dx,walkY+(y-.151),z+(reach+.106)*dz,color)
     }
   }
-  for(const sx of avenues)for(const [j,sz] of crossings.entries()) {
-    if(!j) {
-      add(sx+9.8,sz+11.5,0,3.39,null,0,3.39)
-      continue
-    }
+  function junction(sx,sz,j,r,extension) {
     const el=sz===-42
-    const extension=sx<core.avenues[0]||sx>core.avenues.at(-1)||j>=core.crossings.length
-    const r=extension?beyond:Math.abs(sx-12)<=205&&j<=5?random:outer
     const row=grid(true).avenues.indexOf(sx)
     for(const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]) {
       // Looking into the lens, the curb is on the right. Each head
@@ -945,6 +943,18 @@ export function lamps(ctx,edges,lights) {
       p.wear=r()
       lights.signal(x-dz*reach+dx*.158,walkY+y,z+dx*reach+dz*.158,dx,dz,sx,sz)
     }
+  }
+  for(const sx of avenues)for(const [j,sz] of crossings.entries()) {
+    if(!j) {
+      add(sx+9.8,sz+11.5,0,3.39,null,0,3.39)
+      continue
+    }
+    const extension=sx<core.avenues[0]||sx>core.avenues.at(-1)||j>=core.crossings.length
+    junction(sx,sz,j,extension?beyond:Math.abs(sx-12)<=205&&j<=5?random:outer,extension)
+  }
+  // The streets beneath the park meet without signals.
+  for(const sx of inland.avenues)for(const [j,sz] of inland.crossings.entries()) {
+    if(!underPark(sx,sz))junction(sx,sz,crossings.length+j,beyond,true)
   }
   drawList(ctx,[...cells.values()],[...lanterns,...signals])
 }

@@ -3,6 +3,12 @@ uniform sampler2D impression;
 uniform float orbit;
 uniform vec4 speed,slip,echo;
 
+// A shaft of light is not a wall going by. Where a stroke would reach
+// into one it takes the colour it started from.
+vec3 passing(vec2 at,vec3 col){
+  vec4 s=texture2D(film,at);
+  return mix(s.rgb,col,clamp(s.a-1.,0.,1.));
+}
 // Derive the stroke for each wall, lamp, brick and passing window from
 // its position in the previous view. A moving body has its own drawing.
 vec3 rush(vec3 col,vec2 p,float z,float grain) {
@@ -18,19 +24,16 @@ vec3 rush(vec3 col,vec2 p,float z,float grain) {
   if(orbit>.01){
     vec2 stepper=span*(min(.014/max(m,.00001),1.)*.134/3.);
     float limit=min(1.,m*540.);
-    float phase=orbit*limit*smoothstep(9.,56.,z)*(1.-actorMask);
+    float phase=orbit*limit*smoothstep(9.,56.,z)*(1.-actorMask)*(1.-beamMask);
     if(phase>.01){
-      vec3 sum=col;
-      float mass=1.;
-      for(int i=1;i<=3;i++){
-        float n=float(i), k=1.-n*n*.052;
-        vec4 left=texture2D(film,p-stepper*n);
-        vec4 right=texture2D(film,p+stepper*n);
-        float a=k*step(.976,left.a), b=k*step(.976,right.a);
-        sum+=a*left.rgb+b*right.rgb;
-        mass+=a+b;
-      }
-      col=mix(col,sum/mass,phase);
+      // Two more impressions of the wall, one each side of the drawn
+      // instant: a doubled drawing with its red and blue plates apart.
+      vec4 left=texture2D(film,p-stepper*2.2);
+      vec4 right=texture2D(film,p+stepper*2.2);
+      float a=step(.976,left.a)*step(left.a,1.02),b=step(.976,right.a)*step(right.a,1.02);
+      vec3 doubled=vec3(mix(col.r,left.r,a),col.g+.5*(a*(left.g-col.g)+b*(right.g-col.g)),mix(col.b,right.b,b));
+      vec3 blurred=(col+a*left.rgb+b*right.rgb)/(1.+a+b);
+      col=mix(col,mix(blurred,doubled,press.z),phase);
     }
     if(speed.y<.022||z>1650.)return col;
   }
@@ -39,26 +42,27 @@ vec3 rush(vec3 col,vec2 p,float z,float grain) {
   float weight=smoothstep(.0012,.018,m)*speed.y;
   if(weight<.01)return col;
   vec2 axis=span/max(.0001,m);
-  vec2 nib=span*min(1.,.027/m)*(.295+.241*speed.z+.254*turn);
-  vec3 tail=texture2D(film,p+nib).rgb;
-  vec3 tip=texture2D(film,p-nib*.69).rgb;
-  vec3 halfTone=texture2D(film,p+nib*.335).rgb;
+  vec2 nib=span*min(1.,.027/m)*(.295+.241*speed.z+.254*turn)*(1.-.4*press.z);
+  vec3 tail=passing(p+nib,col);
+  vec3 tip=passing(p-nib*.69,col);
+  vec3 halfTone=passing(p+nib*.335,col);
   float stroke=dot(gl_FragCoord.xy,vec2(axis.y,-axis.x));
   float cut=smoothstep(.71,.94,sin(.51*stroke+grain*.48));
-  vec3 smear=.37*col+.21*tail+.26*halfTone+.16*tip;
+  // No smear: the street stays drawn and its plates pull apart.
+  vec3 smear=mix(.37*col+.21*tail+.26*halfTone+.16*tip,col,press.z);
   vec3 offset=vec3(tip.r,halfTone.g,tail.b);
-  float accent=speed.z*.334+.38*cut+.096;
+  float accent=speed.z*.334+.38*cut+.096+.08*press.z;
   vec3 paint=mix(smear,offset,accent);
   paint+=max(vec3(0.),tail-col)*cut*.48;
   // Streaks of wet gouache from windows. Each travels along the wall.
   vec2 end=nib*1.32;
-  vec3 grainCol=texture2D(film,p+end).rgb;
+  vec3 grainCol=passing(p+end,col);
   float side=smoothstep(.52,.94,sin(.38*stroke+grain*.52));
   vec3 light=clamp(max(max(halfTone,tail),grainCol)-.48,vec3(0.),vec3(.85));
   float thin=smoothstep(.68,.93,side)*.39+.09;
-  paint=mix(paint,(tip+tail+halfTone+grainCol)*.25,.29*turn);
+  paint=mix(paint,(tip+tail+halfTone+grainCol)*.25,.29*turn*(1.-press.z));
   paint+=light*turn*thin*vec3(.97,.82,1.24);
-  return mix(col,paint,min(1.,weight*1.4)*(1.-actorMask));
+  return mix(col,paint,min(1.,weight*1.4)*(1.-actorMask)*(1.-beamMask));
 }
 
 vec3 impressionInk(vec3 col,vec2 p,vec2 q,float dots,float grain){

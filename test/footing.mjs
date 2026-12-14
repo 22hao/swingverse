@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { checkFeel } from './feel.mjs'
+import { checkInland } from './inland.mjs'
 
 const ticksPerSecond=60
 const west=Math.PI/2, south=Math.PI
@@ -94,10 +96,12 @@ export async function checkFooting(page){
   // window when E came up. Keep the full-speed approach and the coast.
   const inland={yaw:-2.8149,pitch:.62,zoom:6.10}
   const starts=[
-    [true,31,350,424,{yaw:-.324,pitch:.33,zoom:4.38}],
-    [false,1,334,417,{yaw:-.324,pitch:.33,zoom:4.38}],
-    [true,32,328,410,{yaw:-.3199,pitch:.534,zoom:5.32}],
-    [true,32,328,410,inland]
+    // The line stays on until it is let go, so each catch is released
+    // by hand on the upswing. Held longer it would swing on up and round.
+    [true,31,350,394,{yaw:-.324,pitch:.33,zoom:4.38}],
+    [false,1,334,378,{yaw:-.324,pitch:.33,zoom:4.38}],
+    [true,32,328,372,{yaw:-.3199,pitch:.534,zoom:5.32}],
+    [true,32,328,362,inland]
   ]
   for(const [run,dive,cast,release,view] of starts){
     const path=await page.evaluate(({run,dive,cast,release,view})=>{
@@ -119,16 +123,17 @@ export async function checkFooting(page){
       'Caught the tower corner after releasing the line')
   }
 
-  // Holding W and E from rest should find the next pair of roofs on
-  // its own, without requiring a launch jump or a perfectly timed cast.
+  // Holding W and E from rest should find a line between the next pair
+  // of roofs on its own, without requiring a launch jump or a perfectly
+  // timed cast, and swing on down the avenue on it.
   const glide=await page.evaluate(view=>window.study.draw({
     reset:true,position:[94,460,294],heading:Math.PI+view.yaw,view,
     input:{locked:true,y:1,grip:true},steps:660,sound:true
   }).sound.map(({y,z,mode})=>({y,z,mode})),inland)
   const casts=glide.filter((p,i)=>p.mode==='swing'&&glide[i-1]?.mode!=='swing')
-  assert(casts.length>=2&&glide.at(-1).z>650&&glide.at(-1).y>150&&
+  assert(casts.length>=1&&glide.at(-1).z>550&&glide.at(-1).y>150&&
     glide.every(p=>['jump','air','swing'].includes(p.mode)),
-    'Could not chain straight swings from the inland side of the summit')
+    'Could not swing straight out from the inland side of the summit')
 
   // From a café seat the only way back to the sidewalk can be over
   // the chair back. A stride should clear it without a jump or cast.
@@ -259,4 +264,7 @@ export async function checkFooting(page){
     assert(path.at(-1).mode==='ground'&&path.at(-1).z>ridge[2]+minimumCrossing,
       `Failed to cross the sawtooth at ${ridge} on foot`)
   }
+
+  await checkFeel(page)
+  await checkInland(page)
 }

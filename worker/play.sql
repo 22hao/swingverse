@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS play_sessions (
   run_ms INTEGER NOT NULL,
   air_ms INTEGER NOT NULL,
   climb_ms INTEGER NOT NULL,
-  swim_ms INTEGER NOT NULL
+  swim_ms INTEGER NOT NULL,
+  shares INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS play_days ON play_sessions(day);

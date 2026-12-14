@@ -1,0 +1,384 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {race,digest} from '../worker/race.js'
+import {version,rings,fastest,fastestRun,windows} from '../src/game/routes/course.js'
+import {check,tidy,suggest,plain} from '../src/game/routes/names.js'
+import {database} from './d1.mjs'
+
+const origin='https://example.com'
+const noon=Date.UTC(2026,11,12,12)
+const uuid=()=>crypto.randomUUID()
+// An even run that takes `time` hundredths of a second.
+// Each leg of a run takes its share of the time by length, as a real one does.
+const weight=fastest.map(f=>f+50),whole=weight.reduce((a,b)=>a+b)
+const splits=time=>{let sum=0;return weight.map(w=>Math.round(time*(sum+=w)/whole))}
+
+function site(){
+  const {db,sql}=database()
+  const env={PLAY:db}
+  let now=noon
+  async function call(path,message,headers={}){
+    const body=message===undefined?undefined:JSON.stringify(message)
+    const request=new Request(origin+path,body===undefined?{}:{method:'POST',body,headers:{Origin:origin,
+      'Content-Type':'application/json','Content-Length':String(Buffer.byteLength(body)),...headers}})
+    const response=await race(request,env,now)
+    assert.equal(response.headers.get('X-Content-Type-Options'),'nosniff')
+    const text=await response.text()
+    return {status:response.status,cache:response.headers.get('Cache-Control'),data:text?JSON.parse(text):null}
+  }
+  // Fly a run, then ask for a ticket and submit it, as the game does.
+  async function run(id,name,time,extra={}){
+    now+=time*10+500
+    const {data:{token}}=await call('/race/start',{v:1,route:version})
+    return call('/race/submit',{v:1,route:version,id,name,token,splits:splits(time),input:'keyboard',...extra})
+  }
+  const board=(query='')=>call('/race/board?route='+version+query)
+  return {call,run,board,sql,env,skip:ms=>now+=ms,get now(){return now},
+    rows:()=>sql.prepare('SELECT * FROM race_times ORDER BY board,time_cs').all()}
+}
+
+test('names: length, letters, folding and tidy typing',()=>{
+  assert.deepEqual(check('Rook'),{name:'Rook'})
+  assert.deepEqual(check('  Sky   Heron '),{name:'Sky Heron'})
+  assert.deepEqual(check('Ｒｏｏｋ_９'),{name:'Rook_9'})
+  assert.deepEqual(check('Zoë-B'),{name:'Zoe-B'})
+  assert.equal(check('ab').error,'short')
+  assert.equal(check('thisnameistoolong').error,'long')
+  for(const bad of ['<b>x</b>','a.b.c','Rook!','名前です','A‮B C',"x' OR 1=1",'🙂🙂🙂','__-',null,undefined,{}])
+    assert.equal(check(bad).error?.length>0,true,String(bad))
+  assert.equal(tidy('  <i>Zoë</i>  B!!'),'iZoei B')
+  assert.equal(tidy('abcdefghijklmnopq').length,12)
+  for(let i=0;i<200;i++)assert.deepEqual(check(suggest()).error,undefined)
+})
+
+test('names: blocklist sees through case, repeats, leetspeak and separators',()=>{
+  const turn=s=>s.replace(/[a-z]/g,c=>String.fromCharCode((c.charCodeAt(0)-84)%26+97))
+  const [f,s,n,a]=turn('shpx fuvg avttre nff').split(' ')
+  const up=w=>w[0].toUpperCase()+w.slice(1)
+  for(const bad of [f,f.toUpperCase(),f[0]+'uuu'+f.slice(2),[...f].join('_'),[...f].join(' '),'x'+f+'x',
+    s.replace('i','1'),'5h17head',n.replace('i','1').replace('e','3'),
+    a,'big '+a,'Big'+up(a),'a55',a+'-'+a,up(a)+'_99'])
+    assert.equal(check(bad).error,'blocked',bad)
+  for(const fine of ['Bass','Classy','Scrape','Peacock','Cockpit','Nigeria','Titan','grape','torpedo','Sussex','ok-go','User99','Awww'])
+    assert.deepEqual(check(fine),{name:fine})
+  for(const link of ['www site','site com','mysite_gg','discord gg','my dot com','httpfoo','telegram-me'])
+    assert.equal(check(link).error,'link',link)
+  for(const taken of ['Admin','moderator','Official','earthtojake'])assert.equal(check(taken).error,'blocked')
+  assert.equal(plain('Bad_Name 1'),'badname1')
+})
+
+test('without a database every route answers 204 and stores nothing',async()=>{
+  for(const [path,body] of [['/race/board?route='+version],['/race/start',{v:1,route:version}],['/race/submit',{}]]){
+    const request=new Request(origin+path,body?{method:'POST',body:JSON.stringify(body)}:{})
+    const response=await race(request,{},noon)
+    assert.equal(response.status,204)
+    assert.equal(await response.text(),'')
+  }
+})
+
+test('a finished run goes on both boards with its rank, once',async()=>{
+  const {run,board,rows,call,skip,sql}=site()
+  const a=uuid(),b=uuid()
+  let r=await run(a,'  Rook  ',4200)
+  assert.equal(r.status,200)
+  assert.deepEqual(r.data,{name:'Rook',day:'2026-12-12',best:{day:4200,all:4200},rank:{day:1,all:1}})
+  skip(10000)
+  r=await run(b,'Wren',3900)
+  assert.deepEqual(r.data.rank,{day:1,all:1})
+  const stored=rows()
+  assert.equal(stored.length,4)
+  assert.deepEqual(stored.map(x=>x.board),['2026-12-12','2026-12-12','all','all'])
+  assert.equal(stored[0].player_id,await digest(b))
+  assert.equal(JSON.parse(stored[0].splits).length,rings.length)
+  assert.ok(!Object.keys(stored[0]).some(k=>/ip|addr|agent/i.test(k)))
+  const {data,cache}=await board()
+  assert.match(cache,/max-age=10/)
+  assert.deepEqual(data.boards.day.rows,[{name:'Wren',time:3900,date:'2026-12-12'},{name:'Rook',time:4200,date:'2026-12-12'}])
+  assert.deepEqual(data.boards.all.rows,data.boards.day.rows)
+  assert.equal(JSON.stringify(data).includes(await digest(a)),false)
+  // The same token cannot post a second time, whatever time it claims.
+  const {data:{token}}=await call('/race/start',{v:1,route:version})
+  skip(45000)
+  const message={v:1,route:version,id:a,name:'Rook',token,splits:splits(4100),input:'touch'}
+  assert.equal((await call('/race/submit',message)).status,200)
+  skip(10000)
+  assert.equal((await call('/race/submit',{...message,splits:splits(4000)})).status,409)
+  assert.equal(sql.prepare("SELECT time_cs FROM race_times WHERE board='all' AND name='Rook'").get().time_cs,4100)
+})
+
+test('a better time replaces the entry, a slower one only updates the name',async()=>{
+  const {run,rows,skip,board}=site()
+  const a=uuid()
+  await run(a,'Rook',5000)
+  skip(10000)
+  let r=await run(a,'Rook Two',6000)
+  assert.deepEqual(r.data.best,{day:5000,all:5000})
+  assert.deepEqual(rows().map(x=>[x.name,x.time_cs]),[['Rook Two',5000],['Rook Two',5000]])
+  skip(10000)
+  r=await run(a,'Rook Two',4000,{input:'gamepad'})
+  assert.deepEqual(rows().map(x=>[x.time_cs,x.input_type]),[[4000,'gamepad'],[4000,'gamepad']])
+  // The next day starts a new daily board. The all-time best stays.
+  skip(86400000)
+  r=await run(a,'Rook Two',4500)
+  assert.deepEqual(r.data,{name:'Rook Two',day:'2026-12-13',best:{day:4500,all:4000},rank:{day:1,all:1}})
+  assert.deepEqual(rows().map(x=>[x.board,x.time_cs]),[['2026-12-12',4000],['2026-12-13',4500],['all',4000]])
+  const {data}=await board()
+  assert.deepEqual(data.boards.day.rows,[{name:'Rook Two',time:4500,date:'2026-12-13'}])
+  assert.deepEqual(data.boards.all.rows,[{name:'Rook Two',time:4000,date:'2026-12-12'}])
+  // Daily boards older than five weeks are cleared as players arrive.
+  skip(40*86400000)
+  await run(uuid(),'Wren',4800)
+  assert.deepEqual(rows().map(x=>x.board),['2027-01-22','all','all'])
+})
+
+test('ranks count faster entries, the top is capped at fifty and ties keep their order',async()=>{
+  const {run,board,skip}=site()
+  for(let i=0;i<54;i++){
+    const r=await run(uuid(),'Player '+i,5000+(i>>1)*10)
+    assert.equal(r.status,200)
+    assert.equal(r.data.rank.day,(i>>1)*2+1)
+    skip(1000)
+  }
+  const mine=await run(uuid(),'Late',9000)
+  assert.deepEqual(mine.data.rank,{day:55,all:55})
+  const {data}=await board('&mine=9000,5055')
+  assert.equal(data.boards.day.rows.length,50)
+  assert.deepEqual(data.boards.day.rows.slice(0,3).map(r=>r.name),['Player 0','Player 1','Player 2'])
+  assert.equal(data.boards.day.rank,55)
+  assert.equal(data.boards.all.rank,13)
+  assert.equal((await board('&mine=1,x')).status,400)
+  assert.equal((await board('')).data.boards.day.rank,null)
+})
+
+test('hidden entries and banned names or browsers never show',async()=>{
+  const {run,board,sql,skip,call}=site()
+  const a=uuid(),b=uuid(),c=uuid()
+  await run(a,'Rook',6000)
+  await run(b,'Mallory',5000)
+  // The owner hides a name with one statement, and bans it for good.
+  sql.exec("UPDATE race_times SET hidden=1 WHERE name='Mallory'")
+  sql.exec("INSERT INTO race_bans (entry) VALUES ('mallory')")
+  let {data}=await board()
+  assert.deepEqual(data.boards.day.rows.map(r=>r.name),['Rook'])
+  assert.deepEqual(data.boards.all.rows.map(r=>r.name),['Rook'])
+  skip(10000)
+  for(const name of ['Mallory','M_al-lo ry','MALLORY','M4llory','Ma11ory']){
+    const r=await run(c,name,5500)
+    assert.equal(r.status,422)
+    assert.deepEqual(r.data,{error:'name',reason:'blocked'})
+  }
+  // A hidden browser stays hidden under a new name and on a new day.
+  skip(86400000)
+  const again=await run(b,'Innocent',4900)
+  assert.equal(again.status,200)
+  ;({data}=await board())
+  assert.deepEqual(data.boards.day.rows,[])
+  assert.deepEqual(data.boards.all.rows.map(r=>r.name),['Rook'])
+  // Banning a browser hides whatever it sends next.
+  sql.prepare('INSERT INTO race_bans (entry) VALUES (?)').run(await digest(c))
+  skip(10000)
+  assert.equal((await run(c,'Fresh',4800)).status,200)
+  assert.deepEqual((await board()).data.boards.day.rows,[])
+  // The rank a hidden player is told does not count other hidden rows.
+  const rename=await call('/race/name',{v:1,id:a,name:'Mallory'})
+  assert.equal(rename.status,422)
+})
+
+test('a run must have the shape of a run, and its ticket must be this board\'s',async()=>{
+  const {call,skip,rows}=site()
+  const id=uuid()
+  const start=async()=>(await call('/race/start',{v:1,route:version})).data.token
+  const send=(token,time,change={},list=splits(time))=>
+    call('/race/submit',{v:1,route:version,id,name:'Rook',token,splits:list,input:'keyboard',...change})
+  let token=await start()
+  assert.match(token,/^[\da-z]+\.[\da-f]{16}\.[\da-f]{32}$/)
+  const good=splits(4000)
+  for(const list of [good.slice(1),[...good,5000],good.map(String),good.toReversed(),
+    good.map((t,i)=>i===6?good[5]:t),good.map((t,i)=>i===6?good[5]+1:t),good.map(t=>t+.5),null])
+    assert.deepEqual((await send(token,4000,{},list)).data,{error:'run'},JSON.stringify(list))
+  // Faster than the course allows, and slower than an hour.
+  assert.deepEqual((await send(token,fastestRun-1)).data,{error:'run'})
+  assert.deepEqual((await send(token,360001)).data,{error:'run'})
+  assert.ok(fastest.every(Number.isSafeInteger)&&fastest.reduce((a,b)=>a+b)<fastestRun)
+  for(const change of [{v:2},{route:'other'},{id:'x'},{input:'mind'},{extra:1}])
+    assert.equal((await send(token,4000,change)).status,400,JSON.stringify(change))
+  // A ticket that is not this board's: the game asks for a new one.
+  for(const change of [{token:token.slice(0,-1)+(token.endsWith('0')?'1':'0')},
+    {token:token.replace(/^[^.]+/,(noon+60000).toString(36))},{token:''},{token:null}])
+    assert.deepEqual((await send(token,4000,change)).data,{error:'token'},JSON.stringify(change))
+  for(const [name,reason] of [['ab','short'],['<script>','letters'],['www site','link']])
+    assert.deepEqual((await send(token,4000,{name})).data,{error:'name',reason})
+  assert.deepEqual(rows(),[])
+  assert.equal((await send(token,4000)).status,200)
+  // A page older than the Worker is told so, to reload.
+  assert.deepEqual((await send(token,4000,{route:'old'})).data,{error:'version',route:version})
+  // A ticket two hours old, or from another deployment or a restarted
+  // server with a new key, is refused as a ticket, not as a run.
+  token=await start()
+  skip(7200001)
+  assert.deepEqual((await send(token,3900)).data,{error:'token'})
+  const other=site()
+  const foreign=(await other.call('/race/start',{v:1,route:version})).data.token
+  assert.deepEqual((await send(foreign,3900)).data,{error:'token'})
+  assert.equal((await send(await start(),3900)).status,200)
+  for(const headers of [{Origin:'https://example.org'},{'Content-Type':'text/plain'},{'Content-Length':'4096'}])
+    assert.equal((await call('/race/start',{v:1,route:version},headers)).status,400)
+  assert.equal((await call('/race/start',{v:1,route:'old'})).status,400)
+  assert.equal((await call('/race/board?route=old')).status,400)
+  assert.equal((await call('/race/nothing',{})).status,404)
+  assert.equal((await call('/race/submit')).status,404)
+})
+
+// Runs as players fly them, on whatever course is current: each leg takes
+// its share of the run by the course's own floor for it. Every one of these
+// is a genuine run and goes on the board.
+test('every genuine run goes on the board: novice, expert, sloppy, slow phone, long wait, first-timer',async()=>{
+  const {call,skip,rows}=site()
+  const shape=fastest.map(f=>f+1)
+  const total=shape.reduce((a,b)=>a+b)
+  const shaped=(time,change=(leg)=>leg)=>{
+    let sum=0
+    return shape.map((leg,i)=>sum+=Math.round(change(leg*time/total,i)))
+  }
+  const n=rings.length,floor=fastestRun
+  const ticket=async()=>(await call('/race/start',{v:1,route:version})).data.token
+  const send=(name,list)=>ticket().then(token=>
+    call('/race/submit',{v:1,route:version,id:uuid(),name,token,splits:list,input:'touch'}))
+  const cases={
+    // Swing held the whole way, at the slow end of the novice window.
+    novice:shaped(windows.novice[1]*100),
+    // Releases, zips and corner swings: the fast end of the expert window,
+    // then a fifth faster than the course's floor allows for a whole run.
+    expert:shaped(windows.expert[0]*100),
+    ace:shaped(Math.ceil(floor*1.2)),
+    // Overshoots three rings and turns back for each, 25 s apiece.
+    sloppy:shaped(windows.novice[0]*100,(leg,i)=>[0,n>>1,n-2].includes(i)?leg+2500:leg),
+    // Several minutes, getting lost and finding the way.
+    lost:shaped(Math.min(300000,floor*12)),
+  }
+  for(const [name,list] of Object.entries(cases)){
+    const r=await send(name,list)
+    assert.equal(r.status,200,name+' '+JSON.stringify(r.data)+' '+list.join(' '))
+    skip(9000)
+  }
+  // A phone at 15 frames a second: the game's clock ran at a third of the
+  // wall clock, so the run claims less time than passed. And a run sent the
+  // moment the ticket comes back, after minutes on the summit and on the
+  // results card: the server's clock says nothing about the run.
+  const token=await ticket()
+  skip(600000)
+  const slow=await call('/race/submit',{v:1,route:version,id:uuid(),name:'Slow Phone',token,splits:shaped(windows.novice[1]*100),input:'touch'})
+  assert.equal(slow.status,200)
+  skip(9000)
+  const quick=await send('Right Away',shaped(windows.expert[1]*100))
+  assert.equal(quick.status,200)
+  assert.equal(rows().length,2*(Object.keys(cases).length+2))
+  // The course's floor for a whole run sits well under its expert window.
+  assert.ok(windows.expert[0]*100>=floor*1.15,'The total floor is too close to an expert run')
+  // And just under the floor is refused. Each leg rounds to a hundredth, so
+  // stay under by more than the legs can round back up.
+  assert.deepEqual((await send('Too Fast',shaped(floor-n))).data,{error:'run'})
+})
+
+test('one browser cannot post in a burst, with or without the rate limiter binding',async()=>{
+  const {run,call,env,skip,rows}=site()
+  const id=uuid()
+  assert.equal((await run(id,'Rook',4000)).status,200)
+  assert.equal((await run(id,'Rook',300)).status,400)
+  const {data:{token}}=await call('/race/start',{v:1,route:version})
+  skip(2000)
+  // A second run arrives within seconds of the first.
+  const early=await call('/race/submit',{v:1,route:version,id,name:'Rook',token,splits:splits(fastestRun),input:'keyboard'})
+  assert.deepEqual(early.data,{error:'busy'})
+  const calls=[]
+  env.RACE_LIMIT={limit:async({key})=>{calls.push(key);return {success:calls.length<2}}}
+  skip(60000)
+  assert.equal((await run(id,'Rook',3900)).status,200)
+  skip(60000)
+  assert.deepEqual((await run(id,'Rook',3800)).data,{error:'busy'})
+  assert.deepEqual(calls,[await digest(id),await digest(id)])
+  assert.deepEqual(rows().map(r=>r.time_cs),[3900,3900])
+})
+
+test('a player can rename their entries, within the same rules',async()=>{
+  const {run,call,rows,skip}=site()
+  const id=uuid()
+  await run(uuid(),'Wren',4100)
+  await run(id,'Rook',4000)
+  assert.deepEqual((await call('/race/name',{v:1,id,name:'New Name'})).data,{error:'busy'})
+  assert.deepEqual((await call('/race/name',{v:1,id:uuid(),name:'No Times'})).data,{name:'No Times',rows:0})
+  assert.deepEqual(rows().map(r=>r.name),['Rook','Wren','Rook','Wren'])
+  skip(9000)
+  assert.deepEqual((await call('/race/name',{v:1,id,name:' New  Name '})).data,{name:'New Name',rows:2})
+  assert.deepEqual(rows().map(r=>r.name),['New Name','Wren','New Name','Wren'])
+  assert.deepEqual((await call('/race/name',{v:1,id,name:'x'})).data,{error:'name',reason:'short'})
+  assert.equal((await call('/race/name',{v:1,id:'nope',name:'Fine'})).status,400)
+})
+
+test('board reads share a short edge cache, and only a time beyond the list is counted',async()=>{
+  const {db}=database()
+  let queries=0
+  const counted={prepare:q=>{queries++;return db.prepare(q)}}
+  const store=new Map
+  const cache={match:async r=>store.get(r.url)?.clone(),put:async(r,response)=>{
+    assert.match(response.headers.get('Cache-Control'),/max-age=10/)
+    store.set(r.url,response)
+  }}
+  const read=query=>race(new Request(origin+'/race/board?route='+version+query),{PLAY:counted},noon,cache)
+  for(let i=0;i<55;i++)db.prepare(`INSERT INTO race_times (route,board,player_id,name,time_cs,splits,input_type,run,set_at,changed_at)
+    VALUES (?,?,?,?,?,'[]','touch','r',?,?)`).bind(version,'all','p'+i,'Player '+i,3000+i*10,noon/1000,noon/1000).run()
+  let response=await read('')
+  assert.equal((await response.json()).boards.all.rows.length,50)
+  const first=queries
+  assert.equal(first,2)
+  // Everyone else within the next seconds is served from the cache.
+  response=await read('')
+  assert.equal(queries,first)
+  response=await read('&mine=0,3105')
+  assert.equal(response.headers.get('Cache-Control'),'no-store')
+  assert.equal((await response.json()).boards.all.rank,12)
+  assert.equal(queries,first)
+  response=await read('&mine=0,9000')
+  assert.equal((await response.json()).boards.all.rank,56)
+  assert.equal(queries,first+1)
+})
+
+test('play counts take every ring start, finish and share, and an older database still takes them',async()=>{
+  const {counter}=await import('../src/game/stats.js')
+  const {activity}=await import('../worker/activity.js')
+  const packets=[],store=new Map
+  let time=noon
+  const stats=counter({read:k=>store.get(k),write:(k,v)=>v==null?store.delete(k):store.set(k,v),
+    uuid,send:d=>packets.push(d),now:()=>Math.round(time)})
+  const tick=(race,finished)=>{
+    stats.step({y:1},'touch',{mode:'air',velocity:{length:()=>20}},race,finished,1/60)
+    stats.painted()
+    time+=1000/60
+  }
+  // Two starts through the ring, one finish, then free roam and a share.
+  for(const [race,finished,n] of [[false,false,30],[true,false,60],[false,false,30],[true,false,60],[true,true,30],[false,false,30]])
+    for(let i=0;i<n;i++)tick(race,finished)
+  stats.share()
+  const last=packets.at(-1)
+  assert.deepEqual([last.challenges,last.finishes,last.shares],[2,1,1])
+  for(const old of [false,true]){
+    const {sql}=database()
+    if(old)sql.exec('ALTER TABLE play_sessions DROP COLUMN shares')
+    const db={prepare:q=>({bind:(...a)=>({run:async()=>sql.prepare(q).run(...a)})})}
+    const body=JSON.stringify(old?Object.fromEntries(Object.entries(last).filter(([k])=>k!=='shares')):last)
+    const response=await activity(new Request(origin+'/play',{method:'POST',body,headers:{Origin:origin,
+      'Content-Type':'application/json','Content-Length':String(Buffer.byteLength(body))}}),db,noon)
+    assert.equal(response.status,204)
+    const row=sql.prepare('SELECT * FROM play_sessions').get()
+    assert.deepEqual([row.challenges,row.finishes,row.shares],[2,1,old?undefined:1])
+  }
+})
+
+test('the course version follows the movement version',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {physics}=await import('../src/game/routes/course.js')
+  const motor=readFileSync(new URL('../src/game/motor.js',import.meta.url),'utf8')
+  assert.equal(motor.match(/PHYSICS_VERSION\s*=\s*'([^']+)'/)?.[1],physics,
+    'Copy PHYSICS_VERSION into course.js: boards and best times are kept per version')
+  assert.ok(version.endsWith('-p'+physics))
+})

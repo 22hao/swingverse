@@ -1,14 +1,34 @@
+import { annex } from '../../world/street/map.js'
+
 // Keep directional input intact at the shoreline and district edges.
 // Slow the outward component without turning the player.
 export function winds({expanded,borough,crossing}) {
   const east = crossing || borough ? 953 : expanded ? 380 : 219
   const north = crossing || borough ? 1218 : expanded ? 553 : 260
-  const edges = [
+  const base = [
     ['x',24-east,1], ['x',east,-1],
     ['z',crossing ? -1272 : -134,1], ['z',north,-1]
   ]
+  // The inland quarter is a narrower rectangle joined to the far edge.
+  // Together they form a T, so the edges that apply depend on where you are.
+  const inland = borough ? {
+    west:annex.avenues[0]+1, east:annex.avenues.at(-1)-1, end:annex.crossings.at(-1)-1
+  } : null
+  const far = ['z',inland?.end,-1]
+  const within = [['x',inland?.west,1], ['x',inland?.east,-1], base[2], far]
+  const mouth = [base[0], base[1], base[2], far]
+  let edges = base
+
+  function locate(p) {
+    if (!inland) return
+    const beside = Math.max(inland.west-p.x,p.x-inland.east)
+    if (beside < 0) edges = p.z > north ? within : mouth
+    // Past both rectangles by a step: hold to whichever is nearer.
+    else edges = p.z-north > beside ? within : base
+  }
 
   function leaving(p,s) {
+    locate(p)
     return edges.some(([axis,limit,sign]) => {
       const speed = axis === 'x' ? s.vx : s.vz
       return speed*sign < -1.5 && (p[axis]+speed*1.55-limit)*sign < 0
@@ -16,6 +36,7 @@ export function winds({expanded,borough,crossing}) {
   }
 
   function boundary(p,heading) {
+    locate(p)
     for (const [axis,limit,sign] of edges) {
       if ((p[axis]-limit)*sign < 8 && heading[axis]*sign < -.23) return true
     }
@@ -23,6 +44,7 @@ export function winds({expanded,borough,crossing}) {
   }
 
   function wind(p,v,dt,air,heading) {
+    locate(p)
     for (const [axis,limit,sign] of edges) {
       const distance = (p[axis]-limit)*sign
       const room = Math.max(0,distance)

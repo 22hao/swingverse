@@ -22,6 +22,8 @@ export function createLens(camera,motor,ctx={}){
   const up=new Vector3(),right=new Vector3(),centre=new Vector3()
   let shield,height,ground,shock,lastYaw,captured=false,panRate,tiltSpeed,reachSpeed,bankLimit
   let rush,plunge,curl,previousProbe,tip,following,override,reframe,stepHeight
+  let sag,ease,grab,line,lineAge,heed,regard,cap,slack
+  const rushAt=new Vector3()
   const lens={look,reset,update,yaw:0,pitch:0,focus:5.24,flight:0,speed:0}
 
   function reset(state={}){
@@ -34,6 +36,9 @@ export function createLens(camera,motor,ctx={}){
     panRate=tiltSpeed=reachSpeed=0
     nudge.set(0,0,0)
     rush=plunge=curl=tip=reframe=0
+    sag=ease=grab=lineAge=heed=regard=slack=0
+    cap=maxPitch
+    line=null
     following=override=false
     captured=false
 
@@ -50,8 +55,8 @@ export function createLens(camera,motor,ctx={}){
     if(abs(dy)>.0001){
       pitchRest=0
       // Pick up the exact view on the first vertical mouse movement.
-      pitch+=tip
-      tip=0
+      pitch+=tip+heed
+      tip=heed=regard=0
       override=true
     }
     yaw+=dx
@@ -62,7 +67,8 @@ export function createLens(camera,motor,ctx={}){
     lens.pitch=pitch
   }
 
-  function update(dt,input={},p=motor.position){
+  // `mark` is where a race leads next, or nothing: a point to keep in view.
+  function update(dt,input={},p=motor.position,mark){
     const {velocity:v,action:a}=motor
     const instant=dt===0
     const swim=a.mode==='swim'
@@ -85,6 +91,22 @@ export function createLens(camera,motor,ctx={}){
     const load=smoothstep(a.catchSpeed??0,46,102)*(1-smoothstep(a.catchAge??1,.19,.82))
     if(load>.97&&a.hand&&a.catchAge<.04)curl=a.hand
     if(!load)curl=a.hand||1
+    // The line's load presses the eye down through the bottom of an arc,
+    // every catch nudges the lens, and the view draws breath over a crest.
+    const taut=a.mode==='swing'&&!a.wall&&a.hoist==null?clamp(a.tension??0,0,1):0
+    const level=1-smoothstep(abs(v.y)/max(speed,1),.3,.72)
+    const weight=taut*level*smoothstep(speed,22,50)
+    sag=approach(sag,weight,weight>sag?6.6:3.1,dt)
+    if(a.anchor!==line){line=a.anchor;lineAge=0}
+    else lineAge+=dt
+    const caught=taut&&lineAge>.09&&lineAge<.24?smoothstep(speed,12,44):0
+    // A zip line hauls her forward at once: a harder kick of the lens.
+    const hauled=(a.move==='zip'||a.move==='point')&&a.anchor&&(a.moveAge??1)<.2?1.8:0
+    const kick=max(caught,hauled)
+    grab=approach(grab,kick,kick>grab?26:7,dt)
+    const crest=a.mode==='air'&&!a.dive&&(a.releaseRise??0)>0
+      ?(1-smoothstep(abs(v.y),2.5,12))*smoothstep(a.clearance??0,6,15)*smoothstep(planar,5,18):0
+    ease=approach(ease,crest,crest>ease?3.4:5.2,dt)
     // Left and right are camera-relative. Chasing a strafe moves its own
     // reference frame and sends the player into a spiral. Keep the horizon
     // still while steering. Only a hands-free coast can follow the arc.
@@ -134,11 +156,48 @@ export function createLens(camera,motor,ctx={}){
     const incline=relax+clamp(climb-pitch,-.59,0)*pull
     const focusRate=incline>tip?(tip<0?4.15:3.31):5.35+1.75*pull
     tip+=clamp(approach(tip,incline,focusRate,dt)-tip,-(1.81+.48*pull)*dt,1.49*dt)
-    const sight=pitch+tip
+    // A long fall tips the view steeply down, at the street. In a race the
+    // way on is ahead: hold the next mark, and the skyline with it, inside
+    // the upper part of the frame. Like the tip, this turns the eye only:
+    // the heading, the steering and the choice of anchor stay the
+    // player's, and a hand on the view takes it straight back.
+    let keen=0
+    if(mark&&!instant&&aerial){
+      const from=camera.position
+      const mx=mark.x-from.x,mz=mark.z-from.z
+      const ahead=-(mx*sy+mz*cy)
+      // The middle seven tenths of the frame's height.
+      const half=Math.atan(.7*Math.tan(camera.fov*Math.PI/360))
+      const limit=max(.3,half-Math.atan2(mark.y-from.y,max(ahead,20)))
+      // Take up a first mark where it is. A new one, somewhere else, is
+      // a jump to spread over the next moments.
+      if(regard<.01)slack=0
+      else if(abs(limit-cap)>.04)slack+=cap-limit
+      cap=limit
+      // A mark off to the side or behind is the player's to turn to.
+      keen=smoothstep(ahead/max(Math.hypot(mx,mz),.001),.2,.62)*smoothstep(pitchRest,.36,1.18)
+    }
+    regard=instant?0:approach(regard,keen,keen>regard?6:3.5,dt)
+    slack=approach(slack,0,3,dt)
+    const view=pitch+tip
+    // With the mouse captured the pitch is the player's own choice: take
+    // back no more than the fall added to it.
+    const turn=max(min(0,cap+slack-view),captured?-max(0,tip):-Infinity)
+    // However the mark moves, the eye turns no faster than a head.
+    heed=instant?0:heed+clamp(turn*regard-heed,-2.6*dt,2.6*dt)
+    if(abs(heed)<1e-6)heed=0
+    const sight=pitch+tip+heed
     const close=1-smoothstep(zoom,1.3,3.85)
     const portrait=1-smoothstep(camera.aspect,.58,1.49)
     const sprint=smoothstep(planar,8,17.4)*(1-flight)*(swim?0:1)
-    const follow=zoom+(.98+close*1.31)*flight+.28*quick+.19*portrait+.4*sprint
+    // A tall, narrow screen keeps its whole view of what is ahead and
+    // above: the lens only draws in over a crest on a wide one.
+    const calm=ease*(1-portrait)
+    // On a tall, narrow screen the figure is already small across. Speed
+    // opens the lens there but does not also carry the eye away.
+    const wide=1-portrait
+    const follow=zoom+(.98*wide+close*1.31)*flight+.28*quick*wide+.19*portrait+.4*sprint
+      -.5*calm+.4*sag*wide
     const drawIn=rush*plunge
     const plungeArm=0.58*drawIn*smoothstep(zoom,2.7,4.38)
     const want=max(zoom-.52*drawIn,follow-min(follow-3.47+1.34*drawIn,1.61+1.26*drawIn)*(.62*rush+.38*plunge))-plungeArm
@@ -155,7 +214,7 @@ export function createLens(camera,motor,ctx={}){
     // The capsule clears a curb before the leading foot takes the
     // weight. Let the eye rise with the step over both footfalls.
     stepHeight=aerial?p.y:clamp(approach(stepHeight,ground,8.5,dt),p.y-h,p.y+h)
-    const lift=seat+(ground-p.y)*(1-walking)-shock
+    const lift=seat+(ground-p.y)*(1-walking)-shock-.26*sag*(1-portrait)
     height=instant?lift:approach(height,lift,14,dt)
     lead=instant?.37:approach(lead,.37*(1-flight)*(1-orbitUp)*(1-portrait*.73)*(1-close)
       +clamp(lateral*.036,-.79,.79)*flight,7,dt)
@@ -584,6 +643,7 @@ export function createLens(camera,motor,ctx={}){
     const widen=smoothstep(1-push,.12,.88)*18
     const portraitLens=(1-smoothstep(zoom,1.16,2.97))*(1.-flight)*(1.-portrait)
     const framing=44+15*portrait+flight*7.4+quick*7.2+widen+11.3*rush+1.8*load-7.5*portraitLens+3.3*sprint
+      +4.6*sag+2.6*grab-4.8*calm
     const fov=instant?framing:approach(camera.fov,framing,8,dt)
     if(abs(camera.fov-fov)>.0001){
       camera.fov=fov
@@ -593,6 +653,13 @@ export function createLens(camera,motor,ctx={}){
     lens.rise=angle-reframe
     lens.arm=arm
     camera.updateMatrixWorld()
+    // At the peak of a run the picture draws its speed lines toward
+    // where she is heading, for as long as the peak lasts.
+    const peak=ctx.actor?.pace?.peak??0
+    if(peak>.05&&aerial&&speed>12&&ctx.flourish){
+      rushAt.copy(v).multiplyScalar(60/speed).add(camera.position)
+      ctx.flourish('lines',rushAt,.62*peak)
+    }
   }
   reset()
   return lens

@@ -80,6 +80,7 @@ function activity(p,f) {
   const avenue=Math.abs(f.nx)>.8
   const elevated=(p.n===-1&&f.nz>.6)||(p.n===0&&f.nz<-.6)
   if (elevated) return .88
+  if (p.activity) return p.activity(f,avenue)
   if(p.district==='press') {
     if(p.n<=9 && p.k>=-7 || avenue && (p.k===-5 || p.k===-9)) return .91
     if(p.k===-11 || p.n===16) return .07

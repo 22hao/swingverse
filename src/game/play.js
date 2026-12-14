@@ -62,10 +62,12 @@ export function play(ctx,asset){
     lens.look(look)
     if(look?.locked)input.locked=true
     motor.step(t,beat,input,lens.yaw,lens.pitch)
+    // A thrown corner swing asks the view to come round with it.
+    if(motor.action.swivel)lens.look({dx:motor.action.swivel,locked:look?.locked})
     // Climbing the face of an awning can carry the body well away
     // from the wall. The view and the rig must share that displacement.
     actor.root.position.copy(motor.position).add(standoff(motor.position,motor.action,beat))
-    lens.update(beat,input,actor.root.position)
+    lens.update(beat,input,actor.root.position,routes.target)
     routes.step(t,beat,motor,input)
     twilight+=Math.min(beat,Math.max(-beat,+state.night-twilight))
     animate()
@@ -76,7 +78,8 @@ export function play(ctx,asset){
     const {mode,age,hand,tension,impact}=motor.action
     return {t,scoreTime:t+ctx.scoreOffset,x,y,z,yaw:lens.yaw,wind:u.wind.value,foot:actor.feet.contact,
       paused:state.paused,speed:mode==='ground'||mode==='land'||mode==='swim'?motor.runSpeed:motor.velocity.length(),
-      mode,age,hand,tension,impact,vy:motor.velocity.y,
+      mode,age,hand,tension,impact,vy:motor.velocity.y,act:actor.feet.act,peak:actor.pace.peak,
+      corners:(motor.action.cornerLeft?1:0)|(motor.action.cornerRight?2:0),
       water:motor.action.water,splash:motor.action.splash,
       immersion:motor.action.immersion,splashAge:motor.action.splashAge,stroke:actor.feet.stroke??0,
       crossing:ctx.crossing===true,borough:ctx.borough===true,
@@ -87,23 +90,20 @@ export function play(ctx,asset){
     u.paint.value=+state.paint
     routes.draw(camera,{paused:state.paused,hide})
     ctx.render(t,dt,motor.position,actor)
+    routes.painted(dt,ctx.canvas)
   }
 
-  function challenge(){
-    routes.toggle()
-    reset()
-  }
-
+  // The race starts from the summit: the clock starts on leaving the roof.
   function summit(){
-    if(routes.active)routes.toggle()
-    // Look down the inland avenue. Keep Rook aligned with forward input.
-    const yaw=-2.8149
+    // Look out toward the river, down at the first sphere. Keep Rook
+    // aligned with forward input.
+    const yaw=0
     reset({position:[94,460,294],heading:Math.PI+yaw,start:t,
-      view:{yaw,pitch:.62,zoom:6.10}})
+      view:{yaw,pitch:.85,zoom:6.10}})
     state.summit=true
   }
 
   reset()
-  return {lens,actor,motor,step,render,reset,summit,state,listen,challenge,
+  return {lens,actor,motor,step,render,reset,summit,state,listen,race:routes,
     get t(){return t},get challengeOn(){return routes.active},get finished(){return routes.finished}}
 }

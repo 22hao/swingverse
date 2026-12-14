@@ -3,6 +3,7 @@ import * as T from 'three'
 import {aerial} from './aerial.js'
 import {shadowCode} from './shadows.js'
 import {paper} from './paper.js'
+import {frameBlock} from './frame.js'
 import vert from './wash.vert?raw'
 import frag from './wash.frag?raw'
 
@@ -19,20 +20,36 @@ export function paintStudio(ctx) {
     lights.push({p:new T.Vector3(x,y,z),radius,c,intensity,rank:0})
     ctx.glow(x,y,z,Math.max(6.1,radius*1.78),color,intensity*.57)
   }
+  // Only the six nearest lights reach the shader. Keep them in order as the
+  // list is read, instead of sorting every light in the city each frame.
+  const nearest=[]
   ctx.tick((t,dt,camera,p)=>{
-    for(const s of lights)s.rank=s.p.distanceToSquared(p)/(s.radius+.2)
-    lights.sort((a,b)=>a.rank-b.rank)
-    const n=u.lightCount.value=Math.min(lights.length,6)
+    nearest.length=0
+    for(const s of lights){
+      const rank=s.rank=s.p.distanceToSquared(p)/(s.radius+.2)
+      if(nearest.length===6&&rank>=nearest[5].rank)continue
+      let i=Math.min(nearest.length,5)
+      while(i>0&&nearest[i-1].rank>rank){nearest[i]=nearest[i-1];i--}
+      nearest[i]=s
+    }
+    const n=u.lightCount.value=nearest.length
     for(let i=0;i<n;i++){
-      const {c,intensity,p,radius}=lights[i]
+      const {c,intensity,p,radius}=nearest[i]
       u.lantern.value[i].set(p.x,p.y,p.z,1/(radius*radius))
       u.flare.value[i].set(c.r,c.g,c.b,intensity)
     }
   })
+  // The values every surface shares go to the graphics card once a frame
+  // in one block. A capture build can keep the plain uniforms (?plain) to
+  // compare the two pictures; so does a driver that fails the block's test.
+  const plain=typeof __CAPTURE__!=='undefined'&&__CAPTURE__&&typeof location!=='undefined'&&
+    new URLSearchParams(location.search).has('plain')
+  const block=ctx.frame=plain?null:frameBlock(ctx)
+  if(ctx.look)ctx.look.shared=block?block.units?2:1:0
   const fragmentShader=frag.replace('/* aerial */',aerial).replace('/* shadows */',shadowCode)
   ctx.material=({side=T.DoubleSide,map,transparent=false,depthWrite=!transparent,aerial:override,
     alphaTest=.42,opacity=1,bendDecl='',bend='',finish='',dynamic=false,uniforms={},name=''}={})=>{
-    const defines={}
+    const defines={FACETS:1}
     if (dynamic)defines.IN_MOTION=1
     if(map){
       defines.CARD=1
@@ -47,6 +64,11 @@ export function paintStudio(ctx) {
       fragmentShader:(override?frag.replace('/* aerial */',override).replace('/* shadows */',shadowCode):fragmentShader)
         .replace('/* finish */',()=>finish)
     })
+    // A surface that brings its own value for a shared name keeps them all.
+    if(block&&!Object.keys(uniforms).some(key=>block.names.has(key))){
+      mat.onBeforeCompile=block.compile
+      mat.onBeforeRender=block.before
+    }
     mat.userData.cutoutMap=map
     mat.userData.cutoff=alphaTest
     return mat

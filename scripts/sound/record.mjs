@@ -44,13 +44,14 @@ if (!only || only==='music') {
   const { score } = await import('./score.mjs')
   const stereo = new Float32Array(toSamples(lengths.music)*2)
   pad(stereo,score(),guard)
-  await encode('rooftops',stereo,2,160)
+  // Bass and drums need fewer bits than the minutes they fill: about 3.4 MB.
+  await encode('rooftops',stereo,2,128)
 }
 if (!only || only==='city') {
   const { foley } = await import('./foley.mjs')
   const bank = new Float32Array(toSamples(lengths.city))
-  const { lift } = await import('./score.mjs')
-  const sounds = {...foley(),lift:lift()}
+  const { lift, drive } = await import('./score.mjs')
+  const sounds = {...foley(),lift:lift(),drive:drive()}
   for (const [name,length] of Object.entries(durations)) {
     if (sounds[name]?.length!==toSamples(length)) throw new Error('Bad clip duration for '+name)
     pad(bank,[sounds[name]],starts[name])

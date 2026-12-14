@@ -43,7 +43,9 @@ function spool(nib,marks,side) {
     }
   }
 
-  function step(t,dt,wrist,target,action,yaw,u) {
+  // `glow` runs from 0 to 1 while the run is at its peak: the line is
+  // painted brighter and a little bolder.
+  function step(t,dt,wrist,target,action,yaw,u,glow=0) {
     const cast=target && (!active || tip.distanceToSquared(target)>.0001)
     if(cast) {
       active=true; age=free=travel=0
@@ -150,11 +152,11 @@ function spool(nib,marks,side) {
       const accent=bell((facet-.92)/.16)
       const shine=accent*.36+catchLight*bell((q-glint)/.135)*.75+.52*bell((m-.24)/.16)
       const silver=.59+.29*facet
-      ink[0]=silver+tint+shine*.74
-      ink[1]=silver+.136+shine
-      ink[2]=1.038-tint*.29+shine*1.13
+      ink[0]=silver+tint+shine*.74+.46*glow
+      ink[1]=silver+.136+shine+.52*glow
+      ink[2]=1.038-tint*.29+shine*1.13+.6*glow
       const open=active && age>=flight ? 1 : 1-ramp(.90,1,q)
-      const radius=(.0062+.0042*facet+.0026*shine)*(.45+.55*ramp(0,.18,m))*open
+      const radius=(.0062+.0042*facet+.0026*shine)*(.45+.55*ramp(0,.18,m))*open*(1+.3*glow)
       path(q)
       nib.point(point,radius,ink,opacity*(.86+.14*facet),(.61+.19*facet)*open,.46*open,
         9.7*m+wave*.79+sin(phase))
@@ -179,7 +181,7 @@ export function createFiber(ctx) {
     if(dt<=0) return
     for(let i=0;i<2;i++) {
       const anchor=action.hand===(i?-1:1)?action.anchor:null
-      reels[i].step(t,dt,player.wrists[i],anchor,action,motor.yaw??0,ctx.u)
+      reels[i].step(t,dt,player.wrists[i],anchor,action,motor.yaw??0,ctx.u,player.pace?.peak??0)
     }
     marks.step(t,dt,motor,player)
     nib.flush()

@@ -21,8 +21,12 @@ uniform vec2 footprint;
 uniform bool seed;
 varying vec2 point;
 vec3 fetchLight(vec2 p){
-  vec3 x=min(vec3(3.75),texture2D(source,p).rgb);
+  vec4 lit=texture2D(source,p);
+  vec3 x=min(vec3(3.75),lit.rgb);
   if(!seed)return x;
+  // A shaft of light keeps its colour and throws half the halo of a lamp.
+  float shaft=clamp(lit.a-1.,0.,1.);
+  x*=(1.-.5*shaft)/max(1.,mix(1.,max(max(x.x,x.y),x.z)*.9,shaft));
   float br=dot(x,vec3(.27,.55,.18));
   float a=max(max(x.x,x.y),x.z);
   return x*(.39*smoothstep(.66,1.24,a)+.61*smoothstep(.60,1.18,br));
@@ -74,6 +78,21 @@ export function film(ctx){
   const batch=new T.Group()
   const seen=new WeakSet()
   let started=false
+  // A builder's own shader that paints its distance with the shared air
+  // takes the shared gain for it too, before the shader is first linked,
+  // and reads the facing of its walls where the air is worked out per pixel.
+  function adopt(o){
+    const list=Array.isArray(o.material)?o.material:[o.material]
+    for(const m of list){
+      if(!m?.isShaderMaterial||m.uniforms.mist||m.onBeforeCompile===ctx.frame?.compile||
+        !m.fragmentShader.includes('uniform vec2 mist'))continue
+      m.uniforms.mist=u.mist
+      if(!m.vertexShader.includes('uniform vec2 mist')){
+        m.defines.FACETS=1
+        m.needsUpdate=true
+      }
+    }
+  }
   ctx.prime=()=>{
     const target=r.getRenderTarget()
     if(!started){
@@ -88,6 +107,7 @@ export function film(ctx){
       started=true
     }
     for(const o of scene.children)if(!seen.has(o)){
+      o.traverse(adopt)
       batch.children.push(o)
       seen.add(o)
     }
@@ -99,11 +119,26 @@ export function film(ctx){
     }
     r.setRenderTarget(target)
   }
+  // Live quality: the scene buffer's sample count and the light-shaft
+  // buffer's size can change during play. Both reallocate like a resize.
+  let shaft=low?5:3,width=1,height=1
+  function tune({samples:count=hdr.samples,shaftDivisor=shaft}){
+    count=test&&(test.has('single')||test.has('two'))?samples:Math.min(count,r.capabilities.maxSamples)
+    if(hdr.samples!==count){
+      hdr.samples=count
+      hdr.dispose()
+    }
+    if(shaft!==shaftDivisor){
+      shaft=shaftDivisor
+      resize(width,height)
+    }
+  }
   function resize(w,h){
+    width=w;height=h
     gestureLayer.resize(w,h)
     hdr.setSize(w,h)
     pyramid.forEach((a,i)=>{a.setSize(Math.max(1,w>>(i+1)),Math.max(1,h>>(i+1)))})
-    const scale=low?5:3
+    const scale=shaft
     rays.setSize(Math.ceil(w/scale),Math.ceil(h/scale))
     output.uniforms.shaftPx.value.set(1/rays.width,1/rays.height)
     output.uniforms.stepSize.value.set(1/w,1/h)
@@ -136,5 +171,5 @@ export function film(ctx){
     r.setRenderTarget(null)
     r.render(plane,frame)
   }
-  return {expose,resize}
+  return {expose,resize,tune}
 }

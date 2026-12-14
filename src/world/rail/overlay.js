@@ -8,7 +8,7 @@ import { railY } from './route.js'
 // pass, and their transparent glints and contact shadows share a second.
 // Each group of vertices uses a fixed slot with a translation, the door
 // opening and forward speed. A negative value hides just that layer.
-export function overlays(ctx,map,shapes) {
+export function overlays(ctx,map,shapes,y=railY,prefix='El') {
   const states=shapes.map(()=>new Vector4(0,0,-1,-1))
   function layer(name,key,material) {
     const geometry=mergeGeometries(shapes.map(shape=>shape[key]))
@@ -22,12 +22,12 @@ export function overlays(ctx,map,shapes) {
     item.name=name
     item.userData.dynamic=true
     item.visible=item.frustumCulled=false
-    item.position.y=railY
+    item.position.y=y
     ctx.scene.add(item)
     return item
   }
-  const panes=layer('El • windows','glass',glazing(ctx,map,states))
-  const lights=layer('El • track light','spill',movingLight(ctx,states))
+  const panes=layer(prefix+' • windows','glass',glazing(ctx,map,states))
+  const lights=layer(prefix+' • track light','spill',movingLight(ctx,states))
   return {
     clear(){
       panes.visible=lights.visible=false

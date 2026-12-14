@@ -11,6 +11,8 @@ import { layers, depth } from './layers.js'
 import { cavities } from './occlusion.js'
 import { droplets } from './wet.js'
 import { wallContacts } from './climb.js'
+import { cadence, poseHold } from './cadence.js'
+import { director } from './phases.js'
 
 const u = value => ({value})
 
@@ -59,16 +61,27 @@ export function makePlayer(asset, shared = {}) {
   const table = {bones,bind}
   const animate = movement({table,root,uniforms,feet,eyes})
   const follow = hairSpring(table,root)
+  const hold = poseHold(bones)
+  const direct = director()
   const wrists = [new T.Vector3(), new T.Vector3()]
   const where = new T.Vector3()
   const draft = new T.Vector3()
   const up = new T.Vector3(0,1,0)
   let spray
-  const player={root,update,feet,eyes,wrists,action:null,wallContacts:wallContacts(table)}
+  const player={root,update,feet,eyes,wrists,action:null,wallContacts:wallContacts(table),cadence,pace:hold.pace}
+  // The offline capture build can measure the rig between replayed ticks.
+  if(typeof __CAPTURE__!=='undefined' && __CAPTURE__) {
+    player.bones=bones
+    globalThis.rook=player
+  }
   function update(t,dt,speed,reset,action) {
     player.action=action
+    // The solvers read the motor's state through one place: see phases.js.
+    action=direct(action,dt,reset)
+    hold.restore()
     animate(t,dt,speed,reset,action)
     follow(dt,reset,uniforms.curlLag.value)
+    if(hold.apply(t,dt,reset,action,feet.stunt)) root.updateMatrixWorld(true)
     const velocity = action?.velocity || where.set(0,0,speed).applyAxisAngle(up,root.rotation.y)
     draft.lerp(velocity,reset ? 1 : 1-Math.exp(-dt*13))
     uniforms.flow.value.copy(draft).applyAxisAngle(up,-root.rotation.y)

@@ -1,6 +1,8 @@
 import { Color, Frustum, Matrix4, Sphere, Vector3 } from 'three'
 import { rng } from '../batch.js'
 import { parkTrees } from '../borough/parks/locations.js'
+import { parkGrove } from '../downtown/park/plan.js'
+import { heightsGrove } from '../heights/plan.js'
 import { manhattanPits } from '../manhattan/fixtures/curbs.js'
 import { wharfTrees } from '../manhattan/wharf/layout.js'
 import { dockTrees } from '../river/dock/grove.js'
@@ -83,6 +85,8 @@ function plant(ctx,models,pits,hues) {
     for (const tree of wharfTrees()) open(tree,tree[1]<-662 ? .033 : 0)
     for (const tree of dockTrees()) open(tree)
   }
+  for (const tree of parkGrove()) open(tree)
+  for (const tree of heightsGrove()) open(tree)
   return trees
 }
 
