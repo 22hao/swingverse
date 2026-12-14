@@ -5,6 +5,15 @@ const {clamp,smoothstep}=MathUtils,{sin,cos,abs,min,max,exp}=Math
 const approach=(a,b,rate,dt)=>b+(a-b)*exp(-rate*dt)
 const difference=(a,b)=>Math.atan2(sin(a-b),cos(a-b))
 const rays=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]]
+// How far the player can tip the view up and down, and how long a turn to
+// the race's mark takes.
+const lowest=-1.02,highest=1.275,faceTime=.3
+
+// The yaw and pitch that put a point in the middle of the picture from an eye.
+export function bearing(eye,point){
+  const x=point.x-eye.x,y=point.y-eye.y,z=point.z-eye.z
+  return {yaw:Math.atan2(-x,-z),pitch:Math.atan2(-y,Math.hypot(x,z))}
+}
 
 // The orbit is a physical boom with a shoulder offset. Intent is kept
 // distinct from the rendered angle so a parapet doesn't steer a jump.
@@ -15,6 +24,8 @@ export function createLens(camera,motor,ctx={}){
   const maxPitch=2.24
   const chest=new Vector3(),end=new Vector3(),boom=new Vector3()
   let zoom,yaw,pitch,yawRest,pitchRest,roll,flight,quick,lead,arm,tilt,wait,travel,slide
+  // Seconds left of a turn to face the race's mark, or none.
+  let facing=0
   const projected=new Vector3(),feet=new Vector3(),shoulder=new Vector3()
   const tail=new Vector3(),goal=new Vector3(),stop=new Vector3(),track=new Vector3()
   const corner=new Vector3(),prior=new Vector3(),perp=new Vector3()
@@ -41,6 +52,7 @@ export function createLens(camera,motor,ctx={}){
     line=null
     following=override=false
     captured=false
+    facing=0
 
     lastYaw=yaw
     shield=0
@@ -51,6 +63,8 @@ export function createLens(camera,motor,ctx={}){
 
   function look({dx=0,dy=0,zoom:change=0,locked=false}={}){
     captured=locked
+    // A hand on the view ends a turn to the mark, wherever it has got to.
+    if(abs(dx)>.0001||abs(dy)>.0001)facing=0
     if(abs(dx)>.0001)yawRest=0
     if(abs(dy)>.0001){
       pitchRest=0
@@ -60,12 +74,16 @@ export function createLens(camera,motor,ctx={}){
       override=true
     }
     yaw+=dx
-    pitch=clamp(pitch+dy,-1.02,1.275)
+    pitch=clamp(pitch+dy,lowest,highest)
     zoom=clamp(zoom+change,1.11,9.5)
     // The grapple immediately sees the player's aim.
     lens.yaw=yaw
     lens.pitch=pitch
   }
+
+  // Turn the view, and nothing else, to put the race's mark in the middle of
+  // the picture. Without a mark it does nothing.
+  lens.face=()=>{facing=faceTime}
 
   // `mark` is where a race leads next, or nothing: a point to keep in view.
   function update(dt,input={},p=motor.position,mark){
@@ -112,6 +130,26 @@ export function createLens(camera,motor,ctx={}){
     // still while steering. Only a hands-free coast can follow the arc.
     const steering=abs(input.x??0)>.08||abs(input.y??0)>.08
     if(steering)yawRest=0
+    if(facing>0&&mark&&!instant){
+      // As with a hand on the view: start from the exact picture, and keep
+      // the lens's own habits waiting until the turn is over.
+      pitch+=tip+heed
+      tip=heed=regard=0
+      override=true
+      yawRest=pitchRest=0
+      // The eye swings round the player as it turns and the player flies
+      // on, so the bearing is taken again each tick, the shorter way round,
+      // and met on the last one. Past the limit of the tilt, stop there.
+      const to=bearing(camera.position,mark)
+      const before=smoothstep(faceTime-facing,0,faceTime)
+      facing=facing-dt>1e-6?facing-dt:0
+      const share=facing?(smoothstep(faceTime-facing,0,faceTime)-before)/(1-before):1
+      yaw+=difference(to.yaw,yaw)*share
+      pitch+=(clamp(to.pitch,lowest,highest)-pitch)*share
+      // Leave a moment to steer for it before a hands-free coast brings
+      // the view back round to the flight.
+      if(!facing)yawRest=-1
+    }else facing=0
     if(!captured&&!steering&&aerial&&planar>4.5&&!a.wall&&!a.ascent){
       const guide=smoothstep(yawRest,.56,1.45)*smoothstep(planar,5,15)
       const turn=difference(Math.atan2(-v.x,-v.z),yaw)

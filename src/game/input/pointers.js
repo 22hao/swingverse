@@ -71,6 +71,14 @@ export function pointers(on, canvas, state, held, ui, invoke) {
     zoom += Math.max(-2, Math.min(2, pixels * (e.ctrlKey ? .038 : .0075)))
   },{passive:false})
 
+  // The race's arrow to a sphere out of view, when it shows: a target a
+  // thumb can hit, at least 56 pixels each way.
+  function onTip(x,y) {
+    const r = document.querySelector('.ink-route .tip:not(.past)')?.getBoundingClientRect()
+    return !!r?.width && Math.abs(x-(r.left+r.right)/2) <= Math.max(r.width,56)/2 &&
+      Math.abs(y-(r.top+r.bottom)/2) <= Math.max(r.height,56)/2
+  }
+
   // A thumb finds its button by feel. One that lands just off a button
   // still presses it: the nearest within SLOP pixels of its edge.
   function nearby(x,y) {
@@ -106,22 +114,34 @@ export function pointers(on, canvas, state, held, ui, invoke) {
     } else if (!touch) {
       source.role = 'mouse'
       canvas.classList.add('looking')
+    } else if (onTip(source.x,source.y)) {
+      // A tap on the arrow turns the view to its sphere, and is neither
+      // a walk nor a look. Dragged away, it becomes an ordinary look.
+      source.role = 'tip'
     } else if (!move && source.x < innerWidth * .47 && source.y > innerHeight * .53) {
       move = source
       source.role = 'walk'
       ui.stick(source.x,source.y,0,0,false)
     } else {
       if (pinch) return
-      source.role = 'orbit'
-      for (const other of active.values()) {
-        if (other.role === 'orbit') pinch = [other, source]
-      }
+      orbit(source)
     }
     prevent(e)
     active.set(id,source)
     if (e.isTrusted) target.setPointerCapture(id)
     ui.activity(touch || action ? 'touch' : 'keys')
     if (e.pointerType === 'mouse' && e.button === 0) lock(e)
+  }
+
+  // A thumb that has stayed where it landed: a tap, so far.
+  const still = p => Math.hypot(p.x-p.ox,p.y-p.oy) <= SLOP
+
+  // A second finger turning the view makes a pinch with the first.
+  function orbit(source) {
+    source.role = 'orbit'
+    for (const other of active.values()) {
+      if (other !== source && other.role === 'orbit') pinch = [other, source]
+    }
   }
 
   function stick(p) {
@@ -165,6 +185,10 @@ export function pointers(on, canvas, state, held, ui, invoke) {
     p.x = e.clientX
     p.y = e.clientY
     if (p === move || p === swing) return stick(p)
+    if (p.role === 'tip') {
+      if (pinch || still(p)) return
+      orbit(p)
+    }
     if (p.role === 'orbit' && pinch) {
       const other = p === pinch[0] ? pinch[1] : pinch[0]
       const distance = (x,y)=>Math.hypot(other.x-x, other.y-y)
@@ -189,7 +213,7 @@ export function pointers(on, canvas, state, held, ui, invoke) {
     } else if (p.role === 'mouse') {
       canvas.classList.remove('looking')
     } else if (p.role === 'orbit') pinch = null
-    else {
+    else if (p.role !== 'tip') {
       if (p === swing) {
         swing = null
         aimX = aimY = whip = 0
@@ -202,7 +226,9 @@ export function pointers(on, canvas, state, held, ui, invoke) {
   }
   function up(e) {
     const p = active.get(e.pointerId)
-    if (p) release(p)
+    if (!p) return
+    release(p)
+    if (p.role === 'tip' && e.type === 'pointerup' && still(p)) invoke('face')
   }
   on(canvas,'pointerdown',down)
   on(ui.pad,'pointerdown',down)

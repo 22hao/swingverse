@@ -24,6 +24,7 @@ Speed builds over a chain of well-timed releases: let go early on the upswing to
 | Slow walk / sprint | Hold C / Shift | Push farther to run | Tilt gently / hold LT |
 | Look | Click to capture the mouse, right drag or arrow keys | Drag on the right | Right stick |
 | Zoom | Wheel | Pinch above the sticks | LB / RB |
+| Face the next sphere in a race | T | Tap the arrow that points to it | Click the right stick |
 | Jump | Space | Jump | A |
 | Swing | Hold E | Hold Swing and drag to aim | Hold RT |
 | Dive | Hold Q or Ctrl | Hold Dive | Hold B |
@@ -47,7 +48,7 @@ Sound and music are on from your first key or tap, and have separate switches in
 
 ### The race
 
-The race starts on the summit where you arrive, facing the river, and the clock starts the moment you leave the roof, however you leave it. Hit each sphere of light in turn: down the avenue to the water, out over the river where the air tram's cable and the mooring masts give you something to swing from, back to the waterfront, round the city with a block to set up each hard turn, then onto the bridge: beside it, under its deck twice, over it, and down its length to finish on the far bank. A sphere counts from any side the moment you touch it, with a bell that climbs a note each time. Miss one and the game says so at once: turn back for it. The sphere to reach is bright, keeps its true size and shows through buildings as a faint outline; the one after it is a small faint preview; a map in the corner shows the streets and turns with you, and an arrow at the edge of the screen gives the way and the distance when the sphere is out of view. **Restart** (**R**, or the flag button beside pause on a touch screen) takes you back to the summit, and during a run it retries. Your best run's splits are saved in the browser. If the site has a leaderboard (see [Race leaderboard](#race-leaderboard)), the results card asks for a name and puts your time on it.
+The race starts on the summit where you arrive, facing the river, and the clock starts the moment you leave the roof, however you leave it. Hit each sphere of light in turn: down the avenue to the water, out over the river where the air tram's cable and the mooring masts give you something to swing from, back to the waterfront, round the city with a block to set up each hard turn, then onto the bridge: beside it, under its deck twice, over it, and down its length to finish on the far bank. A sphere counts from any side the moment you touch it, with a bell that climbs a note each time. Miss one and the game says so at once: turn back for it. The sphere to reach is bright, keeps its true size and shows through buildings as a faint outline; the one after it is a small faint preview; a map in the corner shows the streets and turns with you, and an arrow at the edge of the screen gives the way and the distance when the sphere is out of view. Press **T**, or tap the arrow, and the view turns to face that sphere: the view only, so the flight stays yours. **Restart** (**R**, or the flag button beside pause on a touch screen) takes you back to the summit, and during a run it retries. Your best run's splits are saved in the browser. If the site has a leaderboard (see [Race leaderboard](#race-leaderboard)), the results card asks for a name and puts your time on it.
 
 ## How it works
 
