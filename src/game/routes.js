@@ -173,7 +173,7 @@ export function createRoutes(ctx) {
         run.mark++
         away = 0
         ctx.flourish?.('burst',p,run.mark === length ? 1.3 : .8)
-        news.push({type:'pass',index:run.mark-1,last:run.mark === length})
+        news.push({type:'pass',index:run.mark-1,last:run.mark === length,split:run.splits.at(-1)})
         if (run.mark === length) finish()
       } else {
         // Chasing a missed column is part of the race. Leaving the course is not.
@@ -182,7 +182,7 @@ export function createRoutes(ctx) {
         if (away > strayTime || t-run.passed > quietTime) {
           run.state = 'left'
           run.left = t
-          news.push({type:'left'})
+          news.push({type:'left',strayed:away > strayTime,elapsed:run.elapsed})
         }
       }
     }
@@ -229,6 +229,8 @@ export function createRoutes(ctx) {
     get active(){return run.state === 'run' || run.state === 'done'},
     get ready(){return run.state === 'ready'},
     get mark(){return run.mark},
+    // The run's own clock, in seconds: game time since the roof was left.
+    get elapsed(){return run.elapsed},
     get finished(){return run.state === 'done'},
     get result(){return result},
     get frame(){return framed ? frame : null},

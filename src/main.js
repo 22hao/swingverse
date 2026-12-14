@@ -10,6 +10,9 @@ import {cameraAssist} from './game/input/assist.js'
 import {haptics} from './game/input/haptics.js'
 import {study} from './study.js'
 import {playStats} from './game/stats.js'
+import {raceAttempts} from './game/attempts.js'
+import {savedBest} from './game/routes.js'
+import {version as course,physics} from './game/routes/course.js'
 import {perf} from './perf.js'
 import {graphics} from './graphics.js'
 import {vitals} from './vitals.js'
@@ -67,6 +70,9 @@ function realtime(ctx,game){
   for(const type of ['keydown','pointerdown','pointerup','touchend'])addEventListener(type,()=>{sound.start()},{capture:true})
   const stats=playStats()
   const {state,race}=game
+  // One record per race attempt, beside the play counts and under their switch.
+  const attempts=raceAttempts(stats,race,()=>({course,physics,input:ui.device,
+    assist:assist.on&&ui.device==='touch',tier:low?'low':'high',veteran:!!savedBest()}))
   // A finished run goes on the board from its results card.
   const board=leaderboard()
   const today=summitLine(board)
@@ -110,7 +116,7 @@ function realtime(ctx,game){
     face(){if(!state.paused)game.lens.face()},
     // R always goes back to the summit. During a run or on its results
     // card that clears the race too, for a clean retry from the start.
-    reset(){stats?.reset();game.summit();resume()}
+    reset(){heard();attempts?.restart();stats?.reset();game.summit();resume()}
   })
   const panel=racePanel({host:ui.menu.raceCard,board,view:ui.menu.view,device:()=>ui.device})
   ui.menu.raceKeys=panel.navigate
@@ -124,6 +130,19 @@ function realtime(ctx,game){
     const {clientWidth:w,clientHeight:h}=canvas
     ctx.resize(...pace.size(w,h))
     resize=refresh=false
+  }
+
+  // What the race has said since the last frame.
+  function heard(){
+    for(let news;(news=race.poll());){
+      attempts?.heard(news)
+      if(news.type==='start')card=0
+      else if(news.type==='pass'){
+        sound.effect((bell,out)=>chime(bell,out,news.index,news.last))
+        ui.rumble?.(news.last?.55:.2,news.last?.85:.5,news.last?140:65)
+      }
+      else if(news.type==='finish')card=game.t+.2
+    }
   }
 
   function resume(){
@@ -180,6 +199,7 @@ function realtime(ctx,game){
       game.step(input,ui.look(beat))
       ui.feel?.(game.motor.action)
       stats?.step(input,ui.device,game.motor.action,game.challengeOn,game.finished,beat,clock)
+      attempts?.step(!!(input.x||input.y||input.jump||input.grip||input.dive),beat)
       pending-=beat
       n++
       if(sound.enabled)sound.update(game.listen())
@@ -191,14 +211,7 @@ function realtime(ctx,game){
       stats?.painted()
       lastStep=now
     }
-    for(let news;(news=race.poll());){
-      if(news.type==='start')card=0
-      else if(news.type==='pass'){
-        sound.effect((bell,out)=>chime(bell,out,news.index,news.last))
-        ui.rumble?.(news.last?.55:.2,news.last?.85:.5,news.last?140:65)
-      }
-      else if(news.type==='finish')card=game.t+.2
-    }
+    heard()
     // The card comes up as the finish is crossed, once its flash has cleared.
     if(card&&!state.paused&&game.t>=card){
       card=0

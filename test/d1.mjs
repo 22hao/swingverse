@@ -3,9 +3,9 @@
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 
-export function database(file=':memory:'){
+export function database(file=':memory:',schemas=['play','race','attempts']){
   const sql=new DatabaseSync(file)
-  for(const schema of ['play','race'])sql.exec(readFileSync(new URL('../worker/'+schema+'.sql',import.meta.url),'utf8'))
+  for(const schema of schemas)sql.exec(readFileSync(new URL('../worker/'+schema+'.sql',import.meta.url),'utf8'))
   const db={
     prepare(query){
       let args=[]

@@ -112,7 +112,10 @@ export function counter({read,write,uuid,send,now=Date.now}){
     report.shares++
     publish(live)
   }
-  return {step,reset,painted,idle,share}
+  // The IDs the current session reports under, so a race attempt can be
+  // joined to it, or null before the first movement.
+  const ids=()=>report?{session:report.session,player:report.player}:null
+  return {step,reset,painted,idle,share,ids}
 }
 
 export function playStats(){
