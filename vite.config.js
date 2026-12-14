@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
+import { framed, fullGame } from './src/card.js'
 
 // How links to the game look when shared. Crawlers read only the static
 // HTML and need absolute URLs, so the page head is written for one address:
@@ -17,20 +18,19 @@ const site={
   color:'#18152f',
   // The X account credited on cards. Optional.
   handle:'@earthtojake',
-  // A link to this page plays the game inside an X post, framed at this
-  // size (the share image's shape). The main page shows a large image card.
-  // Set it to null for no playable card.
-  player:{path:'/x',width:1200,height:630}
+  // On X the link plays the game inside the post, framed at this size (the
+  // share image's shape). Set it to null for a large image card instead.
+  player:{width:1200,height:630}
 }
 
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
 const escape=text=>String(text).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')
 
-// The tags of one page, for search results and link previews.
-function head(path,version){
-  const url=site.origin+path
+// The page's tags, for search results and link previews.
+function head(version){
+  const url=site.origin+'/'
   const image=site.origin+'/share.jpg?v='+version
-  const player=path===site.player?.path&&site.player
+  const {player}=site
   const tags=[
     ['name','description',site.description],
     ['property','og:type','website'],
@@ -95,18 +95,20 @@ async function icons(out){
   },null,2)+'\n')
 }
 
-// The playable card's page is the game page with its own head, and the game
-// starts from a few lines at the end. In a frame, such as a post on X, they
-// show the share image with a tap-to-play button first: the scene is several
-// megabytes, so nothing else loads before the tap. Outside a frame they start
-// the game at once, as a module script would. Sound stays off until asked
-// for, framed or not. Pointer lock and fullscreen may be refused in a frame;
-// the game then uses drag-to-look and hides its fullscreen option.
-function cardPage(html,version){
+// The game starts from a few lines at the end of the page. In a frame, such
+// as a post on X, they show the share image with a tap-to-play button first:
+// the scene is several megabytes, so nothing else loads before the tap. The
+// page tells for itself whether it is framed, so it works in any frame that
+// shows it. Outside a frame they start the game at once, as a module script
+// would. Sound stays off until asked for, framed or not. Pointer lock and
+// fullscreen may be refused in a frame; the game then uses drag-to-look and
+// hides its fullscreen option. Framed, a link in the top-right corner opens
+// the full site in a new tab, on the poster and through the game.
+function bootstrap(html,version){
   const entry=/<script type="module" crossorigin src="([^"]+)"><\/script>\s*/
   const src=html.match(entry)?.[1]
-  if(!src||!html.includes(head('/',version)))throw Error('No module entry or page head in index.html')
-  return html.replace(head('/',version),()=>head(site.player.path,version)).replace(entry,'').replace('</head>',`<style>
+  if(!src)throw Error('No module entry in index.html')
+  return html.replace(entry,'').replace('</head>',`<style>
 #poster{position:fixed;inset:0;z-index:20;display:grid;place-items:center;width:100%;border:0;padding:0;cursor:pointer;
   background:${site.color} url(./share.jpg?v=${version}) center/cover no-repeat}
 #poster span{display:flex;align-items:center;gap:.5em;padding:.55em 1.2em .55em 1em;border-radius:2em;
@@ -114,6 +116,20 @@ function cardPage(html,version){
   box-shadow:0 .2em 1.4em #18152f88}
 #poster span::before{content:"";border-style:solid;border-width:.5em 0 .5em .8em;border-color:transparent ${site.color}}
 #poster:hover span,#poster:focus-visible span{background:#ffe0a8}
+#open-full{position:fixed;z-index:30;top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right,0px);
+  display:flex;align-items:center;min-width:44px;height:44px;padding:0 6px;color:#ffedcf;text-decoration:none;
+  font:600 14px/1 system-ui,sans-serif;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#open-full>span{display:flex;align-items:center;gap:6px;padding:7px 11px 7px 9px;border-radius:2em;
+  background:#161328c4;box-shadow:0 1px 6px #18152f66}
+#open-full svg{width:16px;height:16px;flex:none;color:#ffbd75}
+#open-full:hover>span,#open-full:focus-visible>span{background:#161328f2}
+@media (max-width:419px){
+  #open-full{width:44px;padding:0;justify-content:center}
+  #open-full>span{padding:7px;gap:0}
+  #open-full .label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+/* On a short card the jump button comes up close: the link keeps clear of it. */
+@media (max-width:419px) and (max-height:260px){#open-full{height:34px}}
 </style>
 </head>`).replace('</body>',`<script>
 {
@@ -123,10 +139,9 @@ function cardPage(html,version){
     game.src=${JSON.stringify(src)}
     document.head.append(game)
   }
-  let framed=true
-  try{framed=top!==self}catch{}
-  if(!framed)start()
+  if(!(${framed})())start()
   else{
+    document.body.insertAdjacentHTML('afterbegin',${JSON.stringify(fullGame(site.origin))})
     const poster=document.createElement('button')
     poster.type='button'
     poster.id='poster'
@@ -186,11 +201,10 @@ export default defineConfig(({command,mode})=>{
     plugins:[{
       name:'share',
       transformIndexHtml:html=>html.replace(/<title>[^<]*<\/title>/,
-        `<title>${escape(site.title)}</title>\n${head('/',version)}`),
+        `<title>${escape(site.title)}</title>\n${head(version)}`),
       async writeBundle({dir:out}){
         writeFileSync(out+'/share.jpg',card)
-        // Served at the player's path, e.g. x.html for /x.
-        if(site.player)writeFileSync(out+site.player.path+'.html',cardPage(readFileSync(out+'/index.html','utf8'),version))
+        writeFileSync(out+'/index.html',bootstrap(readFileSync(out+'/index.html','utf8'),version))
         await icons(out)
       }
     },{

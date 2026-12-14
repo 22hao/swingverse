@@ -35,7 +35,7 @@ export async function serve(build,port,host='127.0.0.1',bindings={}){
       const host=req.headers.host
       const protocol=/^(localhost|127\.0\.0\.1)(:|$)/.test(host)?'http':'https'
       const headers={}
-      for(const key of ['origin','content-length','content-type','sec-fetch-dest'])if(req.headers[key])headers[key]=req.headers[key]
+      for(const key of ['origin','content-length','content-type'])if(req.headers[key])headers[key]=req.headers[key]
       const init={method:req.method,headers}
       if(req.method==='POST'&&Number(headers['content-length'])<=4096){
         const chunks=[]

@@ -30,7 +30,7 @@ async function scene(request,env,url){
 }
 
 // Files at fixed names, as [file, type, Cache-Control]. Browsers and link
-// previews ask for the icons at the root, linked or not. The pages are
+// previews ask for the icons at the root, linked or not. The page is
 // revalidated on every visit so a release is picked up at once; the share
 // image's links carry a version, so it may be kept for a month.
 const day='public,max-age=86400'
@@ -41,23 +41,23 @@ const fixed={
   '/icon-192.png':['/icon-192.png','image/png',day],
   '/icon-512.png':['/icon-512.png','image/png',day],
   '/manifest.webmanifest':['/manifest.webmanifest','application/manifest+json',day],
-  '/share.jpg':['/share.jpg','image/jpeg','public,max-age=2592000'],
-  // The game with X's playable card. Without an extension: the asset host
-  // serves x.html for /x.
-  '/x':['/x','text/html; charset=utf-8','no-cache']
+  '/share.jpg':['/share.jpg','image/jpeg','public,max-age=2592000']
 }
-// The pages may be framed by themselves and by X, which plays the game
-// inside a post: the card's page, and the main page for posts made while it
-// carried the card. Nothing else may be framed.
+// The main page may be framed by itself and by X, which plays the game
+// inside a post. Posts keep framing the link they were made with, so the
+// main page must never refuse it. /x, the card's address for a while, now
+// moves to the main page, and may be framed so an old post follows it.
+// Nothing else may be framed.
 export const embedders="'self' https://x.com https://twitter.com https://*.x.com https://*.twitter.com"
 
 async function serve(request,env,url,path){
   const entry=path==='/'||path==='/index.html'
   if(/^\/scene\/[0-9a-f]{16}-\d+$/.test(path))return scene(request,env,url)
   const asset=/^\/assets\/[\w-]+\.(js|css|woff2?|mp3)$/.test(path)
-  // In a frame the main page is the card's page, which waits for a tap.
-  const framed=entry&&request.headers.get('Sec-Fetch-Dest')==='iframe'
-  const file=framed?fixed['/x']:Object.hasOwn(fixed,path)?fixed[path]:null
+  const file=Object.hasOwn(fixed,path)?fixed[path]:null
+  if(path==='/x'&&['GET','HEAD'].includes(request.method))return new Response(null,{status:301,headers:{
+    'Location':url.origin+'/'+url.search,'Cache-Control':day
+  }})
   if(!(entry||asset||file)||!['GET','HEAD'].includes(request.method))return new Response(null,{status:404})
   const source=await env.ASSETS.fetch(file?new Request(new URL(file[0],url),request):request)
   const response=new Response(source.body,source)
@@ -99,7 +99,6 @@ export default {
     response.headers.set('Referrer-Policy','strict-origin-when-cross-origin')
     if(path==='/'||path==='/index.html'||path==='/x'){
       response.headers.set('Content-Security-Policy','frame-ancestors '+embedders)
-      response.headers.append('Vary','Sec-Fetch-Dest')
     }else{
       response.headers.set('Content-Security-Policy',"frame-ancestors 'none'")
       response.headers.set('X-Frame-Options','DENY')

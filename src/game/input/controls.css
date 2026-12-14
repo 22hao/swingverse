@@ -133,6 +133,15 @@
   opacity:.65;
 }
 .ink-controls:not(.touch) .pause {opacity:0}
+/* In a frame, the page's link to the full game (src/card.js) holds the
+   top-right corner: pause and restart move below it, or beside it on a
+   narrow card, where the link shows its icon alone. */
+body:has(>#open-full) .ink-controls .play :is(.pause,.race-chip) {top:calc(var(--top) + 50px)}
+@media (max-width:419px) {
+  body:has(>#open-full) .ink-controls .play :is(.pause,.race-chip) {top:calc(var(--top) + 8px);width:40px;height:40px}
+  body:has(>#open-full) .ink-controls .play .pause {right:calc(var(--right) + 48px)}
+  body:has(>#open-full) .ink-controls .play .race-chip {right:calc(var(--right) + 94px)}
+}
 .ink-controls .play button:focus-visible {opacity:1}
 @media (hover:hover) {
   .ink-controls .play button:hover {opacity:1}

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import worker,{embedders} from '../worker/index.js'
 
-// A stand-in for the asset host, which serves x.html for /x.
+// A stand-in for the asset host.
 const files={
-  '/index.html':'<!doctype html><title>game</title>','/x':'<!doctype html><title>card</title>',
+  '/index.html':'<!doctype html><title>game</title>',
   '/favicon.ico':'ico','/apple-touch-icon.png':'png','/icon-192.png':'png','/icon-512.png':'png','/manifest.webmanifest':'{}',
   '/share.jpg':'jpg','/assets/index-abc123.js':'js'
 }
@@ -21,40 +21,52 @@ const get=(path,method='GET')=>worker.fetch(new Request('https://example.com'+pa
 
 const framing=response=>[response.headers.get('content-security-policy'),response.headers.get('x-frame-options')]
 
-test('only the pages may be framed, by themselves and by X',async()=>{
+// Posts on X keep framing the link they were made with: a main page that
+// refuses framing shows there as a broken card. Never change this.
+test('the main page must always be frameable by X',async()=>{
   assert.equal(embedders,"'self' https://x.com https://twitter.com https://*.x.com https://*.twitter.com")
-  for(const path of ['/x','/','/index.html']){
-    const response=await get(path)
-    assert.equal(response.status,200,path)
-    assert.deepEqual(framing(response),['frame-ancestors '+embedders,null],path)
+  for(const path of ['/','/index.html','/?ref=1']){
+    for(const method of ['GET','HEAD']){
+      const response=await get(path,method)
+      assert.equal(response.status,200,path)
+      assert.equal(response.headers.get('content-security-policy'),
+        "frame-ancestors 'self' https://x.com https://twitter.com https://*.x.com https://*.twitter.com",path)
+      assert.equal(response.headers.get('x-frame-options'),null,path)
+    }
   }
+  // The same page in a frame or not: the page itself tells the difference.
+  const framed=await worker.fetch(new Request('https://example.com/',{headers:{'Sec-Fetch-Dest':'iframe'}}),{ASSETS})
+  assert.equal(await framed.text(),files['/index.html'])
+  assert.equal(framed.headers.get('vary'),null)
+})
+
+test('nothing else may be framed',async()=>{
   for(const path of ['/share.jpg','/favicon.ico','/manifest.webmanifest','/assets/index-abc123.js',
     '/x.html','/x/','/embed','/missing']){
     assert.deepEqual(framing(await get(path)),["frame-ancestors 'none'",'DENY'],path)
   }
 })
 
-test('in a frame the main page is the card page',async()=>{
-  const frame=path=>worker.fetch(new Request('https://example.com'+path,{headers:{'Sec-Fetch-Dest':'iframe'}}),{ASSETS})
-  for(const path of ['/','/index.html','/x']){
-    const response=await frame(path)
-    assert.equal(await response.text(),files['/x'],path)
-    assert.equal(response.headers.get('cache-control'),'no-cache',path)
-    assert.match(response.headers.get('content-type'),/^text\/html/,path)
-  }
-  assert.equal(await (await get('/')).text(),files['/index.html'])
-  assert.match((await get('/')).headers.get('vary'),/Sec-Fetch-Dest/)
+test('the page is revalidated',async()=>{
+  const response=await get('/')
+  assert.equal(await response.text(),files['/index.html'])
+  assert.equal(response.headers.get('cache-control'),'no-cache')
+  assert.match(response.headers.get('content-type'),/^text\/html/)
+  assert.equal(response.headers.get('x-content-type-options'),'nosniff')
 })
 
-test('the pages are revalidated',async()=>{
-  for(const [path,file] of [['/','/index.html'],['/x','/x']]){
-    const response=await get(path)
-    assert.equal(await response.text(),files[file],path)
-    assert.equal(response.headers.get('cache-control'),'no-cache',path)
-    assert.match(response.headers.get('content-type'),/^text\/html/,path)
-    assert.equal(response.headers.get('x-content-type-options'),'nosniff',path)
+// The card lived at /x for a while. Its posts follow the move inside their
+// frame, so the move may be framed like the page it leads to.
+test('/x moves to the main page, query kept',async()=>{
+  for(const [path,location] of [['/x','https://example.com/'],['/x?ref=1','https://example.com/?ref=1']]){
+    for(const method of ['GET','HEAD']){
+      const response=await get(path,method)
+      assert.equal(response.status,301,path)
+      assert.equal(response.headers.get('location'),location,path)
+      assert.equal(response.headers.get('cache-control'),'public,max-age=86400',path)
+      assert.deepEqual(framing(response),['frame-ancestors '+embedders,null],path)
+    }
   }
-  assert.equal((await get('/x','HEAD')).status,200)
 })
 
 test('icons, manifest and share image have their types and caches',async()=>{

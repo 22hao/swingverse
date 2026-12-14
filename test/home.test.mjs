@@ -20,10 +20,13 @@ test('pages and files at another address move home, path and query kept',async()
 })
 
 test('the home itself and a site without a home are served as before',async()=>{
-  for(const response of [await send(home+'/'),await send(home+'/x'),await send('https://old.example/',{},{HOME:undefined})]){
+  for(const response of [await send(home+'/'),await send('https://old.example/',{},{HOME:undefined})]){
     assert.equal(response.status,200)
     assert.equal(await response.text(),'<!doctype html><title>game</title>')
   }
+  // /x at the old address moves home first, then on to the main page there.
+  assert.equal((await send('https://old.example/x?ref=1')).headers.get('location'),home+'/x?ref=1')
+  assert.equal((await send(home+'/x?ref=1')).headers.get('location'),home+'/?ref=1')
   assert.equal(moved(new Request(home+'/?a=1'),home),null)
   assert.equal(moved(new Request('https://old.example/'),''),null)
 })
