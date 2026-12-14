@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {race,digest} from '../worker/race.js'
 import {version,rings,fastest,fastestRun,windows} from '../src/game/routes/course.js'
 import {check,tidy,suggest,plain} from '../src/game/routes/names.js'
-import {shown} from '../src/game/routes/board.js'
+import {shown,counted} from '../src/game/routes/board.js'
 import {summit} from '../src/game/routes/today.js'
 import {database} from './d1.mjs'
 
@@ -236,6 +236,72 @@ test('the list is fifty names however many browsers share them, and a time beyon
   assert.equal(new Set(all.rows.map(r=>plain(r.name))).size,50)
   // Players 0 to 55 have a time under 35.55 s, on 168 rows.
   assert.equal(all.rank,57)
+})
+
+test('each board says how many names it holds, as it lists them',async()=>{
+  const {db,sql}=database()
+  const add=(board,id,name,time,hidden=0)=>sql.prepare(`INSERT INTO race_times (route,board,player_id,name,time_cs,splits,input_type,run,hidden,set_at,changed_at)
+    VALUES (?,?,?,?,?,'[]','touch','r',?,?,?)`).run(version,board,id,name,time,hidden,noon/1000,noon/1000)
+  const read=async()=>(await (await race(new Request(origin+'/race/board?route='+version),{PLAY:db},noon)).json()).boards
+  // An empty board holds none.
+  let boards=await read()
+  assert.deepEqual([boards.day.total,boards.all.total],[0,0])
+  // Seventy names on the all-time board, each from two browsers in two spellings,
+  // and a hidden browser under a name of its own.
+  for(let i=0;i<70;i++){
+    add('all','p'+i,'Player '+i,3000+i*10)
+    add('all','q'+i,'player_'+i,3005+i*10)
+  }
+  add('all','h','Hidden',2000,1)
+  // Today: three names, one shared by two browsers, one hidden on a second browser
+  // and one only hidden.
+  add('2026-12-12','p0','Player 0',3000)
+  add('2026-12-12','q0','PLAYER-0',3100)
+  add('2026-12-12','p1','Player 1',3200)
+  add('2026-12-12','q1','Player 1',3000,1)
+  add('2026-12-12','h','Hidden',2000,1)
+  add('2026-12-12','p2','Wren',3300)
+  // A board for another day and another course count on neither.
+  add('2026-12-11','p3','Player 3',3000)
+  sql.prepare(`INSERT INTO race_times (route,board,player_id,name,time_cs,splits,input_type,run,set_at,changed_at)
+    VALUES ('old-course','all','p4','Player 4',3000,'[]','touch','r',0,0)`).run()
+  boards=await read()
+  assert.equal(boards.all.rows.length,50)
+  assert.equal(boards.all.total,70)
+  assert.deepEqual(boards.day.rows.map(r=>r.name),['Player 0','Player 1','Wren'])
+  assert.equal(boards.day.total,3)
+  // The count is the list's own: no name and nothing private in the rows.
+  assert.deepEqual(Object.keys(boards.all.rows[0]),['name','time','date'])
+  assert.deepEqual(Object.keys(boards.all).sort(),['rank','rows','total'])
+})
+
+test('the count is kept with the shared lists, and lists cached without one are read again',async()=>{
+  const {db,sql}=database()
+  const store=new Map()
+  const cache={match:async r=>store.get(r.url)?.clone(),put:async(r,res)=>{store.set(r.url,res)}}
+  const add=(id,name,time)=>sql.prepare(`INSERT INTO race_times (route,board,player_id,name,time_cs,splits,input_type,run,set_at,changed_at)
+    VALUES (?,'all',?,?,?,'[]','touch','r',?,?)`).run(version,id,name,time,noon/1000,noon/1000)
+  const read=async()=>(await (await race(new Request(origin+'/race/board?route='+version),{PLAY:db},noon,cache)).json()).boards.all
+  add('a','Rook',4000)
+  const key=origin+'/race/board?route='+version+'&day=2026-12-12'
+  // Lists cached by a Worker from before the count.
+  store.set(key,new Response(JSON.stringify({day:[],all:[]})))
+  assert.deepEqual(await read(),{rows:[{name:'Rook',time:4000,date:'2026-12-12'}],rank:null,total:1})
+  // Within the cache's few seconds a new row waits, count and rows alike.
+  add('b','Wren',4200)
+  assert.deepEqual([(await read()).rows.length,(await read()).total],[1,1])
+  store.clear()
+  assert.deepEqual([(await read()).rows.length,(await read()).total],[2,2])
+})
+
+test('the count reads as the top of the board, or every name when they all fit',()=>{
+  assert.equal(counted(597,50),'Top 50 of 597')
+  assert.equal(counted(12345,50),'Top 50 of 12,345')
+  assert.equal(counted(50,50),'50 players')
+  assert.equal(counted(3,3),'3 players')
+  assert.equal(counted(1,1),'1 player')
+  // An empty board, or a server that does not say: nothing.
+  for(const none of [0,undefined,null,'597',NaN,-1,2.5])assert.equal(counted(none,0),'')
 })
 
 test('hidden entries and banned names or browsers never show',async()=>{

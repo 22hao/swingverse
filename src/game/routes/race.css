@@ -156,6 +156,8 @@
 }
 .ink-controls .race .list:focus-visible,.ink-controls.controller .race .list:focus {outline:2px solid var(--pop);outline-offset:2px}
 .ink-controls .race .list li:first-child {border-top:0}
+/* How many names the board holds, above its rows. */
+.ink-controls .race .count {margin-top:-4px;font:italic 800 16px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:#73444b;font-variant-numeric:tabular-nums}
 .ink-controls .race .state {padding:18px 6px;text-align:center;color:#73444b}
 .ink-controls .race .state:empty {display:none}
 .ink-controls .race .mine {display:grid;gap:3px}

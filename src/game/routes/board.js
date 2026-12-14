@@ -14,6 +14,10 @@ const today = ()=>new Date().toISOString().slice(0,10)
 // two, the leaderboard and the results card switch between them with tabs,
 // and the card gives the run's rank on each.
 export const shown = ['all']
+// How many names a board holds, beside the rows it sends: "Top 50 of 1,234",
+// or "12 players" when they all fit. Nothing when the server does not say.
+export const counted = (total,rows)=>!Number.isSafeInteger(total) || total < 1 ? '' :
+  total > rows ? 'Top '+rows+' of '+total.toLocaleString('en') : total.toLocaleString('en')+(total === 1 ? ' player' : ' players')
 // While the board is out of reach, look again this often; sooner while a
 // run the player has asked to send is waiting for it.
 const slow = 30000, soon = 10000

@@ -107,9 +107,10 @@ export function plausible(splits){
 // been through check(), which folds accents and leaves only ASCII letters,
 // digits, space, `_` and `-`, so SQLite's lower() and three replace() calls
 // give the same key as plain(). A name's row is its best visible time, the
-// earliest set first on a tie, under that row's spelling.
+// earliest set first on a tie, under that row's spelling. Each row also
+// carries how many names the whole board holds, counted before the limit.
 const same="lower(replace(replace(replace(name,' ',''),'_',''),'-',''))"
-const board=(db,name,limit=rows)=>db.prepare(`SELECT name,time,at FROM (SELECT name,time_cs AS time,set_at AS at,
+const board=(db,name,limit=rows)=>db.prepare(`SELECT name,time,at,COUNT(*) OVER () AS total FROM (SELECT name,time_cs AS time,set_at AS at,
   ${same} AS who,ROW_NUMBER() OVER (PARTITION BY ${same} ORDER BY time_cs,set_at,player_id) AS n
   FROM race_times WHERE route=? AND board=? AND hidden=0) WHERE n=1 ORDER BY time,at,who LIMIT ?`).bind(version,name,limit).all()
 // The names with a faster time. Count only as far as the board is worth
@@ -138,10 +139,10 @@ async function read(request,db,now,cache){
   const today=date(now)
   const key=new Request(url.origin+url.pathname+'?route='+version+'&day='+today)
   let lists=await cache?.match(key).then(hit=>hit?.json()).catch(()=>null)
-  if(!lists?.day||!lists?.all){
+  if(!lists?.day||!lists?.all||!lists?.totals){
     const [daily,all]=await Promise.all([board(db,today),board(db,'all')])
     const list=r=>r.results.map(({name,time,at})=>({name,time,date:date(at*1000)}))
-    lists={day:list(daily),all:list(all)}
+    lists={day:list(daily),all:list(all),totals:{day:daily.results[0]?.total??0,all:all.results[0]?.total??0}}
     await cache?.put(key,json(200,lists,'public, max-age=10')).catch(()=>{})
   }
   // Where a player's own times stand. Inside the list it can be read off
@@ -153,7 +154,7 @@ async function read(request,db,now,cache){
   }
   const [dayRank,allRank]=asked?await Promise.all([standing(lists.day,today,mine[0]),standing(lists.all,'all',mine[1])]):[null,null]
   return json(200,{route:version,day:today,deep,
-    boards:{day:{rows:lists.day,rank:dayRank},all:{rows:lists.all,rank:allRank}}},
+    boards:{day:{rows:lists.day,rank:dayRank,total:lists.totals.day},all:{rows:lists.all,rank:allRank,total:lists.totals.all}}},
     asked?'no-store':'public, max-age=10')
 }
 
@@ -242,7 +243,7 @@ async function rename(p,db,now,limiter){
   return json(200,{name:named.name,rows:result.meta.changes})
 }
 
-// GET  /race/board   the day's and the all-time top times
+// GET  /race/board   the day's and the all-time top times, and how many names each holds
 // POST /race/start   a signed ticket for one run, asked for on Submit
 // POST /race/submit  a finished run and the name to show beside it
 // POST /race/name    a new name for this browser's times

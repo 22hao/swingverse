@@ -379,6 +379,8 @@ async function desktop(){
     ['1 Swift 0:09.00 '+dated(earlier),...['Wren 0:12.00','Rook One '+clock,'Kite 1:10.00','Finch 2:00.00']
       .map((r,i)=>i+2+' '+r+' '+dated(now))])
   assert.match(await card('.board .list li.own').innerText(),/^3\s+Rook One/)
+  // How many names the board holds, above the list.
+  assert.equal(await card('.board .count').textContent(),'5 players')
   assert.equal(await card('.rename b').textContent(),'Rook One')
   // One board, all time: no tabs, and the list takes the focus.
   assert.equal(await card('.board .tabs').count(),0)
@@ -598,6 +600,9 @@ async function outage(){
   await leaders.click()
   await card('.unsent').waitFor()
   assert.equal(await card('.unsent span').textContent(),'Your '+time+' isn’t on the board yet.')
+  // No count without a board to read it from.
+  await card('.board .state .reload').waitFor()
+  assert(await card('.board .count').isHidden(),'The count showed without a board')
   await shot('outage-unsent')
   env.down=false
   await card('.offer').click()
@@ -754,10 +759,10 @@ async function touch(){
     document.querySelector('article.race #race-name').hidden)
   await card('.trophy').tap()
   await card('.board li.own').first().waitFor()
-  for(const q of ['.board header','.list','.list li.own','.rename'])await inView(card(q),'Portrait board '+q)
+  for(const q of ['.board header','.count','.list','.list li.own','.rename'])await inView(card(q),'Portrait board '+q)
   await shot('touch-portrait-board')
   await page.setViewportSize({width:844,height:390})
-  await inView(card('.board header'),'Landscape board header')
+  for(const q of ['.board header','.count'])await inView(card(q),'Landscape board '+q)
   await shot('touch-landscape-board')
   await card('.back').tap()
   for(const q of ['.results header','.clock','footer','.slice li.own','.who'])await inView(card(q),'Landscape '+q)

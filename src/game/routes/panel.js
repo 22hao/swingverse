@@ -7,7 +7,7 @@ import { icon, credit } from '../input/ink.js'
 import { title } from './course.js'
 import { time } from './hud.js'
 import { check, reasons, suggest, tidy, longest, plain } from './names.js'
-import { shown } from './board.js'
+import { shown, counted } from './board.js'
 import { form } from '../signup.js'
 
 const glyph = path => '<svg aria-hidden="true" viewBox="0 0 24 24">'+path+'</svg>'
@@ -63,6 +63,7 @@ const markup = `
       ${button('back','Back',marks.back)}
     </header>
     ${tabs('full')}
+    <div class="count" hidden></div>
     <div class="list" tabindex="0" role="${panel}" aria-label="${title} times">
       <ol></ol>
       <div class="state" role="status"></div>
@@ -93,7 +94,7 @@ export function racePanel({host,board,view,device}) {
   const who = get('.who'), field = get('#race-name'), keep = who.querySelector('.keep'), change = who.querySelector('.change')
   const slice = get('.slice'), say = get('.say'), again = get('.again'), trophy = get('.trophy')
   const list = get('.list ol'), state = get('.list .state'), pinned = get('.mine'), scroller = get('.list')
-  const unsent = get('.unsent')
+  const unsent = get('.unsent'), count = get('.board .count')
   // Get Updates, under the buttons, in a build that has it.
   const signup = __SIGNUP__ ? form('results') : null
   if (signup) get('.results .news').append(signup.node)
@@ -387,6 +388,8 @@ export function racePanel({host,board,view,device}) {
   function paint() {
     for (const t of table.querySelectorAll('[role="tab"]')) t.setAttribute('aria-selected',String(t.dataset.tab === tab))
     list.replaceChildren()
+    count.textContent = data ? counted(data.boards[tab]?.total,data.boards[tab]?.rows?.length ?? 0) : ''
+    count.hidden = !count.textContent
     pinned.replaceChildren()
     pinned.hidden = true
     const named = board.name
