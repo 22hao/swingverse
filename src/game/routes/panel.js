@@ -8,6 +8,7 @@ import { title } from './course.js'
 import { time } from './hud.js'
 import { check, reasons, suggest, tidy, longest, plain } from './names.js'
 import { shown } from './board.js'
+import { form } from '../signup.js'
 
 const glyph = path => '<svg aria-hidden="true" viewBox="0 0 24 24">'+path+'</svg>'
 const marks = {
@@ -54,6 +55,7 @@ const markup = `
       <button type="button" class="again" data-do="reset">${icon('reset')}<span>Retry</span><kbd>R</kbd></button>
       <button type="button" class="roam" data-do="resume">${icon('play')}<span>Free roam</span><kbd>Esc</kbd></button>
     </footer>
+    ${__SIGNUP__ ? '<div class="news"></div>' : ''}
   </section>
   <section class="board" aria-labelledby="board-title" hidden>
     <header>
@@ -92,6 +94,9 @@ export function racePanel({host,board,view,device}) {
   const slice = get('.slice'), say = get('.say'), again = get('.again'), trophy = get('.trophy')
   const list = get('.list ol'), state = get('.list .state'), pinned = get('.mine'), scroller = get('.list')
   const unsent = get('.unsent')
+  // Get Updates, under the buttons, in a build that has it.
+  const signup = __SIGNUP__ ? form('results') : null
+  if (signup) get('.results .news').append(signup.node)
   const rename = get('.board .rename'), renameField = rename.elements.name
   let result, data, loading, tab = shown[0], origin = 'menu'
   // Names this browser has had on the board, for a list read before a change.
@@ -242,6 +247,7 @@ export function racePanel({host,board,view,device}) {
     versus.textContent = !previous ? 'First finish' : result.record ? 'New best' : 'Best '+time(previous.at(-1))
     versus.className = 'versus'+(previous && result.record ? ' ahead' : '')
     tell('')
+    signup?.paint(true)
     naming(false)
     slice.replaceChildren()
     results.hidden = false
@@ -493,7 +499,8 @@ export function racePanel({host,board,view,device}) {
     else editing(false)
   })
   // Keep the field in view above an on-screen keyboard without moving the card.
-  field.addEventListener('focus',()=>setTimeout(()=>field.scrollIntoView({block:'nearest',behavior:'smooth'}),250))
+  for (const input of signup ? [field,signup.field] : [field])
+    input.addEventListener('focus',()=>setTimeout(()=>input.scrollIntoView({block:'nearest',behavior:'smooth'}),250))
 
   // Gamepad: 0 presses, +-1 moves left or right, +-2 up or down.
   function spin(input,step) {
@@ -509,7 +516,7 @@ export function racePanel({host,board,view,device}) {
   function navigate(step) {
     if (performance.now()-opened < 450) return
     const focus = document.activeElement
-    const visible = [...host.querySelectorAll('button,input,.list')].filter(b=>b.offsetParent && !b.disabled)
+    const visible = [...host.querySelectorAll('button,input:not([tabindex="-1"]),.list')].filter(b=>b.offsetParent && !b.disabled)
     if (focus === field || focus === renameField) {
       if (Math.abs(step) === 2) return spin(focus,step < 0 ? 1 : -1)
       if (step === 1 && caret < Math.min(longest-1,focus.value.length)) {

@@ -2,7 +2,9 @@
 // Runs the capture build with its real loop and menus (?proof&live), steps
 // the player from checkpoint to checkpoint without waiting on a slow software renderer,
 // and answers /race/* with the Worker's own handler on a database in memory.
-// Run after npm run capture.
+// Run after npm run capture. A capture build made with SIGNUP=on also checks
+// the Get Updates form, answering its requests here; nothing reaches the
+// address it posts to.
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -40,18 +42,31 @@ const types={'.html':'text/html','.js':'application/javascript','.css':'text/css
 
 // One visit to the game. `env` holds the Worker's bindings: none means no database.
 // `env.down` set to true makes /race/* unreachable, as during a server restart.
-async function visit({env={},touch=false,size=[960,540],init,storage={}}={}){
+// `subscribe`, when given, answers the Get Updates form's requests as
+// {status, body}; without it no request may leave for its address.
+async function visit({env={},touch=false,size=[960,540],init,storage={},subscribe}={}){
   const context=await browser.newContext({viewport:{width:size[0],height:size[1]},deviceScaleFactor:1,
     hasTouch:touch,isMobile:touch,serviceWorkers:'block',acceptDownloads:true})
   await context.grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{})
   const page=await context.newPage()
   page.setDefaultTimeout(240000)
-  const errors=[],calls=[]
+  const errors=[],calls=[],away=[]
   page.on('pageerror',e=>errors.push(e.stack||e.message))
   page.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource/.test(m.text()))errors.push(m.text())})
   await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url())
-    if(url.origin!=='http://localhost')return route.abort()
+    if(url.origin!=='http://localhost'){
+      away.push({method:request.method(),url:url.href,body:request.postData()})
+      // The form's cross-origin POST, answered here when the visit asks for it.
+      const cors={'Access-Control-Allow-Origin':'http://localhost','Access-Control-Allow-Headers':'Content-Type',
+        'Access-Control-Allow-Methods':'POST'}
+      if(subscribe&&request.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+      if(subscribe&&request.method()==='POST'){
+        const {status,body}=subscribe(JSON.parse(request.postData()))
+        return route.fulfill({status,headers:{...cors,'Content-Type':'application/json'},body:JSON.stringify(body)})
+      }
+      return route.abort()
+    }
     if(url.pathname.startsWith('/race/')||url.pathname==='/play'){
       const body=request.postData()
       const headers={...request.headers()}
@@ -149,10 +164,11 @@ async function visit({env={},touch=false,size=[960,540],init,storage={}}={}){
   }
   async function done(){
     assert.deepEqual(errors,[])
+    if(!subscribe)assert.deepEqual(away.filter(r=>r.method!=='GET'),[],'Nothing is posted away from the game')
     await context.close()
   }
   current={page,errors,calls}
-  return {page,context,calls,errors,frames,peek,warp,rest,through,leave,fly,run,shot,hud,shows,card,inView,done}
+  return {page,context,calls,away,errors,frames,peek,warp,rest,through,leave,fly,run,shot,hud,shows,card,inView,done}
 }
 
 // The visit under test, to explain a failure.
@@ -572,7 +588,12 @@ async function local(){
 // Touch, upright and on its side: everything on the screen and big enough.
 async function touch(){
   const {db}=database()
-  const game=await visit({env:{PLAY:db},touch:true,size:[390,844]})
+  // The Get Updates form, in a build that has it, is answered here.
+  const subscribed=[]
+  const game=await visit({env:{PLAY:db},touch:true,size:[390,844],subscribe:body=>{
+    subscribed.push(body)
+    return {status:200,body:{ok:true}}
+  }})
   const {page,run,shot,card,hud,inView,through,peek}=game
   await page.locator('.ink-controls.touch').waitFor()
   const chip=page.locator('.race-chip')
@@ -600,6 +621,72 @@ async function touch(){
   }),'The results card does not fit a phone held upright')
   for(const q of ['.again','.roam','.trophy','.who .change'])assert((await card(q).boundingBox()).height>=44,q+' is too small to tap')
   await shot('touch-portrait-card')
+  // What matters on the card is on the screen and not under anything else.
+  const seen=async(q,what)=>{
+    const box=await inView(card(q),what)
+    assert(await card(q).evaluate((e,[x,y])=>e.contains(document.elementFromPoint(x,y)),[box.x+box.width/2,box.y+box.height/2]),
+      what+' is covered')
+  }
+  const essentials=['.clock','.standing','.who .change','.again','.roam']
+  // Get Updates, in a build made with SIGNUP=on: under the buttons, always
+  // open, and the field never takes the focus by itself.
+  const form=await card('.news').count()>0
+  const email=card('#signup-results')
+  const fits=()=>page.evaluate(()=>{
+    const d=document.querySelector('dialog'),s=document.scrollingElement
+    return d.scrollHeight<=d.clientHeight+1&&s.scrollHeight<=innerHeight+1
+  })
+  // Where Get Updates shows, and what gave way for it, at each size.
+  async function signupAt(at){
+    if(!form)return
+    const gave=[]
+    const [rows,all]=await card('.slice li').evaluateAll(l=>[l.filter(e=>e.offsetParent).length,l.length])
+    if(!await card('.slice').isVisible())gave.push('rows around the player')
+    else if(rows<all)gave.push('rows to '+rows)
+    if(await card('.news').isHidden()){
+      log(at,'Get Updates left out; gave way:',gave.concat('the sign-up').join(', '))
+      return
+    }
+    if(await card('.news small').isHidden())gave.push('the small line')
+    for(const q of ['.news label','#signup-results','.news .signup button'])await seen(q,`${at} Get Updates ${q}`)
+    log(at,'Get Updates in view; gave way:',gave.join(', ')||'nothing')
+  }
+  if(form){
+    assert.equal(await card('.news label').textContent(),'Get Updates')
+    for(const q of ['.news label','#signup-results','.news .signup button','.news small'])await seen(q,'Portrait '+q)
+    assert(await fits(),'The results card with Get Updates does not fit a phone held upright')
+    assert(await card('.again').evaluate(e=>e===document.activeElement),'Retry should hold the focus')
+    assert(await email.evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=16)
+    for(const [width,height] of [[360,640],[320,568]]){
+      const at=`${width}x${height}`
+      await page.setViewportSize({width,height})
+      for(const q of essentials)await seen(q,`${at} card ${q}`)
+      assert(await fits(),`The results card scrolls the page at ${at}`)
+      await signupAt(at)
+      await shot('touch-'+at+'-card')
+    }
+    await page.setViewportSize({width:390,height:844})
+    // R and Escape typed in the field neither retry nor close the card, and
+    // a plainly wrong address is refused without a request.
+    const steady=()=>Promise.all(['.results header','.clock','.standing','.who','footer'].map(q=>card(q).boundingBox()))
+    const before=await steady()
+    await email.tap()
+    await page.keyboard.type('Rr')
+    assert.equal(await email.inputValue(),'Rr')
+    await page.keyboard.press('Enter')
+    assert.equal(await card('.news .said').textContent(),'That email doesn’t look right')
+    assert.equal(subscribed.length,0)
+    await page.keyboard.press('Escape')
+    assert(await page.evaluate(()=>document.querySelector('dialog').open),'Escape in the sign-up field closed the card')
+    assert.equal((await peek()).race,'done')
+    assert(await email.evaluate(e=>e!==document.activeElement))
+    await email.fill('')
+    await page.waitForTimeout(400)
+    assert.deepEqual(await steady(),before,'Typing in Get Updates moved the card')
+  }else{
+    assert.equal(await page.locator('.ink-controls .news, .ink-controls .signup').count(),0)
+    log('Built without SIGNUP=on: no Get Updates form')
+  }
   // Change in place. A field under sixteen pixels makes a phone zoom the page on focus.
   const before=await card('.results header').boundingBox()
   await card('.who .change').tap()
@@ -623,14 +710,17 @@ async function touch(){
   assert(await page.evaluate(()=>{const d=document.querySelector('dialog');return d.scrollHeight<=d.clientHeight+1}),
     'The results card does not fit a phone on its side')
   await shot('touch-landscape-card')
+  for(const q of essentials)await seen(q,'Landscape '+q)
+  await signupAt('844x390')
   // Smaller phones on their side and small frames: the card and the board
   // still show what matters without scrolling the page.
-  for(const [width,height] of [[667,375],[568,320],[600,315],[393,206]]){
+  for(const [width,height] of [[740,360],[667,375],[568,320],[600,315],[393,206]]){
     const at=`${width}x${height}`
     await page.setViewportSize({width,height})
-    for(const q of ['.clock','.standing','.who .change','.again','.roam'])await inView(card(q),`${at} card ${q}`)
+    for(const q of essentials)await seen(q,`${at} card ${q}`)
     assert(await page.evaluate(()=>{const d=document.querySelector('dialog');return d.scrollHeight<=d.clientHeight+1}),
       `The results card scrolls the page at ${at}`)
+    await signupAt(at)
     await card('.trophy').tap()
     await card('.board li.own').first().waitFor()
     for(const q of ['.back','.rename .change'])await inView(card(q),`${at} board ${q}`)
@@ -653,6 +743,26 @@ async function touch(){
   assert.equal(best[2],'Thumbs')
   await inView(page.locator('.ink-today'),'The record')
   await shot('touch-landscape-summit')
+  if(form){
+    // The pause menu's Get Updates: a join there shows on the list in
+    // both places, and is remembered.
+    await page.locator('.play .pause').tap()
+    await page.waitForFunction(()=>document.querySelector('dialog').open)
+    const menuEmail=page.locator('#signup-menu')
+    await menuEmail.tap()
+    await menuEmail.fill('Thumbs@Example.com')
+    await page.locator('.ink-controls article>.news .signup button').tap()
+    await page.locator('.ink-controls article>.news .done').waitFor()
+    assert.equal(await page.locator('.ink-controls article>.news .done').textContent(),'You’re on the list')
+    assert.equal(subscribed.length,1)
+    assert.equal(subscribed[0].email,'thumbs@example.com')
+    assert.equal(subscribed[0].source,'menu')
+    assert.equal(subscribed[0].hp,'')
+    assert(!('site' in subscribed[0]))
+    assert.equal(await page.evaluate(()=>localStorage.getItem('swing-signup')),'joined')
+  }else{
+    assert.deepEqual(game.away.filter(r=>/subscribe|api\.earthtojake\.com/.test(r.url)),[],'A build without the form asks nothing of its address')
+  }
   await game.done()
   log('Touch in both orientations passed')
 }

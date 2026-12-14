@@ -1,5 +1,6 @@
 import './controls.css'
 import { icon, ring, credit } from './ink.js'
+import { form } from '../signup.js'
 
 const key = text => '<kbd>'+text+'</kbd>'
 const control = (name, keys) => '<dt>'+name+'</dt><dd>'+keys+'</dd>'
@@ -88,6 +89,7 @@ function markup() {
           ${config('quality','Auto graphics','gauge')}
           ${config('fullscreen','Fullscreen','full')}
         </div>
+        ${__SIGNUP__ ? '<div class="news"></div>' : ''}
         ${credit}
       </article>
       <article class="race" tabindex="-1" hidden></article>
@@ -127,6 +129,10 @@ export function overlay(on, state, invoke) {
   const grade = get('[data-do="quality"] span')
   const leaders = get('[data-do="board"]')
   const pauseCard = get('article'), raceCard = get('article.race')
+  // Get Updates, under the options, in a build that has it. Once the
+  // address is on the list it says so instead.
+  const signup = __SIGNUP__ ? form('menu') : null
+  if (signup) get('.news').append(signup.node)
   let raceKeys = null
   full.hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled)
   // The leaderboard, when there is one, leads the options across the full
@@ -195,6 +201,7 @@ export function overlay(on, state, invoke) {
       }
     }
     if (leaders.hidden === state.board) arrange()
+    if (state.paused) signup?.paint()
     const {sound,music,night} = state
     option('toggleEffects',sound,sound?'Sound on':'Sound off',sound?'sound':'muted')
     option('toggleMusic',music,music?'Music on':'Music off',music?'music':'quiet')
@@ -234,7 +241,7 @@ export function overlay(on, state, invoke) {
   }
   function navigate(step) {
     if (!raceCard.hidden) return raceKeys?.(step)
-    const buttons = [...pauseCard.querySelectorAll('button:not([hidden])')]
+    const buttons = [...pauseCard.querySelectorAll('button:not([hidden])')].filter(b=>!b.closest('[hidden]'))
     const i = Math.max(0,buttons.indexOf(document.activeElement))
     if (!step) return buttons[i].click()
     if (Math.abs(step) === 1) {

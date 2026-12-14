@@ -133,6 +133,8 @@ To use your own domain, uncomment `routes` in `wrangler.jsonc` and set `origin` 
 
 To move the game to a new address, serve it at both (add the new one to `routes`) and set `HOME` in `vars` to the new origin, e.g. `"vars": {"HOME": "https://new.example.com"}`. Pages and files asked for at any other address then answer `301` to the same path and query at `HOME`, while play counts, load counts and race requests are still answered where they arrive, so games opened before the move finish their sessions. Build with `PLAY_ORIGIN` set to the new origin.
 
+Built with `SIGNUP=on`, the game shows a **Get Updates** form in the pause menu and on the results card, which sends the email address, where in the game it was entered and the anonymous play ID to api.earthtojake.com, to send news about new things the author makes.
+
 ### Play counts
 
 The game can report anonymous session totals (active time, swings, jumps, distance and so on) to `/play` on first movement, every 30 seconds of play and when play stops. A random browser ID lasts 90 days, and the Worker hashes both IDs before storage. There are no positions, keystrokes or network addresses, and no read endpoint.

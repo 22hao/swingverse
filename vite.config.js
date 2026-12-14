@@ -174,6 +174,7 @@ export default defineConfig(({command,mode})=>{
   const target=outputs[mode]
   // The capture build adds a deterministic ?proof clock for replays and tests.
   const capture=target==='capture'
+  const signup=process.env.SIGNUP==='on'
   if(!existsSync('out/pack.bin'))throw Error('Run npm run pack to prepare the scene.')
   if(['rooftops','crossings'].some(name=>!existsSync('out/sound/'+name+'.mp3'))){
     throw Error('Run npm run sound to prepare the audio.')
@@ -195,7 +196,12 @@ export default defineConfig(({command,mode})=>{
       // Where the game lives and what it is called, for the race's share card.
       __SITE__:JSON.stringify({origin:site.origin,title:site.title}),
       // Origin allowed to report play counts, e.g. https://example.com. Empty disables it.
-      __PLAY_ORIGIN__:JSON.stringify(mode==='edge'?process.env.PLAY_ORIGIN||'':'')
+      __PLAY_ORIGIN__:JSON.stringify(mode==='edge'?process.env.PLAY_ORIGIN||'':''),
+      // Get Updates, the email form in the pause menu and on the results card,
+      // is built in only with SIGNUP=on, posting to SIGNUP_URL. Without it the
+      // form and its words are left out of the build.
+      __SIGNUP__:signup,
+      __SIGNUP_URL__:JSON.stringify(signup?process.env.SIGNUP_URL||'https://api.earthtojake.com/subscribe':'')
     },
     build:{target:'es2022',outDir:'out/'+target,chunkSizeWarningLimit:6000},
     plugins:[{

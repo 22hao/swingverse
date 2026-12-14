@@ -100,6 +100,13 @@
 .ink-controls .race .say:empty {display:none}
 .ink-controls .race .say.bad {color:#b3262d}
 
+/* Get Updates, under the buttons. The label takes the card's own face. */
+.ink-controls .race .news {margin-top:2px}
+/* Clear of the pinned buttons' edge on short screens, so the separator shows. */
+@media (max-height:575px) {
+  .ink-controls .race .results>.news {margin-top:8px}
+}
+
 .ink-controls .race footer {display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ink-controls .race footer button,.ink-controls .race .tabs button {
   display:flex;
@@ -188,8 +195,8 @@
   .ink-controls .race .results:not([hidden]):has(>.slice:not([hidden])) {
     display:grid;
     grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-    grid-template-rows:auto auto auto auto 1fr auto;
-    grid-template-areas:"head head" "clock slice" "stand slice" "who slice" "say slice" "foot foot";
+    grid-template-rows:auto auto auto auto 1fr auto auto;
+    grid-template-areas:"head head" "clock slice" "stand slice" "who slice" "say slice" "foot foot" "news news";
     column-gap:20px;
     row-gap:8px;
   }
@@ -200,6 +207,7 @@
   .ink-controls .race .results>.who {grid-area:who}
   .ink-controls .race .results>.say {grid-area:say}
   .ink-controls .race .results>footer {grid-area:foot}
+  .ink-controls .race .results>.news {grid-area:news}
   .ink-controls .race .results {gap:9px}
   .ink-controls .race .clock time {font-size:52px}
 }
@@ -236,7 +244,7 @@
   .ink-controls .race .results:not([hidden]) {
     display:grid;
     grid-template-columns:auto minmax(0,1fr);
-    grid-template-areas:"head head" "clock stand" "who who" "say say" "foot foot";
+    grid-template-areas:"head head" "clock stand" "who who" "say say" "foot foot" "news news";
     gap:4px 12px;
   }
   .ink-controls .race .results>header {grid-area:head}
@@ -245,6 +253,7 @@
   .ink-controls .race .results>.who {grid-area:who}
   .ink-controls .race .results>.say {grid-area:say}
   .ink-controls .race .results>footer {grid-area:foot}
+  .ink-controls .race .results>.news {grid-area:news}
   .ink-controls .race .clock time {font-size:38px}
   .ink-controls .race .place.rank {font-size:18px;padding:3px 9px 4px}
   .ink-controls .race .who:not([hidden]) {min-height:38px}
@@ -253,4 +262,27 @@
   .ink-controls .race footer button {min-height:40px}
   .ink-controls .race button {min-height:32px}
   .ink-controls .race .list {min-height:40px}
+}
+/* With Get Updates under the card, short frames give way in this order:
+   the rows around the player (to three, then none), the small line under
+   the field, and on the smallest frames the sign-up itself. */
+@media (max-height:600px) and (max-width:539px) {
+  .ink-controls .race .results:has(>.news:not([hidden])) .slice .far {display:none}
+  .ink-controls .race .results:has(>.news:not([hidden])) .slice:not([hidden]) {min-height:0}
+}
+/* A small phone on its side: three rows on the right, Get Updates under
+   them, beside the name. */
+@media (max-height:340px) and (min-width:540px) {
+  .ink-controls .race .results:not([hidden]):has(>.slice:not([hidden])):has(>.news:not([hidden])) {
+    grid-template-rows:auto auto auto auto 1fr auto;
+    grid-template-areas:"head head" "clock slice" "stand slice" "who news" "say news" "foot foot";
+  }
+  .ink-controls .race .results:has(>.news:not([hidden])) .slice .far {display:none}
+  .ink-controls .race .results>.news {align-self:end}
+  .ink-controls .race .news small {display:none}
+  .ink-controls .race .news .signup {grid-template-columns:minmax(0,1fr)}
+  .ink-controls .race .news .signup :is(.join,.done) {grid-column:auto;grid-row:auto}
+}
+@media (max-height:300px) and (max-width:539px) {
+  .ink-controls .race .results>.news {display:none}
 }
