@@ -10,8 +10,6 @@ An open-world, third-person web-swinging game in a painterly Brooklyn at dusk. S
 
 [Watch the 30-second trailer](https://x.com/earthtojake/status/2131870709098107222)
 
-The look is inspired by the Spider-Verse films. This project is not affiliated with Sony Pictures or Marvel.
-
 ## Controls
 
 You start on top of the tallest tower. Hold **W + E** to leap and catch a line. It stays on for as long as you hold it: let go of **E** on the upswing to launch, and press it again to catch the next one. For a faster dive, sprint with **W + Shift**, jump with **Space** and hold **Q**, then switch to **E** near the rooftops and release on the upswing for height. Move into a wall to climb.
