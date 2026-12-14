@@ -55,7 +55,7 @@ function markup() {
             ${control('Swing / Dive','Hold '+key('E')+' / '+key('Q'))}
             ${control('Zip / Corner',key('Space')+' in air / '+key('E')+' + '+key('A')+key('D'))}
             ${control('Look','Click, drag or arrows')}
-            ${control('Face next sphere',key('F'))}
+            ${control('Face sphere',key('F'))}
             ${control('Zoom','Scroll wheel')}
           </dl>
           <dl class="thumbs">
@@ -64,7 +64,7 @@ function markup() {
             ${control('Swing','Hold '+icon('grip')+' + drag to aim')}
             ${control('Zip / Corner',icon('jump')+' in air / flick '+icon('grip'))}
             ${control('Look','Drag on the right')}
-            ${control('Face next sphere','Tap the arrow')}
+            ${control('Face sphere','Tap the arrow')}
             ${control('Zoom','Pinch above the sticks')}
           </dl>
           <dl class="gamepad">
@@ -73,7 +73,7 @@ function markup() {
             ${control('Swing','Hold '+key('RT'))}
             ${control('Zip / Corner',key('A')+' in air / '+key('RT')+' + stick')}
             ${control('Look','Right stick')}
-            ${control('Face next sphere','Click right stick')}
+            ${control('Face sphere','Click right stick')}
             ${control('Zoom',key('LB')+' / '+key('RB'))}
             ${control('Choose / Back','D-pad · '+key('A')+' / '+key('B'))}
           </dl>

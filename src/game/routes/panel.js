@@ -193,8 +193,13 @@ export function racePanel({host,board,view,device}) {
     if (slice.hidden || !data) return
     const {rows,at,rank} = placed(shown[0])
     const from = Math.max(0,Math.min(at-2,rows.length-5))
-    slice.replaceChildren(...rows.slice(from,from+5).map((r,i)=>
-      row(from+i === at ? rank ?? '50+' : from+i+1,r,from+i === at)))
+    // A short screen shows only the three rows nearest the player.
+    const near = Math.max(0,Math.min(at-1,rows.length-3))
+    slice.replaceChildren(...rows.slice(from,from+5).map((r,i)=>{
+      const li = row(from+i === at ? rank ?? '50+' : from+i+1,r,from+i === at)
+      if (from+i < near || from+i >= near+3) li.classList.add('far')
+      return li
+    }))
     standing()
   }
   // The board read again, once the run or a new name is on it.

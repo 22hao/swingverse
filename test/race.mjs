@@ -623,6 +623,20 @@ async function touch(){
   assert(await page.evaluate(()=>{const d=document.querySelector('dialog');return d.scrollHeight<=d.clientHeight+1}),
     'The results card does not fit a phone on its side')
   await shot('touch-landscape-card')
+  // Smaller phones on their side and small frames: the card and the board
+  // still show what matters without scrolling the page.
+  for(const [width,height] of [[667,375],[568,320],[600,315],[393,206]]){
+    const at=`${width}x${height}`
+    await page.setViewportSize({width,height})
+    for(const q of ['.clock','.standing','.who .change','.again','.roam'])await inView(card(q),`${at} card ${q}`)
+    assert(await page.evaluate(()=>{const d=document.querySelector('dialog');return d.scrollHeight<=d.clientHeight+1}),
+      `The results card scrolls the page at ${at}`)
+    await card('.trophy').tap()
+    await card('.board li.own').first().waitFor()
+    for(const q of ['.back','.rename .change'])await inView(card(q),`${at} board ${q}`)
+    await card('.back').tap()
+  }
+  await page.setViewportSize({width:844,height:390})
   // Free roam stays at the finish, with no run armed.
   await card('.roam').tap()
   await page.waitForFunction(()=>!document.querySelector('dialog').open)

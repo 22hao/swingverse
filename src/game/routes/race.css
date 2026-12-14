@@ -171,10 +171,86 @@
   .ink-controls .race footer button {font-size:19px;padding:0 4px}
   .ink-controls .race li {grid-template-columns:30px 1fr auto 46px;gap:6px}
 }
-/* A phone on its side. */
+/* Short screens. The time, the rank, the name with Change and both buttons
+   always show. What gives way first is the credit, then the rows around the
+   player, then spacing and type. If the card still overflows, its body
+   scrolls and the buttons stay pinned at the foot of it. */
+@media (max-height:575px) {
+  .ink-controls .race .credit {display:none}
+  .ink-controls .race .results footer {position:sticky;bottom:0;z-index:1;background:var(--sheet);box-shadow:0 0 0 8px var(--sheet)}
+  .ink-controls .race .list {height:auto;flex:1 1 auto;min-height:64px}
+  .ink-controls .race .board {gap:7px}
+}
+/* A phone on its side: the time, rank and name on the left, the rows around
+   the player on the right, the buttons across the foot. */
 @media (max-height:575px) and (min-width:540px) {
+  .ink-controls dialog:has(.race .slice:not([hidden])):has(.race .results:not([hidden])) {width:640px}
+  .ink-controls .race .results:not([hidden]):has(>.slice:not([hidden])) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-rows:auto auto auto auto 1fr auto;
+    grid-template-areas:"head head" "clock slice" "stand slice" "who slice" "say slice" "foot foot";
+    column-gap:20px;
+    row-gap:8px;
+  }
+  .ink-controls .race .results>header {grid-area:head}
+  .ink-controls .race .results>.clock {grid-area:clock}
+  .ink-controls .race .results>.standing {grid-area:stand}
+  .ink-controls .race .results>.slice {grid-area:slice;align-self:center;min-height:0}
+  .ink-controls .race .results>.who {grid-area:who}
+  .ink-controls .race .results>.say {grid-area:say}
+  .ink-controls .race .results>footer {grid-area:foot}
   .ink-controls .race .results {gap:9px}
   .ink-controls .race .clock time {font-size:52px}
-  .ink-controls .race .list {height:auto;flex:1 1 auto;min-height:0}
-  .ink-controls .race .board {gap:7px}
+}
+@media (max-height:400px) and (min-width:540px) {
+  .ink-controls .race header {padding-bottom:9px}
+  .ink-controls .race h2 {font-size:34px}
+  .ink-controls .race header button {height:36px;min-height:36px}
+  .ink-controls .race .results:not([hidden]) {row-gap:6px}
+  .ink-controls .race .clock time {font-size:46px}
+  .ink-controls .race .standing {min-height:30px}
+  .ink-controls .race .who:not([hidden]) {min-height:42px}
+  .ink-controls .race :is(.who,.rename) input,.ink-controls .race :is(.who,.rename) .keep {height:42px}
+  .ink-controls .race .who .change {min-height:42px}
+  .ink-controls .race footer button {min-height:44px}
+  .ink-controls .race .slice li {padding-block:3px}
+}
+/* A short, narrow frame: three rows around the player, then none. */
+@media (max-height:520px) and (max-width:539px) {
+  .ink-controls .race .slice .far {display:none}
+  .ink-controls .race .slice:not([hidden]) {min-height:0}
+}
+@media (max-height:420px) and (max-width:539px) {
+  .ink-controls .race .slice {display:none}
+  .ink-controls .race .results {gap:8px}
+  .ink-controls .race .clock time {font-size:48px}
+}
+/* Smaller still: the rank beside the time, everything tight. */
+@media (max-height:300px) and (max-width:539px) {
+  .ink-controls dialog:has(.race:not([hidden])) {padding:4px}
+  .ink-controls article.race:not([hidden]) {padding:8px 12px;max-height:calc(100dvh - var(--top) - var(--bottom) - 26px)}
+  .ink-controls .race header {margin-bottom:2px;padding-bottom:6px}
+  .ink-controls .race h2 {font-size:26px}
+  .ink-controls .race header button {height:32px;min-height:32px;padding:0 10px}
+  .ink-controls .race .results:not([hidden]) {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr);
+    grid-template-areas:"head head" "clock stand" "who who" "say say" "foot foot";
+    gap:4px 12px;
+  }
+  .ink-controls .race .results>header {grid-area:head}
+  .ink-controls .race .results>.clock {grid-area:clock;align-self:center;margin:0}
+  .ink-controls .race .results>.standing {grid-area:stand;min-height:0}
+  .ink-controls .race .results>.who {grid-area:who}
+  .ink-controls .race .results>.say {grid-area:say}
+  .ink-controls .race .results>footer {grid-area:foot}
+  .ink-controls .race .clock time {font-size:38px}
+  .ink-controls .race .place.rank {font-size:18px;padding:3px 9px 4px}
+  .ink-controls .race .who:not([hidden]) {min-height:38px}
+  .ink-controls .race :is(.who,.rename) input,.ink-controls .race :is(.who,.rename) .keep {height:38px}
+  .ink-controls .race :is(.who,.rename) .change {min-height:38px}
+  .ink-controls .race footer button {min-height:40px}
+  .ink-controls .race button {min-height:32px}
+  .ink-controls .race .list {min-height:40px}
 }
