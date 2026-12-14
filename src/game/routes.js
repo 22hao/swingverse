@@ -42,7 +42,8 @@ export function createRoutes(ctx) {
   // and where its water is.
   const blocks = footprints(ctx.shapes), water = ctx.waterAt
   const last = new Vector3()
-  let trail, panel, best, moved = false, away = 0, hinted, shown = 0
+  // Free roam after a finish: no course at all until a restart.
+  let trail, panel, best, moved = false, away = 0, hinted, shown = 0, roaming = false
   let result = null, frame = null, framed = false
   const news = []
 
@@ -53,9 +54,16 @@ export function createRoutes(ctx) {
   }
 
   // A teleport must not read as a flight through whatever lay between.
+  // A restart, or the first arrival, makes ready a course again.
   function reset() {
     clear()
     moved = false
+    roaming = false
+  }
+  // Free roam after a finish: the course is off, and only a reset brings it back.
+  function roam() {
+    clear()
+    roaming = true
   }
 
   // On the summit roof: within its edge and not dropped below it. Hopping
@@ -134,6 +142,7 @@ export function createRoutes(ctx) {
     const p = motor.position
     run.t = t
     run.motor = motor
+    if (roaming) return last.copy(p)
     if (!moved) {
       last.copy(p)
       moved = true
@@ -214,7 +223,8 @@ export function createRoutes(ctx) {
   const poll = ()=>news.shift()
 
   reset()
-  return {reset,step,draw,painted,poll,
+  return {reset,roam,step,draw,painted,poll,
+    get roaming(){return roaming},
     get state(){return run.state},
     get active(){return run.state === 'run' || run.state === 'done'},
     get ready(){return run.state === 'ready'},

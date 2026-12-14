@@ -425,6 +425,13 @@ async function desktop(){
   const {race:roaming,position:[rx,,rz]}=await peek(),finish=rings.at(-1)
   assert.equal(roaming,'idle')
   assert(Math.hypot(rx-finish[0],rz-finish[2])<finish[3]+10,'Free roam left the finish')
+  // Free roam has no course until a restart: through the first sphere's
+  // place nothing starts, F turns nothing, and there is no marker, clock or map.
+  await through(0)
+  await key('f')
+  await rest(.5)
+  assert.deepEqual([(await peek()).race,(await peek()).mark],['idle',0])
+  for(const q of ['.tip','.watch','.map'])assert(await hud(q).isHidden(),q+' shown in free roam')
   // The pause menu leads with the Leaderboard across the full width, above Restart.
   await key('Escape')
   await page.locator('dialog[open]').waitFor()
@@ -439,8 +446,12 @@ async function desktop(){
   await race.click()
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   assert.equal(Math.round((await peek()).position[1]),start.y)
+  // Restart arms the course again, as a fresh load does.
+  await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
+  assert.equal((await peek()).mark,0)
+  await hud('.tip').waitFor()
   await game.done()
-  log('Slower run, Escape to free roam and the pause menu passed')
+  log('Slower run, Escape to a free roam with no course, and Restart from the menu passed')
 }
 
 // The board out of reach when the page loads and when a run ends, as during

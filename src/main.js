@@ -75,10 +75,11 @@ function realtime(ctx,game){
       state.paused=!state.paused
       // Opening the menu is a moment to look for a board that was out of reach.
       if(state.paused){stats?.idle();board.retry()}
-      // Closing the results card returns the city to free roam.
+      // Closing the results card returns the city to free roam, with no
+      // course until a restart.
       else{
         tabbed=false
-        if(race.finished)race.reset()
+        if(race.finished)race.roam()
       }
       sync()
     },
