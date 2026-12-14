@@ -1,5 +1,6 @@
 import { V, X, TAU, PI, sin, cos, abs, min, max, mix, signed, smooth, ribbon,
   CLOTH, LEATHER, RIB, INK, STROKE, METAL, JACKET } from './atelier.js'
+import { dusk, SHOE, CUFF } from './wardrobe.js'
 
 // The last is measured from the floor, with the ankle 96 mm above it.
 // Half a circuit from back to front. Keep more stations at the toe break.
@@ -9,14 +10,15 @@ const footprint = [
   [54,173], [45,194], [32,206], [18,214], [0,218],
 ]
 const plum = 0x291933, black = 0x170e25, ink = 0x241f40, navy = 0x352f53
-const scarlet = 0xf44828, ember = 0xc92128, oxblood = 0x75152d, blush = 0xff8956
+const scarlet = dusk.shoes, ember = 0xc92128, oxblood = 0x75152d, blush = 0xff8956
 const shell = 0xffdfb6, chalk = 0xffefd7, sand = 0xba796a, sea = 0x3fe8d7, teal = 0x16838d
 
 export function shoes(table) {
   for(const side of [-1,1]) sneaker(table, side)
 }
 
-function sneaker({joint,put,tri,panel,cord,ellipsoid}, side) {
+function sneaker({joint,put,tri,panel,cord,ellipsoid,wear}, side) {
+  wear(SHOE)
   const foot = side>0 ? 'foot_l' : 'foot_r'
   const toe = side>0 ? 'ball_l' : 'ball_r'
   const shin = side>0 ? 'lowerleg_twist_l' : 'lowerleg_twist_r'
@@ -394,6 +396,8 @@ function sneaker({joint,put,tri,panel,cord,ellipsoid}, side) {
     const p = at((r+ridge)*sin(a)+3,h+3*sin(a+.6*side),(r+ridge)*1.15*cos(a)-2)
     return skin(p,i%2||c===ink?c:c-0x141516,RIB,[u,v])
   },{closed:true,reverse:side<0})
+  // The turned-up denim follows the trousers.
+  wear(CUFF)
   const cuffs = [
     [208,37,ink], [184,36,plum], [179,38,plum], [178,43,ink],
     [180,46,navy], [183,47,0x55527a], [195,48,0x4e4971], [197,47,ink],

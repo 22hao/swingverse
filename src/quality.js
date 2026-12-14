@@ -26,7 +26,7 @@ export const modes=['auto','high','low']
 export const efforts=[1,.8,.62]
 
 // Pixels drawn per frame: the most a tier asks for, and the least that
-// still keeps the linework, street signs and the web legible.
+// still keeps the linework, street signs and the rope legible.
 const budgets={high:{most:3110400,least:695000},low:{most:1100000,least:430000}}
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
@@ -84,7 +84,7 @@ export function resolution(quality,w,h,dpr=1){
   const {most,least}=quality.budget
   const nominal=Math.min(dpr,Math.sqrt(most/(w*h)))
   // A half-size buffer is still legible on a large display. On a small
-  // window it erases the linework, street signs and even the web.
+  // window it erases the linework, street signs and even the rope.
   const lowest=Math.max(.54,Math.min(1,Math.sqrt(least/(w*h))/nominal))
   return {nominal,lowest}
 }

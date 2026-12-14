@@ -1240,7 +1240,7 @@ export function createMotor(ctx) {
         feet.hurdle(p,v,G,input.walk ? null : pressing,s?.dynamic ? null : pressing)
       if (lift) takeOff(lift)
     }
-    // A jump with nothing underfoot is a web zip: to a perch ahead if
+    // A jump with nothing underfoot is a rope zip: to a perch ahead if
     // there is one, otherwise a flat burst along the heading.
     if (tapped && !support && grace <= 0 && !line && !action.anchor && !action.ascent && !action.lip &&
         !runner.on && leapTime > .22 && eta > .2 && zip.ready()) {

@@ -5,7 +5,7 @@ import {rings,start} from '../src/game/routes/course.js'
 import {createLens} from '../src/game/camera.js'
 
 // The build names the site; the share module reads it as it loads.
-globalThis.__SITE__={origin:'https://example.com',title:'swing city'}
+globalThis.__SITE__={origin:'https://example.com',title:'swingverse'}
 const {createRoutes}=await import('../src/game/routes.js')
 
 const tick=1/60

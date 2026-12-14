@@ -307,7 +307,7 @@ body:has(>#open-full) .ink-controls .play .pause {top:calc(var(--top) + 50px)}
 .ink-controls .actions span {overflow:hidden;text-overflow:ellipsis}
 .ink-controls.keys .actions button {justify-content:flex-start;padding-inline:10px}
 .ink-controls .actions kbd {margin-left:auto}
-/* The offered panel's swatch: the colour it is set to, in a ring of ink. */
+/* The offered panel's swatch: what it gives (the portrait of the person playing), in a ring of ink. */
 .ink-controls .actions .swatch {width:20px;height:20px;border-radius:50%;border:2px solid var(--ink);background:var(--sun)}
 .ink-controls .actions[data-n="3"] {gap:8px}
 .ink-controls .actions[data-n="3"] button {flex-direction:column;justify-content:center;height:58px;gap:3px;font-size:14px;padding-inline:4px}

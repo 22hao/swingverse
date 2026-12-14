@@ -233,7 +233,7 @@ const posts=(calls,path)=>calls.filter(c=>c.method==='POST'&&c.path===path)
 async function raced(db,sql,n){
   sql.exec(`WITH RECURSIVE k(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM k WHERE i<${n})
     INSERT INTO play_sessions SELECT 's'||i,'p'||i,'2026-12-12',0,0,'touch',1,0,60000,0,0,0,0,0,0,
-      CASE WHEN i<${n} THEN 1 ELSE 0 END,0,0,0,0,0,0,0,0,0 FROM k`)
+      CASE WHEN i<${n} THEN 1 ELSE 0 END,0,0,0,0,0,0,0,0,0,'rook','dusk','white' FROM k`)
   assert.equal(await recount(db),n)
 }
 
@@ -329,12 +329,14 @@ async function desktop(){
   await hud('.watch').waitFor({state:'hidden'})
   log('Leaving the course returned to free roam')
   // The attempt is recorded as the race calls it off: three checkpoints, then
-  // strayed. Only its splits and how it ended, under this browser's IDs.
+  // strayed. Only its splits, how it ended and the look it was run in (Rook,
+  // in his own outfit, with the white rope), under this browser's IDs.
   const strayed=await sentAttempts(1)
   assert.equal(strayed.status,204)
   assert.equal(strayed.type,'fetch')
   assert.deepEqual(Object.keys(strayed.body).sort(),['assist','attempt','breaks','course','elapsed_cs','end','input',
-    'missed','number','physics','player','revision','session','splits','tier','version','veteran'])
+    'missed','number','outfit','person','physics','player','revision','rope','session','splits','tier','version','veteran'])
+  assert.deepEqual([strayed.body.person,strayed.body.outfit,strayed.body.rope],['rook','dusk','white'])
   assert.deepEqual([strayed.body.end,strayed.body.splits.length,strayed.body.number,strayed.body.input,strayed.body.veteran,
     strayed.body.course,strayed.body.revision],['strayed',3,1,'keyboard',0,version,1])
   assert(strayed.body.elapsed_cs-strayed.body.splits[2]>=350,'Strayed only after the stray time')
@@ -798,7 +800,10 @@ async function touch(){
   await card('.slice li.own').waitFor()
   // How many have raced, beside the rank.
   await page.waitForFunction(()=>document.querySelector('article.race .standing .of').textContent==='Out of 17,573')
-  for(const q of ['.results header','.clock','.standing','.standing .of','.slice','.who','footer'])await inView(card(q),'Portrait '+q)
+  // A first finish opens an outfit: one line under the rank, and nothing pushed out.
+  await card('.prize').waitFor()
+  assert.match(await card('.prize').textContent(),/^New outfits? unlocked: [A-Z][a-z]+( & [A-Z][a-z]+)?$/)
+  for(const q of ['.results header','.clock','.standing','.standing .of','.prize','.slice','.who','footer'])await inView(card(q),'Portrait '+q)
   // The whole card fits: neither the page nor the dialog scrolls.
   assert(await page.evaluate(()=>{
     const d=document.querySelector('dialog'),s=document.scrollingElement
@@ -813,6 +818,14 @@ async function touch(){
       what+' is covered')
   }
   const essentials=['.clock','.standing','.standing .of','.who .change','.again','.roam']
+  // The outfit line, where there is room for it; the smallest frames leave it out.
+  async function prizeAt(at){
+    if(await card('.prize').isVisible()){
+      await seen('.prize',`${at} outfit line`)
+      log(at,'outfit line in view')
+    }else log(at,'outfit line left out')
+  }
+  await prizeAt('390x844')
   // Get Updates, in a build made with SIGNUP=on: under the buttons, always
   // open, and the field never takes the focus by itself.
   const form=await card('.news').count()>0
@@ -848,6 +861,7 @@ async function touch(){
       for(const q of essentials)await seen(q,`${at} card ${q}`)
       assert(await fits(),`The results card scrolls the page at ${at}`)
       await signupAt(at)
+      await prizeAt(at)
       await shot('touch-'+at+'-card')
     }
     await page.setViewportSize({width:390,height:844})
@@ -898,6 +912,7 @@ async function touch(){
   await shot('touch-landscape-card')
   for(const q of essentials)await seen(q,'Landscape '+q)
   await signupAt('844x390')
+  await prizeAt('844x390')
   // Smaller phones on their side and small frames: the card and the board
   // still show what matters without scrolling the page.
   for(const [width,height] of [[740,360],[667,375],[568,320],[600,315],[393,206]]){
@@ -907,6 +922,8 @@ async function touch(){
     assert(await page.evaluate(()=>{const d=document.querySelector('dialog');return d.scrollHeight<=d.clientHeight+1}),
       `The results card scrolls the page at ${at}`)
     await signupAt(at)
+    await prizeAt(at)
+    await shot('touch-'+at+'-card')
     await card('.trophy').tap()
     await card('.board li.own').first().waitFor()
     for(const q of ['.back','.rename .change'])await inView(card(q),`${at} board ${q}`)
@@ -1010,8 +1027,77 @@ async function gamepad(){
   await press(B)
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   assert.equal((await game.peek()).race,'idle')
+  // The pause menu's Character entry opens its panel on the person playing.
+  // The D-pad moves across the people, down through the outfits and to the
+  // rope colors, A applies at once, a locked outfit stays as it was, and B
+  // goes back to the menu, then closes it.
+  const MENU=9
+  await press(MENU)
+  await page.waitForFunction(()=>document.querySelector('dialog').open)
+  const label=()=>page.evaluate(()=>document.activeElement?.textContent.trim()||'')
+  for(let i=0;i<16&&await label()!=='Character';i++)await press(RIGHT)
+  assert.equal(await label(),'Character','The D-pad should reach the Character entry')
+  await press(A)
+  await page.locator('article.panel .outfits').waitFor()
+  await page.waitForTimeout(400)
+  const focused=()=>page.evaluate(()=>{
+    const d=document.activeElement?.dataset||{}
+    return d.person||d.outfit||d.web||document.activeElement?.className
+  })
+  assert.equal(await focused(),'rook','The panel should open on the person playing')
+  // Another person, where this build has one: they arrive, then Rook again.
+  const say=()=>page.locator('.outfit-say').textContent()
+  const other=await page.evaluate(()=>document.querySelectorAll('[data-person]')[1]?.dataset.person)
+  if(other){
+    await press(RIGHT)
+    assert.equal(await focused(),other)
+    await press(A)
+    await page.waitForFunction(()=>/^Playing /.test(document.querySelector('.outfit-say').textContent),null,{timeout:60000})
+    assert.equal(JSON.parse(await page.evaluate(()=>localStorage.getItem('swing-character'))).person,other)
+    await press(LEFT)
+    await press(A)
+    assert.equal(await say(),'Playing Rook')
+    assert.equal(JSON.parse(await page.evaluate(()=>localStorage.getItem('swing-character'))).person,undefined)
+  }
+  await press(DOWN)
+  assert.equal(await focused(),'dusk','Down from Rook should reach the outfit on the left')
+  await press(RIGHT)
+  assert.equal(await focused(),'tide')
+  await press(A)
+  const worn=()=>page.evaluate(()=>document.querySelector('[data-outfit][aria-pressed="true"]').dataset.outfit)
+  const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('swing-character')))
+  assert.equal(await worn(),'tide')
+  assert.equal(await page.locator('.outfit-say').textContent(),'Wearing Tide')
+  assert.equal((await stored()).outfit,'tide')
+  assert.equal(await page.evaluate(()=>rook.outfit.id),'tide')
+  // The run just finished opened the outfit a finish asks for.
+  await press(DOWN)
+  assert.equal(await focused(),'ember')
+  assert.equal(await page.locator('[data-outfit="ember"]').getAttribute('aria-disabled'),null)
+  await press(RIGHT)
+  assert.equal(await focused(),'gold')
+  if(await page.locator('[data-outfit="gold"]').getAttribute('aria-disabled')==='true'){
+    await press(A)
+    assert.equal(await worn(),'tide','A locked outfit should change nothing')
+    assert.equal(await page.locator('.outfit-say').textContent(),'Gold · Finish under 1:30')
+  }
+  await press(DOWN)
+  assert.equal(await focused(),'violet')
+  await press(LEFT)
+  assert.equal(await focused(),'mint')
+  await press(A)
+  assert.equal(await page.locator('[data-web="mint"]').getAttribute('aria-pressed'),'true')
+  assert.equal(await page.locator('.outfit-say').textContent(),'Rope color: Mint')
+  assert.equal((await stored()).rope,'mint')
+  for(let i=0;i<4;i++)await press(UP)
+  assert.equal(await focused(),'back','Up from the people should reach Back')
+  await press(B)
+  await page.waitForFunction(()=>document.querySelector('article.panel').hidden&&document.querySelector('dialog').open)
+  assert.equal(await label(),'Character','B should return to the entry that opened the panel')
+  await press(B)
+  await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await game.done()
-  log('Gamepad: sent by itself, letter wheel rename, board and B passed')
+  log('Gamepad: sent by itself, letter wheel rename, board, B and the Character panel passed')
 }
 
 // Nothing is sent while the run is flown. The finish asks for a ticket and

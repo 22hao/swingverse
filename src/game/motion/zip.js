@@ -16,7 +16,7 @@ const skip = new Set(['ground','sidewalk','paving','park','yard','awning','canop
   'stoop','step','tread','stairs','trim','casing','chair','seat','bench','table','planter','basket','case',
   'cargo','tripod','telescope','freight','vessel','ship','barge','buoy','spar'])
 
-// A quick pull along a web line. With nothing to land on ahead it is a
+// A quick pull along the rope. With nothing to land on ahead it is a
 // flat burst the way the player faces. With a ledge, pole or roof edge
 // ahead it carries them to that point, where a timed jump springs off.
 export function zipline(geo,body,p,v,action) {

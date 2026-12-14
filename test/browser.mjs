@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
+import worker from '../worker/index.js'
 
 const {values:{edge,local,minimal,touch,help},positionals}=parseArgs({allowPositionals:true,options:{
   edge:{type:'boolean'},local:{type:'boolean'},minimal:{type:'boolean'},touch:{type:'boolean'},help:{type:'boolean'}
@@ -29,11 +30,32 @@ const target=local?'test':edge?'edge':'build'
 const build=join(out,target)
 const shots=join(out,'shots',target)
 mkdirSync(shots,{recursive:true})
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
 const blocks=readdirSync(join(build,'scene')).sort().map(name=>'/scene/'+name)
 const assets=readdirSync(join(build,'assets')).map(name=>'/assets/'+name)
-const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
 assert(blocks.length && blocks.every(path=>/^\/scene\/[a-f0-9]{16}-\d+$/.test(path)))
-assert(assets.every(path=>/\.(?:js|css|woff2?|mp3)$/.test(path)),'Unexpected public asset')
+// The scene's blocks load at the start; each other person's only when chosen.
+const prefix='/scene/'+sha(readFileSync(join(out,'pack.bin'))).slice(0,16)+'-'
+const first=blocks.filter(path=>path.startsWith(prefix))
+assert(first.length,'The build does not hold out/pack.bin')
+// Every file the build puts in assets/ goes out through the Worker, whole,
+// as its own type and kept for good: scripts, styles, fonts, music and the
+// people's small faces. A kind of file not named here fails the test.
+const types={'.js':'text/javascript','.css':'text/css','.woff2':'font/woff2','.woff':'font/woff',
+  '.mp3':'audio/mpeg','.webp':'image/webp'}
+const faces=assets.filter(path=>path.endsWith('.webp'))
+for(const path of assets){
+  assert(Object.hasOwn(types,extname(path)),'Unexpected public asset '+path)
+  const disk=readFileSync(join(build,path))
+  const ASSETS={fetch:async input=>new URL(input.url||input).pathname===path?new Response(disk):new Response(null,{status:404})}
+  for(const method of ['GET','HEAD']){
+    const res=await worker.fetch(new Request('https://example.com'+path,{method}),{ASSETS})
+    assert.equal(res.status,200,method+' '+path)
+    assert.equal(res.headers.get('content-type'),types[extname(path)],path)
+    assert.match(res.headers.get('cache-control'),/immutable/,path)
+    if(method==='GET')assert(Buffer.from(await res.arrayBuffer()).equals(disk),'Content mismatch '+path)
+  }
+}
 const sizes=new Map(blocks.map(path=>[path,statSync(join(build,path)).size]))
 const hashes=new Map(assets.map(path=>[path,sha(readFileSync(join(build,path)))]))
 const cache=join(homedir(),'.cache/ms-playwright')
@@ -104,11 +126,11 @@ function observe(){
 
 async function checkDelivery(page,main,responses){
   const html=await main.text()
-  assert.match(html,/<title>swing city<\/title>/)
+  assert.match(html,/<title>swingverse<\/title>/)
   assert.doesNotMatch(html,/\/scene\/|\.(?:glb|gltf|bin|fbx)\b/i)
   assert.equal(main.headers()['x-content-type-options'],'nosniff')
   const downloaded=responses.filter(res=>blocks.includes(pathOf(res)))
-  assert.deepEqual(downloaded.map(pathOf).sort(),blocks)
+  assert.deepEqual(downloaded.map(pathOf).sort(),first)
   for(const res of downloaded){
     const req=res.request(),headers=res.headers()
     assert.equal(req.method(),'POST')
@@ -139,8 +161,17 @@ async function checkDelivery(page,main,responses){
   }
 }
 
+// Each person besides Rook has a script of their own, fetched only when chosen,
+// and so is any script only they share, which the page itself never names.
+const people=existsSync(join(out,'people'))?readdirSync(join(out,'people')).filter(f=>f.endsWith('.bin')).map(f=>f.slice(0,-4)):[]
+const own=assets.filter(path=>people.some(id=>path.startsWith('/assets/'+id+'-')))
+const front=readFileSync(join(build,'index.html'),'utf8')
+const shared=assets.filter(path=>path.endsWith('.js')&&!own.includes(path)&&!front.includes(path)&&
+  own.some(f=>readFileSync(join(build,f),'utf8').includes(path.slice('/assets/'.length))))
+const later=path=>own.includes(path)||shared.includes(path)
+
 async function checkAssets(responses){
-  for(const path of assets.filter(p=>/\.(js|css)$/.test(p))){
+  for(const path of assets.filter(p=>/\.(js|css)$/.test(p)&&!later(p))){
     assert(responses.some(r=>pathOf(r)===path),'Missing release asset '+path)
   }
   for(const res of responses.filter(r=>pathOf(r).startsWith('/assets/'))){
@@ -202,7 +233,7 @@ async function diveAfterJump(page,startHeight,down,up){
 const onSummit=page=>page.waitForFunction(()=>qa.eye[1]>459)
 
 // The moves that have no button of their own. A second tap of Jump in
-// mid-air is a web zip, which a standing jump alone could never match
+// mid-air is a rope zip, which a standing jump alone could never match
 // for ground covered. The held swing button thrown to one side asks
 // for a corner swing, and says so on the button until the thumb comes
 // most of the way back. A thumb that lands just off a button, as one
@@ -290,7 +321,7 @@ async function checkShare(){
       const html=await response.text(),tags={}
       for(const [,key,content] of html.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]*)">/g))tags[key]=content
       tags.canonical=html.match(/<link rel="canonical" href="([^"]+)">/)?.[1]
-      assert.match(html,/<title>swing city<\/title>/,path)
+      assert.match(html,/<title>swingverse<\/title>/,path)
       return tags
     }
     const tags=await metas('/')
@@ -298,7 +329,7 @@ async function checkShare(){
     assert.match(origin,/^https:\/\/[^/]+$/,'Share origin '+origin)
     for(const key of ['description','og:title','og:description','og:type','og:image:alt','twitter:title',
       'twitter:description','twitter:image:alt'])assert(tags[key],key)
-    assert.equal(tags['og:title'],'swing city')
+    assert.equal(tags['og:title'],'swingverse')
     assert.equal(tags['og:type'],'website')
     assert.equal(tags['og:image:width'],'1200')
     assert.equal(tags['og:image:height'],'630')
@@ -320,7 +351,7 @@ async function checkShare(){
     while(at<bytes.length&&![0xc0,0xc1,0xc2].includes(bytes[at+1]))at+=2+bytes.readUInt16BE(at+2)
     assert.deepEqual([bytes.readUInt16BE(at+7),bytes.readUInt16BE(at+5)],[1200,630])
     const manifest=await (await page.request.get(new URL('/manifest.webmanifest',root).href)).json()
-    assert.equal(manifest.name,'swing city')
+    assert.deepEqual([manifest.name,manifest.short_name],['swingverse','swingverse'])
     // Every icon is an opaque PNG of its stated size; favicon.ico holds 16, 32 and 48 px.
     const png=async path=>{
       const bytes=await (await page.request.get(new URL(path,root).href)).body()
@@ -398,7 +429,7 @@ async function visit(touch){
     await page.addInitScript(observe)
     const main=await page.goto(root.href)
     assert(main.ok())
-    assert.equal(await page.title(),'swing city')
+    assert.equal(await page.title(),'swingverse')
     await page.waitForFunction(()=>document.querySelector('#dawn.ready,#dawn.error'))
     assert.deepEqual(errors,[])
     assert.equal(await page.locator('#dawn-message').textContent(),'')
@@ -412,11 +443,11 @@ async function visit(touch){
     // with the game's source beside it.
     assert.deepEqual(await page.locator('.credit a').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel,a.textContent])),
       [0,1].flatMap(()=>[['https://x.com/earthtojake','_blank','noopener','Made by @earthtojake'],
-        ['https://github.com/earthtojake/swing','_blank','noopener','Code on GitHub']]))
+        ['https://github.com/earthtojake/swingverse','_blank','noopener','Code on GitHub']]))
     assert.doesNotMatch(await page.locator('body').innerText(),/\bundefined\b|\bNaN\b/)
     await page.locator('.ink-controls.'+(touch?'touch':'keys')).waitFor()
     const script=assets.find(p=>p.endsWith('.js'))
-    log(mode,'ready',blocks.length,'scene blocks',script)
+    log(mode,'ready',first.length,'scene blocks',script)
     await checkDelivery(page,main,responses)
     await page.locator('#dawn').waitFor({state:'hidden'})
     await screen(page,mode)
@@ -491,7 +522,32 @@ async function desktop(page,responses){
   const [card,strip]=[await page.locator('dialog > article').first().boundingBox(),await page.locator('dialog .cue').boundingBox()]
   assert(strip.y>=card.y+card.height,'The strip covers the card')
   await page.setViewportSize(low)
-  assert(await page.locator('dialog .actions .entry').isHidden())
+  // The Character panel is offered from the menu: its entry opens it in the
+  // card's place, on the person playing, and Back returns to the entry.
+  const entry=page.locator('dialog .actions .entry')
+  assert.equal((await entry.textContent()).trim(),'Character')
+  await entry.click()
+  await page.locator('dialog article.panel .outfits').waitFor()
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset?.person),'rook')
+  // Each person shows a face, a file of the release, loaded with the panel.
+  const pictures=await page.locator('dialog article.panel [data-person] img').evaluateAll(list=>
+    Promise.all(list.map(img=>img.decode().then(()=>[new URL(img.src).pathname,img.naturalWidth],()=>[img.src,0]))))
+  assert.equal(pictures.length,faces.length,'One face for each person')
+  for(const [path,width] of pictures)assert(faces.includes(path)&&width>0,'Face not shown '+path)
+  // The menu's Character button wears the face of the person playing.
+  const worn=await page.locator('dialog .actions .entry .swatch').evaluate(async el=>{
+    const url=getComputedStyle(el).backgroundImage.match(/url\("?([^")]+)/)?.[1]
+    if(!url)return null
+    const res=await fetch(url),img=new Image()
+    img.src=url
+    const width=await img.decode().then(()=>img.naturalWidth,()=>0)
+    return {path:new URL(url).pathname,status:res.status,type:res.headers.get('content-type'),width}
+  })
+  assert(worn&&faces.includes(worn.path),'No face on the Character button')
+  assert.deepEqual([worn.status,worn.type,worn.width>0],[200,'image/webp',true],'Face on the button not shown '+worn.path)
+  await page.locator('dialog article.panel .back').click()
+  await page.waitForFunction(()=>document.querySelector('dialog article.panel').hidden)
+  assert(await page.evaluate(()=>document.activeElement?.classList.contains('entry')),'Back should return to the Character entry')
   // A touch screen's own switches are not offered to the keyboard.
   for(const name of ['toggleAssist','toggleHaptics'])assert(await option(page,name).isHidden(),name+' shown for the keyboard')
   // Sunset has no key: the menu's switch turns it.

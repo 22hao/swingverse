@@ -1,9 +1,12 @@
-// One cumulative record per game session. Only the dates and totals go to
-// storage, never a path through the city, a list of actions or a network ID.
+// One cumulative record per game session. Only the dates, the totals and the
+// look played in (person, outfit and rope color, as known short ids, or none
+// from a page loaded before they were sent) go to storage, never a path
+// through the city, a list of actions or a network ID.
+import {lookIn} from '../src/game/look.js'
 const counts=['swings','dives','jumps','climbs','resets','challenges','finishes','shares']
 const clocks=['swing_ms','run_ms','air_ms','climb_ms','swim_ms']
 const metrics=['active_ms','frames',...counts,'metres','peak_cms',...clocks]
-const updates=['updated_at','revision','live',...metrics]
+const updates=['updated_at','revision','live',...metrics,'person','outfit','rope']
 const fields=['session_id','player_id','day','started_at','input_type',...updates]
 const statement=skip=>{
   const keep=k=>k!==skip
@@ -24,12 +27,13 @@ const within=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max
 const date=ms=>new Date(ms).toISOString().slice(0,10)
 const day=86400000
 
-function valid(p){
-  if(p?.version!==1||!validID(p.session)||!validID(p.player)||p.player===p.session||
+export function valid(p){
+  const look=p&&typeof p==='object'&&!Array.isArray(p)?lookIn(p):null
+  if(!look||p.version!==1||!validID(p.session)||!validID(p.player)||p.player===p.session||
      !['keyboard','touch','gamepad'].includes(p.input)||
      !within(p.revision,100000)||!p.revision||!within(p.live,1)||
      !within(p.active_ms,day)||!p.active_ms||
-     Object.keys(p).length!==6+metrics.length)return false
+     Object.keys(p).length!==6+metrics.length+(look.person?3:0))return false
   const seconds=Math.ceil(p.active_ms/1000)
   return counts.every(k=>within(p[k],60*seconds))&&p.finishes<=p.challenges&&
     within(p.frames,400*seconds)&&within(p.metres,160*seconds)&&within(p.peak_cms,16000)&&
@@ -60,11 +64,12 @@ export async function activity(request,db,now=Date.now()){
     const [session,player]=await Promise.all([digest(p.session),digest(p.player)])
     const time=Math.floor(now/1000)
     const head=[session,player,date(now),time,p.input,time,p.revision,p.live]
+    const {person,outfit,rope}=lookIn(p)
     try{
-      await db.prepare(snapshot).bind(...head,...metrics.map(k=>p[k])).run()
+      await db.prepare(snapshot).bind(...head,...metrics.map(k=>p[k]),person,outfit,rope).run()
     }catch(error){
       if(!/shares/.test(String(error?.message)))throw error
-      await db.prepare(legacy).bind(...head,...metrics.filter(k=>k!=='shares').map(k=>p[k])).run()
+      await db.prepare(legacy).bind(...head,...metrics.filter(k=>k!=='shares').map(k=>p[k]),person,outfit,rope).run()
     }
     // Prune in small indexed batches as players arrive. An empty site
     // creates no recurring jobs, and no history beyond this window is read.

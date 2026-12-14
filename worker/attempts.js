@@ -1,9 +1,12 @@
 // One record per race attempt, sent by the game when the attempt ends: the
-// checkpoints reached, the time at each and how it ended. IDs are hashed as
-// /play hashes them, so attempts join to their play session. There are no
-// positions, inputs or network addresses here, and no read endpoint.
+// checkpoints reached, the time at each, how it ended and the look it was
+// run in (person, outfit and rope color, as known short ids, or none from a
+// page loaded before they were sent). IDs are hashed as /play hashes them,
+// so attempts join to their play session. There are no positions, inputs or
+// network addresses here, and no read endpoint.
 import {digest} from './activity.js'
 import {version,rings,fastest} from '../src/game/routes/course.js'
+import {lookIn} from '../src/game/look.js'
 
 const uuid=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 const validID=id=>typeof id==='string'&&uuid.test(id)
@@ -19,7 +22,9 @@ const keys=['version','attempt','session','player','revision','course','physics'
   'number','veteran','end','splits','elapsed_cs','breaks','missed']
 
 export function valid(p){
-  if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).length!==keys.length||!keys.every(k=>k in p))return false
+  if(!p||typeof p!=='object'||Array.isArray(p))return false
+  const look=lookIn(p)
+  if(!look||Object.keys(p).length!==keys.length+(look.person?3:0)||!keys.every(k=>k in p))return false
   if(p.version!==1||![p.attempt,p.session,p.player].every(validID)||
      new Set([p.attempt,p.session,p.player]).size!==3||
      !within(p.revision,1000)||!p.revision||p.course!==version||
@@ -41,8 +46,10 @@ export function valid(p){
 }
 
 const fields=['attempt_id','session_id','player_id','day','received_at','course','physics','input_type','assist','tier',
-  'number','veteran','end_reason','rings','splits','time_cs','elapsed_cs','since_ring_cs','breaks','missed','revision']
-const updates=['received_at','end_reason','rings','splits','time_cs','elapsed_cs','since_ring_cs','breaks','missed','revision']
+  'number','veteran','end_reason','rings','splits','time_cs','elapsed_cs','since_ring_cs','breaks','missed','revision',
+  'person','outfit','rope']
+const updates=['received_at','end_reason','rings','splits','time_cs','elapsed_cs','since_ring_cs','breaks','missed','revision',
+  'person','outfit','rope']
 // A later record replaces one that waited, from the same browser and
 // session, and never goes back.
 const upsert=`INSERT INTO race_attempts (${fields.join(',')}) VALUES (${fields.map(()=>'?').join(',')})
@@ -65,10 +72,10 @@ export async function attempts(request,db,now=Date.now()){
   if(!valid(p))return reply(400)
   try{
     const [attempt,session,player]=await Promise.all([digest(p.attempt),digest(p.session),digest(p.player)])
-    const last=p.splits.at(-1)||0,finished=p.end==='finish'
+    const last=p.splits.at(-1)||0,finished=p.end==='finish',look=lookIn(p)
     await db.prepare(upsert).bind(attempt,session,player,date(now),Math.floor(now/1000),p.course,p.physics,p.input,
       p.assist,p.tier,p.number,p.veteran,p.end,p.splits.length,JSON.stringify(p.splits),finished?last:null,
-      p.elapsed_cs,p.elapsed_cs-last,p.breaks,p.missed,p.revision).run()
+      p.elapsed_cs,p.elapsed_cs-last,p.breaks,p.missed,p.revision,look.person,look.outfit,look.rope).run()
     // Prune as play_sessions does: small indexed batches as players arrive.
     if(p.revision===1)await db.prepare(`DELETE FROM race_attempts WHERE attempt_id IN
       (SELECT attempt_id FROM race_attempts WHERE day<? LIMIT 200)`).bind(date(now-89*day)).run()

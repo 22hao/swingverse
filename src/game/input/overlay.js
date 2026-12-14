@@ -97,11 +97,12 @@ export function overlay(on, state, invoke, canPulse=false) {
   const pauseCard = get('article'), raceCard = get('article.race')
   // A panel the game offers from the menu, such as the character: offer({
   // label, swatch(), open(panel, back)}) puts its button beside Restart and
-  // the Leaderboard, with a round swatch of the colour swatch() gives; a tap
+  // the Leaderboard, with a round swatch of the CSS background swatch() gives; a tap
   // empties the panel and calls open(panel, back), and the panel takes the
-  // menu's place until back() is called. offer(null) takes it away.
+  // menu's place until back() is called. offer(null) takes it away. The
+  // results card can open it too, with openPanel('race'), and Back returns there.
   const entry = get('.actions .entry'), panel = get('article.panel')
-  let extra = null
+  let extra = null, origin = 'menu'
   function swatch() {
     if (extra) entry.querySelector('.swatch').style.background = extra.swatch?.() || ''
   }
@@ -114,7 +115,9 @@ export function overlay(on, state, invoke, canPulse=false) {
     }
     arrange()
   }
-  function openPanel() {
+  function openPanel(from = 'menu') {
+    if (!extra) return
+    origin = from
     panel.replaceChildren()
     view('panel')
     extra.open(panel, back)
@@ -124,7 +127,8 @@ export function overlay(on, state, invoke, canPulse=false) {
   // B and a click outside the card come here first. Says whether it went back.
   function back() {
     if (panel.hidden || !menu.open) return false
-    view('menu',entry)
+    if (origin === 'race') view('race')
+    else view('menu',entry)
     swatch()
     return true
   }
@@ -299,7 +303,7 @@ export function overlay(on, state, invoke, canPulse=false) {
     root.remove()
   }
   update()
-  return {pad, update, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view, offer, back,
+  return {pad, update, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view, offer, openPanel, back,
     raceCard, set raceKeys(fn){raceKeys=fn}, set rumbles(fn){rumbles=fn; arrange()},
     get device(){return mode==='controller'?'gamepad':mode==='touch'?'touch':'keyboard'}}
 }

@@ -1,5 +1,6 @@
 // One counter per active session. Measure actions after the motor has
-// accepted them. No event log, positions or input history leave the game.
+// accepted them. No event log, positions or input history leave the game;
+// each report carries the look played in (three short ids, look.js).
 const lifetime=90*86400000
 const visitorKey='swing-browser'
 const categories=['swing_ms','run_ms','air_ms','climb_ms','swim_ms']
@@ -13,7 +14,7 @@ function kind(a){
   return 'air_ms'
 }
 
-export function counter({read,write,uuid,send,now=Date.now}){
+export function counter({read,write,uuid,send,now=Date.now,look=()=>({})}){
   let report,visitor,last=0,lastInput=0,next=0,live=false,frame=false
   let mode,anchor,diving,attempt,completed,metres,jumpBuffer
   function identify(time){
@@ -48,7 +49,7 @@ export function counter({read,write,uuid,send,now=Date.now}){
   }
   function publish(active){
     if(!report||!report.active_ms)return
-    const data={...report,revision:++report.revision,live:+active,metres:Math.round(metres)}
+    const data={...report,...look(),revision:++report.revision,live:+active,metres:Math.round(metres)}
     for(const key of categories)data[key]=Math.round(data[key])
     data.active_ms=Math.round(data.active_ms)
     send(data)
@@ -118,7 +119,7 @@ export function counter({read,write,uuid,send,now=Date.now}){
   return {step,reset,painted,idle,share,ids}
 }
 
-export function playStats(){
+export function playStats(look){
   if(!crypto.randomUUID)return null
   // Report only from the deployed site named at build time (PLAY_ORIGIN).
   const current=!!__PLAY_ORIGIN__&&location.origin===__PLAY_ORIGIN__
@@ -138,7 +139,7 @@ export function playStats(){
         else localStorage.setItem(key,value)
       }catch{/* Storage unavailable. Keep the ID in this page only. */}
     },
-    uuid:()=>crypto.randomUUID(),send
+    uuid:()=>crypto.randomUUID(),send,look
   })
   addEventListener('pagehide',stats.idle)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stats.idle()})

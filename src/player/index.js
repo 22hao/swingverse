@@ -6,7 +6,8 @@ import { tailor, spool } from './tailor.js'
 import { hair, hairSpring } from './hair.js'
 import { shoes } from './shoes.js'
 import { print } from './print.js'
-import { denim } from './denim.js'
+import { denim, redye } from './denim.js'
+import { dusk, outfit, dress, COAT, NONE } from './wardrobe.js'
 import { layers, depth } from './layers.js'
 import { cavities } from './occlusion.js'
 import { droplets } from './wet.js'
@@ -17,14 +18,19 @@ import { director } from './phases.js'
 const u = value => ({value})
 
 // Release the temporary cutting patterns and scan geometry before play.
-function assemble(asset, uniforms) {
+function assemble(asset, uniforms, look) {
   const table = cuttingTable(asset)
   uniforms.scan = u(table.source.material.map)
-  figure(table)
+  figure(table, look)
+  table.wear(COAT)
   tailor(table)
-  hair(table)
+  table.wear(NONE)
+  const style = look.hair ?? hair
+  style(table)
   shoes(table)
-  const actor = table.finish(layers(uniforms))
+  table.wear(NONE)
+  const actor = table.finish(layers(uniforms, look.portrait, look.accent))
+  if (look.accent) accent(actor, look.accent)
   cavities(actor.geometry)
   actor.castShadow = true
   actor.customDepthMaterial = depth(uniforms)
@@ -40,14 +46,33 @@ function assemble(asset, uniforms) {
     }
     return sockets
   })
-  return { bones:table.bones, bind:table.bind, exits }
+  return { actor, bones:table.bones, bind:table.bind, exits }
+}
+
+// A person's own colour on the jacket's turquoise details (Rook keeps hers).
+// The parts are listed so a new outfit can paint them again after dyeing.
+const pool = [0x3c,0xde,0xd3]
+function accent(actor, hex) {
+  const pigment = actor.geometry.getAttribute('pigment').array
+  const own = [hex>>16,hex>>8&255,hex&255].map(v=>v/255), at = []
+  for (let i = 0; i < pigment.length; i += 4) {
+    if (pool.every((v,k) => Math.abs(pigment[i+k]*255-v) < .5)) {
+      at.push(i)
+      pigment.set(own,i)
+    }
+  }
+  actor.userData.accent = {at, own}
 }
 
 // Work in local space with the feet on the floor and forward along +Z.
-export function makePlayer(asset, shared = {}) {
+// `look` is a person other than Rook: their face, skin, hair and painted
+// features (see people/). Without one, the player is Rook.
+export function makePlayer(asset, shared = {}, look = {}) {
   const root = new T.Group()
   root.name = 'Rook'
   root.add(asset.scene)
+  // A person may stand a little taller or shorter: the drawn figure only.
+  if (look.height) asset.scene.scale.setScalar(look.height)
   const uniforms = {
     sun:u(new T.Vector3(.26,.225,-.94).normalize()), paint:u(1), wind:u(.65),
     night:u(0), lit:u(1), time:u(0), ...shared,
@@ -55,7 +80,7 @@ export function makePlayer(asset, shared = {}) {
     look:u(new T.Vector4()), motion:u(new T.Vector4()), recognition:u(new T.Vector3()),
     flow:u(new T.Vector3()), curlLag:u(new T.Vector3()), damp:u(new T.Vector2(-1e4,0))
   }
-  const {bones,bind,exits} = assemble(asset,uniforms)
+  const {actor,bones,bind,exits} = assemble(asset,uniforms,look)
   const feet = [new T.Vector3(), new T.Vector3()]
   const eyes = new T.Vector3()
   const table = {bones,bind}
@@ -68,7 +93,24 @@ export function makePlayer(asset, shared = {}) {
   const draft = new T.Vector3()
   const up = new T.Vector3(0,1,0)
   let spray
-  const player={root,update,feet,eyes,wrists,action:null,wallContacts:wallContacts(table),cadence,pace:hold.pace}
+  const player={root,update,wear,feet,eyes,wrists,action:null,wallContacts:wallContacts(table),cadence,pace:hold.pace,
+    get outfit(){return worn}}
+  // An outfit repaints the colours as cut, once, when it changes. The
+  // first change keeps a copy of them; until then the figure is untouched.
+  let worn = dusk, cut = null
+  function wear(set) {
+    if (typeof set === 'string') set = outfit(set)
+    set ||= dusk
+    if (set === worn) return
+    const pigment = actor.geometry.getAttribute('pigment')
+    cut ??= pigment.array.slice()
+    dress(pigment.array,cut,actor.userData.parts,set)
+    const own = actor.userData.accent
+    if (own) for (const i of own.at) pigment.array.set(own.own,i)
+    pigment.needsUpdate = true
+    if (set.trousers !== worn.trousers) redye(uniforms.twill.value,set)
+    worn = set
+  }
   // The offline capture build can measure the rig between replayed ticks.
   if(typeof __CAPTURE__!=='undefined' && __CAPTURE__) {
     player.bones=bones

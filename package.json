@@ -1,8 +1,8 @@
 {
-  "name": "swing",
+  "name": "swingverse",
   "version": "1.0.0",
   "private": true,
-  "description": "An open-world, painterly, third-person web-swinging game set in Brooklyn at dusk.",
+  "description": "An open-world, painterly, third-person rope-swinging game set in Brooklyn at dusk.",
   "license": "MIT",
   "type": "module",
   "engines": {

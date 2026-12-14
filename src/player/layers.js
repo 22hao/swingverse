@@ -3,7 +3,10 @@ import {features} from './features.js'
 import {drape} from './tailor.js'
 import {shadowCode} from '../render/shadows.js'
 
-export function layers(uniforms) {
+// A person other than Rook brings their own painted face (features.js).
+// `accent`, for a person other than Rook, recolours the turquoise of the
+// back print as their own colour, keeping its light and dark.
+export function layers(uniforms, portrait = features, accent = null) {
   const defines = {}
   if(uniforms.lightCount) defines.CITY_LIGHTS=1
   if(uniforms.panelCast) defines.PANELS=1
@@ -11,9 +14,16 @@ export function layers(uniforms) {
   return new T.ShaderMaterial({
     name:'Silk & ink', uniforms, side:T.DoubleSide, defines,
     vertexShader:vertex,
-    fragmentShader:fragment.replace('/* key shadow */',uniforms.solar_active ? shadowCode :
+    fragmentShader:(portrait === features ? fragment : fragment.replace(features,()=>portrait)).replace(printed,()=>accent ? recolour(accent) : printed).replace('/* key shadow */',uniforms.solar_active ? shadowCode :
        'float sunlit(vec3 p,vec3 n,out float sky) {sky=1.;return 1.;}')
   })
+}
+
+const printed = 'dye=mix(dye,design.rgb,pigment);'
+const recolour = hex => {
+  const c = [hex>>16,hex>>8&255,hex&255].map(v=>(v/255).toFixed(3)).join(',')
+  return `{vec3 own=vec3(${c})*(.3+1.15*dot(design.rgb,vec3(.3,.59,.11)));
+      dye=mix(dye,mix(design.rgb,own,smoothstep(.12,.4,min(design.g,design.b)-design.r)),pigment);}`
 }
 
 // Use the same moving curls, hem, cords and hood for both passes.

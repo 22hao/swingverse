@@ -1,6 +1,7 @@
 import { Vector3, MathUtils } from 'three'
 import { createNib } from './fiber/nib.js'
 import { createMarks } from './fiber/marks.js'
+import { white as plain } from './fiber/webs.js'
 
 const {PI, sin, cos, abs, min, max, exp} = Math
 const V=()=>new Vector3()
@@ -11,10 +12,10 @@ const sea=[.33,1.12,1.29], pearl=[1.22,1.18,1.05]
 
 // Each cuff has an independent spool, so one can be winding in while the
 // other is thrown. Work in the plane normal to the wrist-to-anchor chord.
-function spool(nib,marks,side) {
+function spool(nib,marks,side,dye) {
   const tip=V(), hand=V(), tangent=V(), aside=V(), up=V()
   const speed=V(), change=V(), pull=V(), point=V()
-  const ink=[0,0,0]
+  const ink=[0,0,0], hair=[0,0,0]
   const modes=[{p:V(),v:V()},{p:V(),v:V()}]
   let active=false, reach=0, age=0, free=0, tension=0, seed=0, travel=0
 
@@ -125,8 +126,11 @@ function spool(nib,marks,side) {
 
     // A pair of split hairs lift out of the binding. They part farthest
     // during the cast and settle into intermittent slivers of reflected sky.
+    const k=dye.tint
     for(let strand=0;strand<2;strand++) {
       const end=min(span,(strand?1.41:3.3)+2.2*off)
+      const base=strand?pearl:sea
+      hair[0]=base[0]*k[0]; hair[1]=base[1]*k[1]; hair[2]=base[2]*k[2]
       nib.begin()
       for(let i=0;i<=40;i++) {
         const s=i/40, distance=s*end
@@ -135,7 +139,7 @@ function spool(nib,marks,side) {
         const tuft=(.025+.061*off)*(strand?.76:1)*close*taper*(1.42-s)
         const r=tuft*(.68+.32*cos(angle))
         path(distance/span).addScaledVector(up,r*sin(angle)).addScaledVector(aside,r*cos(angle))
-        nib.point(point,.0023*taper,strand?pearl:sea,
+        nib.point(point,.0023*taper,hair,
           opacity*taper*(.58+.24*sin(wave*.65+angle)),.31*taper)
       }
       nib.end()
@@ -152,9 +156,9 @@ function spool(nib,marks,side) {
       const accent=bell((facet-.92)/.16)
       const shine=accent*.36+catchLight*bell((q-glint)/.135)*.75+.52*bell((m-.24)/.16)
       const silver=.59+.29*facet
-      ink[0]=silver+tint+shine*.74+.46*glow
-      ink[1]=silver+.136+shine+.52*glow
-      ink[2]=1.038-tint*.29+shine*1.13+.6*glow
+      ink[0]=(silver+tint+shine*.74+.46*glow)*k[0]
+      ink[1]=(silver+.136+shine+.52*glow)*k[1]
+      ink[2]=(1.038-tint*.29+shine*1.13+.6*glow)*k[2]
       const open=active && age>=flight ? 1 : 1-ramp(.90,1,q)
       const radius=(.0062+.0042*facet+.0026*shine)*(.45+.55*ramp(0,.18,m))*open*(1+.3*glow)
       path(q)
@@ -169,7 +173,9 @@ function spool(nib,marks,side) {
 export function createFiber(ctx) {
   const nib=createNib(ctx)
   const marks=createMarks(nib)
-  const reels=[spool(nib,marks,1),spool(nib,marks,-1)]
+  // The web's color, shared by both spools; changed only from the menu.
+  const dye={tint:plain.tint}
+  const reels=[spool(nib,marks,1,dye),spool(nib,marks,-1,dye)]
   function reset() {
     for(const reel of reels) reel.reset()
     marks.reset()
@@ -186,5 +192,5 @@ export function createFiber(ctx) {
     marks.step(t,dt,motor,player)
     nib.flush()
   }
-  return {step,reset}
+  return {step,reset,dye(color){dye.tint=(color||plain).tint}}
 }

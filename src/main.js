@@ -1,22 +1,26 @@
 import {Texture} from 'three'
-import {load} from './load.js'
+import {load,person} from './load.js'
 import {makeStage} from './render/index.js'
 import {release} from './render/release.js'
 import {city} from './world.js'
 import {play,beat} from './game/play.js'
 import {controls} from './game/controls.js'
+import {outfitPanel} from './game/input/outfits.js'
 import {createSound} from './sound.js'
 import {cameraAssist} from './game/input/assist.js'
 import {haptics} from './game/input/haptics.js'
 import {study} from './study.js'
 import {playStats} from './game/stats.js'
 import {raceAttempts} from './game/attempts.js'
-import {savedBest} from './game/routes.js'
+import {lookOf} from './game/look.js'
 import {version as course,physics} from './game/routes/course.js'
 import {perf} from './perf.js'
 import {graphics} from './graphics.js'
 import {vitals} from './vitals.js'
-import {leaderboard} from './game/routes/board.js'
+import {leaderboard,ownBest} from './game/routes/board.js'
+import {savedBest} from './game/routes.js'
+import {closet} from './game/closet.js'
+import {webs,swatch} from './game/fiber/webs.js'
 import {racePanel} from './game/routes/panel.js'
 import {livePill} from './game/live.js'
 
@@ -63,19 +67,41 @@ canvas.addEventListener('webglcontextlost',e=>{
 canvas.addEventListener('webglcontextrestored',()=>{if(!gfx.recovering)location.reload()})
 screen.querySelector('button').onclick=()=>location.reload()
 
-function realtime(ctx,game){
+// Someone other than Rook: their model and their module, fetched together,
+// once. Without them, for any reason, Rook plays.
+const arrivals=new Map()
+function join(who){
+  if(!who.look)return Promise.resolve(null)
+  if(!arrivals.has(who.id))arrivals.set(who.id,Promise.all([person(who.id),who.look()])
+    .then(([asset,look])=>({id:who.id,asset,look})).catch(()=>{
+      arrivals.delete(who.id)
+      return null
+    }))
+  return arrivals.get(who.id)
+}
+
+// The fastest finish this browser knows of: its own best splits, or its
+// best on the boards, in hundredths.
+function fastest(){
+  const times=[savedBest()?.at(-1),ownBest()].filter(t=>t>0)
+  return times.length?Math.min(...times):null
+}
+
+function realtime(ctx,game,wardrobe){
   const sound=createSound()
   const assist=cameraAssist(),pulse=haptics()
   // Sound and music are on by default. Browsers let them start on the first key or tap.
   for(const type of ['keydown','pointerdown','pointerup','touchend'])addEventListener(type,()=>{sound.start()},{capture:true})
-  const stats=playStats()
+  // Both records carry the look played in: three short ids, nothing more.
+  const looking=()=>lookOf(wardrobe)
+  const stats=playStats(looking)
   const {state,race}=game
   // One record per race attempt, beside the play counts and under their switch.
   const attempts=raceAttempts(stats,race,()=>({course,physics,input:ui.device,
-    assist:assist.on&&ui.device==='touch',tier:low?'low':'high',veteran:!!savedBest()}))
+    assist:assist.on&&ui.device==='touch',tier:low?'low':'high',veteran:!!savedBest()}),looking)
   // A finished run goes on the board from its results card.
   const board=leaderboard()
-  let card=0,tabbed=false
+  let card=0,tabbed=false,prize=[]
   const actions={
     sound,
     toggleNight(){state.night=!state.night;sync()},
@@ -118,7 +144,43 @@ function realtime(ctx,game){
     reset(){heard();attempts?.restart();stats?.reset();game.summit();resume()}
   }
   const ui=controls(canvas,actions)
-  const panel=racePanel({host:ui.menu.raceCard,board,view:ui.menu.view,device:()=>ui.device})
+  // The Character panel, offered to the pause menu: a person, an outfit or a
+  // rope color applies at once, on the figure behind it.
+  const character=outfitPanel({wardrobe:{
+    get list(){return wardrobe.list},
+    get worn(){return wardrobe.worn},
+    choose(id){
+      const answer=wardrobe.choose(id)
+      game.actor.wear(answer.set)
+      refresh=true
+      return answer
+    },
+    // Only the people whose models were packed with this build.
+    people:wardrobe.people.filter(p=>!p.look||__PEOPLE__[p.id]),
+    get person(){return wardrobe.person},
+    // Rook changes at once; anyone else once their model has arrived.
+    async cast(id){
+      const who=wardrobe.cast(id)
+      const joined=who.look?await join(who):null
+      if(who.look&&!joined)return wardrobe.cast(game.playing)
+      if(wardrobe.person!==who)return wardrobe.person
+      const next=game.swap(who.id,joined?.asset,joined?.look)
+      // Their own outfit, unless the player has picked one.
+      next.wear(wardrobe.worn)
+      release(ctx,next.root)
+      refresh=true
+      return who
+    },
+    webs:webs.map(r=>({id:r.id,name:r.name,swatch:swatch(r)})),
+    get web(){return wardrobe.web},
+    dye(id){
+      game.web(wardrobe.dye(id))
+      refresh=true
+    }
+  }})
+  ui.menu.offer(character)
+  const panel=racePanel({host:ui.menu.raceCard,board,view:ui.menu.view,device:()=>ui.device,
+    outfits:()=>ui.menu.openPanel('race')})
   ui.menu.raceKeys=panel.navigate
   board.on(e=>{if(e.type==='status')sync()})
   board.probe()
@@ -141,12 +203,16 @@ function realtime(ctx,game){
   function heard(){
     for(let news;(news=race.poll());){
       attempts?.heard(news)
-      if(news.type==='start')card=0
+      if(news.type==='start'){card=0;prize=[]}
       else if(news.type==='pass'){
         sound.effect((bell,out)=>chime(bell,out,news.index,news.last))
         ui.rumble?.(news.last?.55:.2,news.last?.85:.5,news.last?140:65)
       }
-      else if(news.type==='finish')card=game.t+.2
+      else if(news.type==='finish'){
+        card=game.t+.2
+        // Any finish opens what it earns, board or no board.
+        prize=wardrobe.finish(race.result.time)
+      }
     }
   }
 
@@ -223,7 +289,8 @@ function realtime(ctx,game){
       if(race.finished){
         state.paused=true
         stats?.idle()
-        panel.results(race.result)
+        panel.results(race.result,prize)
+        prize=[]
         sync()
       }
     }
@@ -249,6 +316,10 @@ async function start(){
   // Materials can compile while their paintings and the actor download.
   // Keep the same texture objects when the decoded images arrive.
   const sky=new Texture(),art={east:new Texture(),flight:new Texture()}
+  // Who this browser plays, their outfit and rope color, read before loading:
+  // anyone but Rook brings a model of their own.
+  const wardrobe=closet({best:fastest})
+  const joining=join(wardrobe.person)
   let downloaded=0,built=0,loadError
   const loading=load(n=>{
     downloaded=.2*n
@@ -290,7 +361,12 @@ async function start(){
   const {asset}=await loading
   progress(.87);await later()
   mark=perf.now()
-  const game=play(ctx,asset)
+  const first=await joining
+  if(!first&&wardrobe.person.look)wardrobe.cast('rook')
+  const game=play(ctx,asset,first)
+  // The outfit and rope color this browser chose, on before the first frame.
+  game.actor.wear(wardrobe.worn)
+  game.web(wardrobe.web)
   ctx.shapes.length=0
   if(!proof)game.summit()
   ctx.prime()
@@ -332,11 +408,11 @@ async function start(){
     window.study=study(ctx,game)
     if(live){
       game.summit()
-      realtime(ctx,game)
+      realtime(ctx,game,wardrobe)
     }
   }else{
     screen.classList.add('ready')
-    realtime(ctx,game)
+    realtime(ctx,game,wardrobe)
   }
 }
 

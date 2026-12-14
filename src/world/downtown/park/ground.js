@@ -144,7 +144,7 @@ function planting(park) {
   }
 }
 
-// Leaf fall under every tree, and a hold for a web high in its crown.
+// Leaf fall under every tree, and a hold for a rope high in its crown.
 function trees(park) {
   for (const [x,z,h,d,hue] of grove()) {
     const s = park.at(x,z,'grove')

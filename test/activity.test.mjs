@@ -157,3 +157,31 @@ test('collector has no public reads and rejects malformed, external or oversized
   assert.equal(get.status,404)
   assert.deepEqual(rows(),[])
 })
+
+test('a report carries the look played in, and the collector keeps only known ids',async()=>{
+  const store=new Map,packets=[]
+  let time=first,wearing={person:'kai',outfit:'moss',rope:'blue'}
+  const stats=counter({read:k=>store.get(k),write:(k,v)=>v==null?store.delete(k):store.set(k,v),
+    uuid,send:d=>packets.push(d),now:()=>Math.round(time),look:()=>wearing})
+  const tick=()=>{stats.step({y:1},'keyboard',{mode:'ground',velocity:{length:()=>12}},false,false,1/60);time+=1000/60;stats.painted()}
+  tick()
+  const [p]=packets
+  assert.deepEqual([p.person,p.outfit,p.rope],['kai','moss','blue'])
+  const {post,rows}=memory()
+  assert.equal(await post(p),204)
+  assert.deepEqual(rows().map(r=>[r.person,r.outfit,r.rope]),[['kai','moss','blue']])
+  // An older client sends no look, and the row keeps none.
+  const {post:post2,rows:rows2}=memory()
+  const plain={...p}
+  for(const k of ['person','outfit','rope'])delete plain[k]
+  assert.equal(await post2(plain),204)
+  assert.deepEqual(rows2().map(r=>[r.person,r.outfit,r.rope]),[[null,null,null]])
+  // Unknown ids or a look only part there are turned away.
+  for(const bad of [{person:'zed'},{outfit:'cape'},{rope:'silver'},{person:null},{rope:7}])
+    assert.equal(await post2({...p,...bad}),400,JSON.stringify(bad))
+  for(const k of ['person','outfit','rope']){
+    const part={...p}
+    delete part[k]
+    assert.equal(await post2(part),400,k)
+  }
+})

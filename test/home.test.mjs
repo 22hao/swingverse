@@ -40,3 +40,18 @@ test('what a game posts is answered where it arrives',async()=>{
   assert.equal((await send(origin+'/scene/0123456789abcdef-0',{method:'POST',headers:{Origin:origin}})).status,404)
   assert.equal((await send(origin+'/scene/0123456789abcdef-0')).status,301)
 })
+
+test('files under /assets/ go out as their own type, kept for good; other kinds are not served',async()=>{
+  const bytes=new Uint8Array([1,2,3])
+  const files={ASSETS:{async fetch(){return new Response(bytes)}}}
+  const kinds={js:'text/javascript',css:'text/css',woff2:'font/woff2',woff:'font/woff',mp3:'audio/mpeg',webp:'image/webp'}
+  for(const [ext,type] of Object.entries(kinds)){
+    const response=await worker.fetch(new Request(home+'/assets/rook-B8orgw4r.'+ext),files)
+    assert.equal(response.status,200,ext)
+    assert.equal(response.headers.get('content-type'),type,ext)
+    assert.equal(response.headers.get('cache-control'),'public,max-age=31536000,immutable',ext)
+    assert.deepEqual(new Uint8Array(await response.arrayBuffer()),bytes,ext)
+  }
+  for(const path of ['/assets/x-1.png','/assets/x-1.html','/assets/x-1.map','/assets/x-1','/assets/a/b.js','/assets/x-1.webp.txt'])
+    assert.equal((await worker.fetch(new Request(home+path),files)).status,404,path)
+})

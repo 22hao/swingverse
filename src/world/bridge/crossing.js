@@ -279,7 +279,7 @@ function fittings(ctx,path,slots,clamps) {
   }
 }
 
-// Both sides of the traffic deck. A web can take the upper chord or the
+// Both sides of the traffic deck. A rope can take the upper chord or the
 // actual posts. The narrow guard openings stop bodies but never grab a line.
 function roadway(ctx,b,path,slots,ends,anchors) {
   const {frame,grade,at,wire}=path

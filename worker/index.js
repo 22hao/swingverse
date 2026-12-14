@@ -45,6 +45,11 @@ const fixed={
   '/manifest.webmanifest':['/manifest.webmanifest','application/manifest+json',day],
   '/share.jpg':['/share.jpg','image/jpeg','public,max-age=2592000']
 }
+// What the build writes under /assets/, by extension, with the type each is
+// sent as: scripts, styles, fonts, music and the people's faces. Nothing
+// else there is served.
+export const assetTypes={js:'text/javascript',css:'text/css',woff2:'font/woff2',woff:'font/woff',
+  mp3:'audio/mpeg',webp:'image/webp'}
 // The main page may be framed by itself and by X, which plays the game
 // inside a post. Posts keep framing the link they were made with, so the
 // main page must never refuse it. Nothing else may be framed.
@@ -53,7 +58,8 @@ export const embedders="'self' https://x.com https://twitter.com https://*.x.com
 async function serve(request,env,url,path){
   const entry=path==='/'||path==='/index.html'
   if(/^\/scene\/[0-9a-f]{16}-\d+$/.test(path))return scene(request,env,url)
-  const asset=/^\/assets\/[\w-]+\.(js|css|woff2?|mp3)$/.test(path)
+  const kind=/^\/assets\/[\w-]+\.(\w+)$/.exec(path)?.[1]
+  const asset=Object.hasOwn(assetTypes,kind??'')
   const file=Object.hasOwn(fixed,path)?fixed[path]:null
   if(!(entry||asset||file)||!['GET','HEAD'].includes(request.method))return new Response(null,{status:404})
   const source=await env.ASSETS.fetch(file?new Request(new URL(file[0],url),request):request)
@@ -61,7 +67,7 @@ async function serve(request,env,url,path){
   if(source.ok){
     // Hashed names never change.
     response.headers.set('Cache-Control',asset?'public,max-age=31536000,immutable':file?file[2]:'no-cache')
-    if(file)response.headers.set('Content-Type',file[1])
+    if(file||asset)response.headers.set('Content-Type',file?file[1]:assetTypes[kind])
   }
   return response
 }

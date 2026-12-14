@@ -8,9 +8,17 @@ import {canyon} from '../render/canyon.js'
 
 export const beat=1/60
 
-export function play(ctx,asset){
+// `first` is who plays from the start, {id,asset,look}, when it is not Rook.
+export function play(ctx,asset,first){
   const {scene,u,camera}=ctx
-  const actor=makePlayer(asset,u)
+  // Each person is built once, when first chosen, and kept for a change back.
+  const cast=new Map()
+  const build=(id,model,look)=>{
+    if(!cast.has(id))cast.set(id,makePlayer(model,u,look))
+    return cast.get(id)
+  }
+  let playing=first?.id||'rook'
+  let actor=build(playing,first?.asset||asset,first?.look)
   scene.add(actor.root)
   const motor=createMotor(ctx)
   ctx.actor=actor
@@ -103,7 +111,25 @@ export function play(ctx,asset){
     state.summit=true
   }
 
+  // Someone else takes the same place, pose and outfit. Without a model,
+  // Rook from the scene pack.
+  function swap(id,model,look){
+    const next=build(id,model||asset,look)
+    if(next===actor)return next
+    next.root.position.copy(actor.root.position)
+    next.root.rotation.copy(actor.root.rotation)
+    next.wear(actor.outfit)
+    scene.remove(actor.root)
+    scene.add(next.root)
+    actor=ctx.actor=next
+    playing=id
+    // The offline capture build measures whoever plays.
+    if(typeof __CAPTURE__!=='undefined'&&__CAPTURE__)globalThis.rook=next
+    animate(true)
+    return next
+  }
+
   reset()
-  return {lens,actor,motor,step,render,reset,summit,state,listen,race:routes,
+  return {lens,get actor(){return actor},get playing(){return playing},swap,motor,step,render,reset,summit,state,listen,race:routes,web:fiber.dye,
     get t(){return t},get challengeOn(){return routes.active},get finished(){return routes.finished}}
 }

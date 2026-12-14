@@ -124,7 +124,7 @@ export async function checkFeel(page){
     assert(after>before*.88,`Stick ${name} braked the flight from ${before} to ${after} m/s`)
   }
 
-  // A jump in mid-air is a web zip: a flat burst that stops the fall.
+  // A jump in mid-air is a rope zip: a flat burst that stops the fall.
   {
     const at=end+20
     const ticks=hold(at+40).map((t,i)=>i>=end-2?{...t,grip:false,jump:i===at||i===at+1}:t)

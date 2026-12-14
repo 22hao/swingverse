@@ -40,9 +40,38 @@ function fingers(table) {
   return tips
 }
 
+// Rook's face: the scan's skull lifted and widened, and each eye socket
+// smoothed into one convex surface for the painted eye (features.js).
+export function sculpt(p,n,weights) {
+  const {x,y,z} = p
+  const skull = smooth(1500,1555,y)
+  if(y<1485) p.x=max(-61,min(61,x))
+  p.x *= mix(.92,1.14,smooth(1512,1605,y))
+  p.y += .103*(y-1512)*skull
+  p.z = max(z,-44-31*smooth(1510,1635,y))*(1+.063*skull)
+  // Reshape the eye socket as one convex drawing surface. The scan's
+  // tiny eyelid cut is hidden under the new, considerably larger eye.
+  const ex = abs(x)-29, ey = y-1615
+  const eye = smooth(22,10,abs(ey))*smooth(25,15,abs(ex))*smooth(74,92,z)
+  const dome = 104.4-.18*ex-.016*ex*ex-.025*ey*ey
+  p.z = mix(p.z,dome*1.063,eye)
+  n.lerp(V(Math.sign(x)*(.18+.032*ex),.043*ey,1).normalize(),eye).normalize()
+  if(eye>.3){
+    weights.length = 0
+    weights.push('head',1)
+  }
+  const chin = smooth(1541,1515,y)*smooth(1495,1513,y)*smooth(44,92,z)
+  p.z -= 4*chin
+  p.y += 2*chin
+  const smile = smooth(14,5,abs(y-1550))*smooth(20,4,abs(abs(x)-23))*smooth(95,109,z)
+  p.y += smile*(x<0?1.8:1.)
+}
+
 // Keep the scanned hands, face, and the broad stresses around the knees. The
 // rest of the silhouette is re-cut. Never interpolate a shader id across a seam.
-export function figure(table) {
+// A person may shade their face by place (`shade(p)` gives the colour at a
+// drawn point), e.g. a shadow of stubble; otherwise it is one flat skin.
+export function figure(table, {face = sculpt, skin = 0xb95841, shade} = {}) {
   const {source,put,tri,vertex} = table
   const {index,attributes:{uv,normal,skinIndex,skinWeight}} = source.geometry
   const count = uv.count
@@ -61,33 +90,13 @@ export function figure(table) {
     let mark = [x,y]
     let colour
     if(kind===FACE) {
-      const skull = smooth(1500,1555,y)
-      if(y<1485) p.x=max(-61,min(61,x))
-      p.x *= mix(.92,1.14,smooth(1512,1605,y))
-      p.y += .103*(y-1512)*skull
-      p.z = max(z,-44-31*smooth(1510,1635,y))*(1+.063*skull)
-      // Reshape the eye socket as one convex drawing surface. The scan's
-      // tiny eyelid cut is hidden under the new, considerably larger eye.
-      const ex = abs(x)-29, ey = y-1615
-      const eye = smooth(22,10,abs(ey))*smooth(25,15,abs(ex))*smooth(74,92,z)
-      const dome = 104.4-.18*ex-.016*ex*ex-.025*ey*ey
-      p.z = mix(p.z,dome*1.063,eye)
-      n.lerp(V(Math.sign(x)*(.18+.032*ex),.043*ey,1).normalize(),eye).normalize()
-      if(eye>.3){
-        weights.length = 0
-        weights.push('head',1)
-      }
-      const chin = smooth(1541,1515,y)*smooth(1495,1513,y)*smooth(44,92,z)
-      p.z -= 4*chin
-      p.y += 2*chin
-      const smile = smooth(14,5,abs(y-1550))*smooth(20,4,abs(abs(x)-23))*smooth(95,109,z)
-      p.y += smile*(x<0?1.8:1.)
-      colour = 0xb95841
+      face(p,n,weights)
+      colour = shade ? shade(p) : skin
     } else if(kind===HAND) {
       let major=0
       for(let k=2; k<8; k+=2) if(weights[k+1]>weights[major+1]) major=k
       mark=tips[weights[major]]?.(p) ?? [-7,0,-8,0]
-      colour = 0xb95841
+      colour = skin
     } else {
       const side = Math.sign(x)
       const core = side*mix(side>0?92:106,96,smooth(240,645,y))

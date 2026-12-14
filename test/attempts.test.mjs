@@ -282,7 +282,7 @@ test('an attempt is stored once, with hashed IDs that join its play session',asy
   assert.deepEqual({...row,attempt_id:0,session_id:0,player_id:0},{
     attempt_id:0,session_id:0,player_id:0,day:'2026-12-12',received_at:noon/1000,course:version,physics,input_type:'keyboard',
     assist:0,tier:'high',number:1,veteran:0,end_reason:'restart',rings:5,splits:JSON.stringify(r.splits),time_cs:null,
-    elapsed_cs:r.elapsed_cs,since_ring_cs:800,breaks:0,missed:0,revision:1})
+    elapsed_cs:r.elapsed_cs,since_ring_cs:800,breaks:0,missed:0,revision:1,person:null,outfit:null,rope:null})
   // Sent twice, stored once.
   assert.equal(await post(r),204)
   assert.equal(rows().length,1)
@@ -340,6 +340,37 @@ test('the Worker turns away anything that is not an attempt',async()=>{
   assert.equal(await post({...r,splits:done,end:'finish',elapsed_cs:done.at(-1)}),204)
   assert.equal(await post({...record(),splits:[],end:'timeout',elapsed_cs:60000}),204)
   assert.deepEqual(rows().map(r=>[r.end_reason,r.rings,r.time_cs,r.since_ring_cs]),[['finish',rings.length,done.at(-1),0],['timeout',0,null,60000]])
+})
+
+test('an attempt may say who played, in what, with which rope; only the ids the game knows',async()=>{
+  const {post,rows}=site()
+  const look={person:'tam',outfit:'tide',rope:'white'}
+  assert.equal(await post(record(look)),204)
+  assert.equal(await post(record({person:'kai',outfit:'moss',rope:'blue'})),204)
+  assert.equal(await post(record()),204)
+  assert.deepEqual(rows().map(r=>[r.person,r.outfit,r.rope]).sort(),
+    [['kai','moss','blue'],['tam','tide','white'],[null,null,null]].sort())
+  // Unknown ids, or a look that is only part there, are turned away.
+  const unknown=[{person:'zed'},{outfit:'cape'},{rope:'silver'},{person:'Tam'},{person:null},{rope:1}]
+  for(const change of unknown)assert.equal(await post(record({...look,...change})),400,JSON.stringify(change))
+  for(const part of [{person:'tam'},{person:'tam',outfit:'tide'},{outfit:'tide',rope:'white'}])
+    assert.equal(await post(record(part)),400,JSON.stringify(part))
+  assert.equal(rows().length,3)
+})
+
+test('the tracker puts the look it is given on every record',()=>{
+  const sent=[]
+  let wearing={person:'nia',outfit:'chalk',rope:'gold'}
+  const t=tracker({uuid,send:d=>sent.push(d),ids:()=>({session:uuid(),player:uuid()}),
+    context:()=>({course:version,physics,input:'keyboard',assist:false,tier:'high',veteran:false}),
+    elapsed:()=>3,running:()=>true,look:()=>wearing})
+  t.heard({type:'start'})
+  t.restart()
+  wearing={person:'rook',outfit:'dusk',rope:'white'}
+  t.heard({type:'start'})
+  t.restart()
+  assert.deepEqual(sent.map(r=>[r.person,r.outfit,r.rope]),[['nia','chalk','gold'],['rook','dusk','white']])
+  assert.ok(sent.every(r=>valid(r)))
 })
 
 test('a record that waited is replaced by a later one, never the other way',async()=>{

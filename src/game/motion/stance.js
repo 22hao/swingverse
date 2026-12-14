@@ -2,7 +2,7 @@
 // pose reads closest until it has an animation of its own: read
 // `action.move` and `action.moveAge` instead, then drop the entry here.
 //
-// zip     a flat burst along a web line        (anchor set, about 0.3 s)
+// zip     a flat burst along the rope          (anchor set, about 0.3 s)
 // point   pulled to a perch on a line          (anchor is the perch)
 // launch  the spring off a perch               (about 0.4 s)
 // corner  whipping round a building's edge     (anchor is the corner)

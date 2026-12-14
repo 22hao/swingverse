@@ -186,7 +186,7 @@ export function wallRide(geo,body,p,v,action,rope) {
     const rise = free ? clamp(.9*speed+.55*v.y,12,40) : clamp(.8*speed+.55*v.y,9,power ? 38 : 30)
     const lip = geo.top(s,p.x,p.z)-p.y
     const step = lip < 5.2 ? Math.sqrt(47*(lip+.54)) : 0
-    // A descending impact slides into the loaded web. Let its tension
+    // A descending impact slides into the loaded rope. Let its tension
     // brake the fall before turning upward on the same face.
     v.set(0,v.y < -25 ? v.y : Math.max(v.y,rise,step),0)
     pulled = false

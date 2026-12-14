@@ -1,8 +1,8 @@
-# swing city
+# swingverse
 
 **[Play it in your browser: swing.earthtojake.com](https://swing.earthtojake.com/)**
 
-An open-world, third-person web-swinging game in a painterly Brooklyn at dusk. Swing between towers, dive down avenues, climb walls, ride the trains, ferries and aerial tram, and race the clock from the summit through checkpoints of light, round the city and across the bridge. The whole city is built in code and painted by custom shaders in Three.js.
+An open-world, third-person rope-swinging game in a painterly Brooklyn at dusk. Swing between towers, dive down avenues, climb walls, ride the trains, ferries and aerial tram, and race the clock from the summit through checkpoints of light, round the city and across the bridge. The whole city is built in code and painted by custom shaders in Three.js.
 
 [![Leaping off a Brooklyn rooftop at sunset](docs/screenshot.jpg)](https://swing.earthtojake.com/)
 
@@ -14,7 +14,7 @@ An open-world, third-person web-swinging game in a painterly Brooklyn at dusk. S
 
 You start on top of the tallest tower. Hold **W + E** to leap and catch a line. It stays on for as long as you hold it: let go of **E** on the upswing to launch, and press it again to catch the next one. For a faster dive, sprint with **W + Shift**, jump with **Space** and hold **Q**, then switch to **E** near the rooftops and release on the upswing for height. Move into a wall to climb.
 
-Speed builds over a chain of well-timed releases: let go early on the upswing to be thrown forward, later to be thrown up. In the air your momentum is your own: the stick only bends the flight, so use a web zip to change direction, or to reach a roof edge ahead and spring off it. Near a building's corner, a hard turn on the line whips you round it at full speed. Fly into a wall and you run up it on the speed you brought. Meet one at a glance with no line on, on foot or in the air below swinging speed, and you run along it instead, keeping your pace and coming down slowly: **Space** kicks off it, away and up, letting the stick go hops off, and holding the stick into the wall climbs it. Land fast and you roll it out.
+Speed builds over a chain of well-timed releases: let go early on the upswing to be thrown forward, later to be thrown up. In the air your momentum is your own: the stick only bends the flight, so use a rope zip to change direction, or to reach a roof edge ahead and spring off it. Near a building's corner, a hard turn on the line whips you round it at full speed. Fly into a wall and you run up it on the speed you brought. Meet one at a glance with no line on, on foot or in the air below swinging speed, and you run along it instead, keeping your pace and coming down slowly: **Space** kicks off it, away and up, letting the stick go hops off, and holding the stick into the wall climbs it. Land fast and you roll it out.
 
 On a touch screen the three action buttons sit together under the right thumb: Swing where it rests, Jump above it and Dive below. The thumb finds them by feel, from well outside their drawn edges, and after a jump or a dive can slide back down onto Swing without lifting, to catch a line again. A thumb on Swing stays on Swing however far it drags to aim. A pressed button lights up and, where the phone can, gives a short pulse; **Vibration** in the pause menu turns that off, and reduced motion silences it. A **camera assist**, on touch screens only and off until you turn it on with its switch in the pause menu, lets the view look after itself, since one thumb there has to hold the line and turn the view at once. In a race the view leads the way: left alone, it comes round to the checkpoint ahead, past a block in between and up or down to it, and as that checkpoint nears it opens toward the one after. In free roam it comes round behind your flight. It turns only the view, as your thumb would: drag the view and it is yours at once, and a moment after you let go the assist eases back in.
 
@@ -28,7 +28,7 @@ On a touch screen the three action buttons sit together under the right thumb: S
 | Jump | Space | Jump | A |
 | Swing | Hold E | Hold Swing and drag to aim | Hold RT |
 | Dive | Hold Q or Ctrl | Hold Dive | Hold B |
-| Web zip | Space in mid-air | Jump in mid-air | A in mid-air |
+| Rope zip | Space in mid-air | Jump in mid-air | A in mid-air |
 | Point launch | Space again as a zip reaches a ledge or roof edge | Jump again as it lands | A again as it lands |
 | Corner swing | Hold E and steer hard with A or D | Hold Swing and flick it sideways | Hold RT and push the stick sideways |
 | Pause and controls | Esc, P or / | Pause | Menu |
@@ -42,7 +42,7 @@ Keyboard shortcuts:
 | F | Face the next checkpoint in a race (T works too) |
 | P or Esc | Pause |
 
-Sound and music are on from your first key or tap, and one **Sound** switch in the pause menu turns both off and on again; the browser remembers it. The pause menu offers each setting only where it does something; on a keyboard or gamepad the controls themselves are on the strip shown at the start, a longer one on a wide desktop screen; a phone shows only its buttons. In the pause menu, use the D-pad to move, A to select and B to resume. On a gamepad, View restarts on the summit, as R does. A gamepad that can rumble gives a short pulse on a catch, a corner, a launch, a hard landing and each checkpoint; **Vibration** in the pause menu, the same switch as on a phone, turns it off.
+Sound and music are on from your first key or tap, and one **Sound** switch in the pause menu turns both off and on again; the browser remembers it. The pause menu offers each setting only where it does something; on a keyboard or gamepad the controls themselves are on the strip shown at the start, a longer one on a wide desktop screen; a phone shows only its buttons. In the pause menu, use the D-pad to move, A to select and B to resume. On a gamepad, View restarts on the summit, as R does. **Character** in the pause menu chooses who plays (Rook, Tam, Nia or Kai, each in an outfit of their own), the outfit and the rope color; the rope is white until you pick another, and the browser remembers what you pick. A gamepad that can rumble gives a short pulse on a catch, a corner, a launch, a hard landing and each checkpoint; **Vibration** in the pause menu, the same switch as on a phone, turns it off.
 
 ### The race
 
@@ -76,10 +76,21 @@ mkdir -p out/scans
   -P scripts/rig.py -- "$ARCHIVES" out/scans
 ```
 
+The other people in the Character panel are built on that skeleton from the MakeHuman base body ([MPFB 2](https://github.com/makehumancommunity/mpfb2), its assets CC0 1.0). Download its source and point the [person script](scripts/person.py) at its `src/mpfb/data` directory, once for each person in [scripts/people](scripts/people) (needs Python with numpy). A person with a `face` entry (Kai) takes the head from the [ICT Face Model](https://github.com/ICT-VGL/ICT-FaceKit) (MIT License, see [License](#license)): download that repository too and pass its `FaceXModel` directory as well. Without them the game still builds, with Rook alone:
+
+```sh
+MPFB=/path/to/mpfb2/src/mpfb/data
+FACEKIT=/path/to/ICT-FaceKit/FaceXModel
+mkdir -p out/scans/people
+for f in scripts/people/*.json; do
+  python3 scripts/person.py "$MPFB" out/scans/Carla.glb "$f" out/scans/people/$(basename "$f" .json).glb "$FACEKIT"
+done
+```
+
 ### 2. Pack, record and run
 
 ```sh
-npm run pack    # out/pack.bin: paintings, compressed mesh, color map and walk
+npm run pack    # out/pack.bin: paintings, compressed mesh, color map and walk; out/people/
 npm run sound   # out/sound/rooftops.mp3 and crossings.mp3 (takes about a minute)
 npm run dev     # builds out/build and serves it through the Worker
 ```
@@ -157,7 +168,13 @@ Race starts, finishes and shares are counted with the other totals. A database m
 npx wrangler d1 execute swing-play --remote --command "ALTER TABLE play_sessions ADD COLUMN shares INTEGER NOT NULL DEFAULT 0"
 ```
 
-Each race attempt also leaves one record, sent to `/play/attempt` when it ends ([`attempts.js`](worker/attempts.js)). An attempt runs from the moment the clock starts to the finish, a restart (**R**, Restart, Retry), the race calling it off (too far from the next checkpoint, or too long without one), a minute with no input and no checkpoint, or the page being hidden or closed (sent as a beacon). The record holds the time at each checkpoint reached, in hundredths of a second from the start, how the attempt ended, the time on its clock then, how many times it was left and taken up again, how many rings it flew past outside the rim (a course of spheres has none), the course and movement versions, the input type, whether camera assist was on, the graphics tier, the attempt's number in the play session and whether the browser had finished the course before. An attempt left and taken up again keeps its ID, and its later record replaces the first. The IDs are hashed as for the play counts, with the attempt's own random ID, so an attempt joins its session. There are no positions, keystrokes or network addresses, nothing about the player's path between checkpoints, and no read endpoint. Records older than 90 days are pruned as new ones arrive. A database without the `race_attempts` table drops the records until `worker/attempts.sql` is applied.
+Each report and each race attempt record (below) also says who was playing, in which outfit and with which rope color, as the game's short ids (`tam`, `tide`, `white`). The Worker stores only ids it knows. A page loaded before these were sent reports none, and its rows keep them empty. A database made before them needs the columns added once, before the Worker that sends them is deployed:
+
+```sh
+npx wrangler d1 execute swing-play --remote --file worker/look.sql
+```
+
+Each race attempt also leaves one record, sent to `/play/attempt` when it ends ([`attempts.js`](worker/attempts.js)). An attempt runs from the moment the clock starts to the finish, a restart (**R**, Restart, Retry), the race calling it off (too far from the next checkpoint, or too long without one), a minute with no input and no checkpoint, or the page being hidden or closed (sent as a beacon). The record holds the time at each checkpoint reached, in hundredths of a second from the start, how the attempt ended, the time on its clock then, how many times it was left and taken up again, how many rings it flew past outside the rim (a course of spheres has none), the course and movement versions, the input type, whether camera assist was on, the graphics tier, the attempt's number in the play session, whether the browser had finished the course before and the look it was run in. An attempt left and taken up again keeps its ID, and its later record replaces the first. The IDs are hashed as for the play counts, with the attempt's own random ID, so an attempt joins its session. There are no positions, keystrokes or network addresses, nothing about the player's path between checkpoints, and no read endpoint. Records older than 90 days are pruned as new ones arrive. A database without the `race_attempts` table drops the records until `worker/attempts.sql` is applied.
 
 ### Race leaderboard
 
@@ -222,3 +239,29 @@ npx wrangler d1 execute swing-play --remote --command "INSERT OR IGNORE INTO rac
 ## License
 
 Code and the paintings in `art/` are released under the [MIT License](LICENSE). The Renderpeople models are not included and remain under their publisher's license. The refused words in [`words.js`](src/game/routes/words.js) are a shortened selection, with additions, from the [List of Dirty, Naughty, Obscene, and Otherwise Bad Words](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words) by Shutterstock, used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Kai's head is built from the [ICT Face Model](https://github.com/ICT-VGL/ICT-FaceKit) (ICT-FaceKit), used under its MIT License:
+
+```
+MIT License
+
+Copyright (c) 2020 USC Institute for Creative Technologies
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

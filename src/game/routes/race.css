@@ -61,6 +61,29 @@
   clip-path:polygon(0 9%,100% 0,97% 88%,3% 100%);
 }
 
+/* An outfit the run opened: one short line tucked under the rank. */
+.ink-controls .race .prize {display:flex;align-items:center;gap:7px;margin:-6px 0 0;font:500 14px/1.2 Barlow,sans-serif;color:#5a3340}
+.ink-controls .race .prize b {color:var(--ink);font-weight:600}
+/* The names open the Outfit panel: a link-like control whose target
+   reaches past the line without making it taller. */
+.ink-controls .race .prize .wear {
+  display:inline-flex;
+  min-height:40px;
+  margin-block:-12px;
+  padding:0 4px;
+  font:600 14px/1.2 Barlow,sans-serif;
+  color:var(--ink);
+  text-decoration:underline;
+}
+.ink-controls .race .prize i {
+  flex:none;
+  width:16px;
+  height:16px;
+  border-radius:48% 53% 45% 56%;
+  background:linear-gradient(135deg,var(--main) 0 55%,var(--accent) 55%);
+  box-shadow:0 0 0 1.5px var(--ink);
+}
+
 /* Five rows of the board around the player. */
 .ink-controls .race .slice:not([hidden]) {min-height:150px}
 .ink-controls .race .slice li {grid-template-columns:44px 1fr auto;padding:4px 8px}
@@ -216,6 +239,15 @@
   .ink-controls .race .results>.news {grid-area:news}
   .ink-controls .race .results {gap:9px}
   .ink-controls .race .clock time {font-size:52px}
+  .ink-controls .race .results:not([hidden]):has(>.slice:not([hidden])):has(>.prize:not([hidden])) {
+    grid-template-rows:auto auto auto auto auto 1fr auto auto;
+    grid-template-areas:"head head" "clock slice" "stand slice" "prize slice" "who slice" "say slice" "foot foot" "news news";
+  }
+  .ink-controls .race .results>.prize {grid-area:prize;margin:0}
+}
+/* Lower than a large phone on its side, the outfit line gives way first. */
+@media (max-height:380px) and (min-width:540px) {
+  .ink-controls .race .results>.prize {display:none}
 }
 @media (max-height:400px) and (min-width:540px) {
   .ink-controls .race header {padding-bottom:9px}
@@ -284,6 +316,10 @@
     grid-template-areas:"head head" "clock slice" "stand slice" "who news" "say news" "foot foot";
   }
   .ink-controls .race .results:has(>.news:not([hidden])) .slice .far {display:none}
+  .ink-controls .race .results:not([hidden]):has(>.slice:not([hidden])):has(>.news:not([hidden])):has(>.prize:not([hidden])) {
+    grid-template-rows:auto auto auto auto auto 1fr auto;
+    grid-template-areas:"head head" "clock slice" "stand slice" "prize slice" "who news" "say news" "foot foot";
+  }
   .ink-controls .race .results>.news {align-self:end}
   .ink-controls .race .news small {display:none}
   .ink-controls .race .news .signup {grid-template-columns:minmax(0,1fr)}
@@ -291,4 +327,5 @@
 }
 @media (max-height:300px) and (max-width:539px) {
   .ink-controls .race .results>.news {display:none}
+  .ink-controls .race .results>.prize {display:none}
 }

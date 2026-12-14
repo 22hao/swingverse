@@ -1,6 +1,8 @@
 // Assemble the scene pack: the sky and mural paintings plus the player's
-// compressed mesh, color map and walk, in a single binary resource.
-import {writeFile,mkdir} from 'node:fs/promises'
+// compressed mesh, color map and walk, in a single binary resource. Each
+// other person (out/scans/people/<id>.glb) gets a pack of their own, read
+// only when that person is chosen.
+import {writeFile,mkdir,readdir,rm} from 'node:fs/promises'
 import {NodeIO,Logger} from '@gltf-transform/core'
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions'
 import {dedup,meshopt,prune,resample} from '@gltf-transform/functions'
@@ -66,4 +68,27 @@ async function pack(){
   console.log('Scene',Math.round(pack.length/1024)+' KiB')
 }
 
+// A person: their mesh, skin weights and small color map on the player's
+// skeleton. No paintings and no walk: those stay in the scene pack.
+async function people(){
+  const names=(await readdir('out/scans/people').catch(()=>[])).filter(f=>/^[a-z]+\.glb$/.test(f)).sort()
+  await rm('out/people',{recursive:true,force:true})
+  await mkdir('out/people',{recursive:true})
+  for(const file of names){
+    const doc=await io.read('out/scans/people/'+file)
+    for(const animation of doc.getRoot().listAnimations())animation.dispose()
+    const {descriptor,bytes}=split(await encode(doc))
+    if(descriptor.meshes.length!==1||descriptor.skins?.length!==1||descriptor.images.length!==1||
+      descriptor.animations?.length||
+      !descriptor.extensionsRequired.includes('EXT_meshopt_compression'))throw Error('Unexpected person '+file)
+    const index=Buffer.from(JSON.stringify({paintings:[],descriptor}))
+    const header=Buffer.alloc(4)
+    header.writeUInt32LE(index.length)
+    const pack=Buffer.concat([header,index,bytes])
+    await writeFile('out/people/'+file.replace('.glb','.bin'),pack)
+    console.log(file.replace('.glb',''),Math.round(pack.length/1024)+' KiB')
+  }
+}
+
 await pack()
+await people()

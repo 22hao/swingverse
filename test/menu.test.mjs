@@ -131,7 +131,7 @@ test('the credit ends the card: the author, and the game\'s source beside it',()
   const line = html.slice(html.indexOf('class="credit"'))
   const links = [...line.matchAll(/<a ([^>]*)>([^<]+)<\/a>/g)].map(([,attrs,text])=>[attrs.match(/href="([^"]+)"/)[1],text,attrs])
   assert.deepEqual(links.map(([href,text])=>[href,text]),
-    [['https://x.com/earthtojake','Made by @earthtojake'],['https://github.com/earthtojake/swing','Code on GitHub']])
+    [['https://x.com/earthtojake','Made by @earthtojake'],['https://github.com/earthtojake/swingverse','Code on GitHub']])
   // Each opens apart from the game, without a hold on it.
   for (const [,,attrs] of links) assert.match(attrs,/target="_blank" rel="noopener"/)
   // The mark between them is not read out.

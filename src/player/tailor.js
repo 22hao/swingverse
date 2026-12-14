@@ -2,9 +2,10 @@ import {
   V, PI, TAU, sin, cos, abs, max, min, mix, smooth, sat, signed, ribbon,
   CLOTH, rng, JACKET, HOOD, PRINT, RIB, METAL, INK,
 } from './atelier.js'
+import { dusk } from './wardrobe.js'
 
-const blue = 0x21213f, river = 0x2a2c53, ink = 0x0c0b1a
-const red = 0xed3523, brick = 0x9f1a26, cream = 0xffe6ba, pool = 0x3cded3
+const blue = dusk.jacket, river = 0x2a2c53, ink = 0x0c0b1a
+const red = dusk.lining, brick = 0x9f1a26, cream = 0xffe6ba, pool = 0x3cded3
 const both = [-1, 1]
 const tone = (c, f) => (min(255, (c>>16)*f)<<16) | (min(255, (c>>8&255)*f)<<8) | min(255, (c&255)*f)
 const pin = (d,w) => max(0,1-abs(d/w))**2

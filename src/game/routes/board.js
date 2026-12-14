@@ -39,6 +39,13 @@ function write(key,value) {
   try { localStorage.setItem(key,JSON.stringify(value)) } catch { /* This page only. */ }
 }
 
+// This browser's best time on the boards, in hundredths, or null. Only read.
+export function ownBest() {
+  const m = read(mineKey)
+  const times = [m?.all?.time,m?.day?.time].filter(t=>Number.isSafeInteger(t) && t > 0)
+  return times.length ? Math.min(...times) : null
+}
+
 async function call(path,body) {
   const control = new AbortController()
   const timer = setTimeout(()=>control.abort(),15000)

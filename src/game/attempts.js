@@ -1,7 +1,8 @@
 // One anonymous record per race attempt: from the clock's start to the
 // finish, a restart or the moment the player stops. Only the checkpoints
-// reached, their times and how the attempt ended leave the game, never a
-// position, an input or a path through the city.
+// reached, their times, how the attempt ended and the look it was run in
+// (three short ids: the person, the outfit and the rope color, look.js)
+// leave the game, never a position, an input or a path through the city.
 //
 // The tracker only listens: it reads the race's news and clock and never
 // changes the game.
@@ -19,7 +20,7 @@ export const idleTime=60
 //   hidden   the page was hidden or closed
 // After idle or hidden the attempt waits. If play goes on in the same run, it
 // carries on under the same ID, and its next record replaces the first.
-export function attempts({uuid,send,ids,context,elapsed,running}){
+export function attempts({uuid,send,ids,context,elapsed,running,look=()=>({})}){
   let current=null,session=null,number=0
 
   // The IDs of the play session the attempt belongs to. A run starts by
@@ -48,7 +49,7 @@ export function attempts({uuid,send,ids,context,elapsed,running}){
       course:a.course,physics:a.physics,input:a.input,assist:+!!a.assist,tier:a.tier,
       number:a.number,veteran:+!!a.veteran,end,splits:a.splits.slice(),
       elapsed_cs:end==='finish'?last:Math.max(last,Math.round(clock*100)),
-      breaks:a.breaks,missed:a.missed},beacon)
+      breaks:a.breaks,missed:a.missed,...look()},beacon)
   }
 
   // Stop waiting: play went on, or the player chose how the attempt ends.
@@ -137,7 +138,8 @@ export function attempts({uuid,send,ids,context,elapsed,running}){
 // the same switch: only from the site named at build time (PLAY_ORIGIN).
 // `context` describes a new attempt: course and physics versions, input type,
 // camera assist, graphics tier, and whether this browser has finished before.
-export function raceAttempts(stats,race,context){
+// `look` gives the look at the moment each record is sent.
+export function raceAttempts(stats,race,context,look){
   if(!stats||!crypto.randomUUID)return null
   const current=!!__PLAY_ORIGIN__&&location.origin===__PLAY_ORIGIN__
   // The capture build sends too, for the race test to read.
@@ -152,7 +154,7 @@ export function raceAttempts(stats,race,context){
     fetch('/play/attempt',{method:'POST',headers:{'Content-Type':'application/json'},
       body,keepalive:true,credentials:'omit',referrerPolicy:'origin'}).catch(()=>{})
   }
-  const tracker=attempts({uuid:()=>crypto.randomUUID(),send,ids:stats.ids,context,
+  const tracker=attempts({uuid:()=>crypto.randomUUID(),send,ids:stats.ids,context,look,
     elapsed:()=>race.elapsed,running:()=>race.state==='run'})
   // Whatever happens here, the game and the race go on.
   const safe=f=>(...a)=>{try{f(...a)}catch{/* Keep playing. */}}

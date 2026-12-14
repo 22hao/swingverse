@@ -1,11 +1,12 @@
 import {Vector3} from 'three'
 import {beat} from './game/play.js'
 import {perf} from './perf.js'
+import {web} from './game/fiber/webs.js'
 
 // Only in the offline capture target. Replay the game's fixed input clock,
 // so slow readback never alters footing, swing timing, traffic or sound.
 export function study(ctx,game){
-  const {motor,actor,lens,state}=game
+  const {motor,lens,state}=game
   const {renderer,camera}=ctx
   let grip=false,jump=false
   function draw(frame={}){
@@ -13,6 +14,9 @@ export function study(ctx,game){
     if(frame.width&&frame.height)ctx.resize(frame.width,frame.height)
     if(paint!=null)state.paint=!!paint
     if(night!=null)state.night=!!night
+    // An outfit or rope color by id, to compare them on the same frame.
+    if(frame.outfit)game.actor.wear(frame.outfit)
+    if(frame.web)game.web(web(frame.web))
     if(reset){
       grip=jump=false
       game.reset(frame)
@@ -38,7 +42,7 @@ export function study(ctx,game){
     const {mode,move,anchor,age,hand,impact,tension,wall}=motor.action
     return {t:game.t,position:motor.position.toArray(),v:motor.velocity.toArray(),
       heading:motor.yaw,mode,move,anchor:anchor?.toArray(),age,hand,impact,tension,wall:wall?.toArray(),
-      eye:actor.eyes.toArray(),camera:camera.position.toArray(),yaw:lens.yaw,pitch:lens.pitch,
+      eye:game.actor.eyes.toArray(),camera:camera.position.toArray(),yaw:lens.yaw,pitch:lens.pitch,
       rise:lens.rise,arm:lens.arm,fov:camera.fov,frame:renderer.info.render.frame,
       calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,
       textures:renderer.info.memory.textures,reversed:camera.reversedDepth,mark:game.listen().mark,

@@ -25,6 +25,12 @@ CREATE TABLE IF NOT EXISTS race_attempts (
   since_ring_cs INTEGER NOT NULL,
   breaks INTEGER NOT NULL,
   missed INTEGER NOT NULL,
-  revision INTEGER NOT NULL
+  revision INTEGER NOT NULL,
+  -- The look the attempt was run in, as short ids (src/game/look.js); null
+  -- from a page loaded before they were sent. A database made before these
+  -- columns gets them from look.sql.
+  person TEXT,
+  outfit TEXT,
+  rope TEXT
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS race_attempt_days ON race_attempts(day);

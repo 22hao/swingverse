@@ -9,6 +9,7 @@ import { time } from './hud.js'
 import { check, reasons, suggest, tidy, longest, plain } from './names.js'
 import { shown, counted, outOf } from './board.js'
 import { form } from '../signup.js'
+import { css } from '../../player/wardrobe.js'
 
 const glyph = path => '<svg aria-hidden="true" viewBox="0 0 24 24">'+path+'</svg>'
 const marks = {
@@ -42,6 +43,7 @@ const markup = `
     </header>
     <div class="clock"><time></time></div>
     <div class="standing" role="status"><span class="place"></span><span class="versus"></span><span class="of"></span></div>
+    <p class="prize" role="status" hidden></p>
     <ol class="slice" aria-label="Around you on the board" hidden></ol>
     <form class="who" novalidate hidden>
       <span class="as">Racing as <b></b></span>
@@ -86,11 +88,11 @@ const waiting = 'Couldn’t reach the leaderboard. Your time is kept and goes on
 const today = ()=>new Date().toISOString().slice(0,10)
 const pause = ms=>new Promise(go=>setTimeout(go,ms))
 
-export function racePanel({host,board,view,device}) {
+export function racePanel({host,board,view,device,outfits}) {
   host.innerHTML = markup
   const get = q=>host.querySelector(q)
   const results = get('.results'), table = get('.board')
-  const clock = get('.clock time'), spot = get('.standing .place'), versus = get('.versus'), of = get('.standing .of')
+  const clock = get('.clock time'), spot = get('.standing .place'), versus = get('.versus'), of = get('.standing .of'), prize = get('.prize')
   const who = get('.who'), field = get('#race-name'), keep = who.querySelector('.keep'), change = who.querySelector('.change')
   const slice = get('.slice'), say = get('.say'), again = get('.again'), trophy = get('.trophy')
   const list = get('.list ol'), state = get('.list .state'), pinned = get('.mine'), scroller = get('.list')
@@ -241,8 +243,29 @@ export function racePanel({host,board,view,device}) {
     }
   }
 
-  function openResults(next) {
+  // A line for the outfits this run opened, if it opened any. The names
+  // open the Outfit panel.
+  function reward(sets) {
+    prize.hidden = !sets.length
+    prize.replaceChildren()
+    if (!sets.length) return
+    const mark = document.createElement('i')
+    mark.style.setProperty('--main',css(sets[0].jacket))
+    mark.style.setProperty('--accent',css(sets[0].lining))
+    const names = document.createElement(outfits ? 'button' : 'b')
+    names.textContent = sets.map(s=>s.name).join(' & ')
+    if (outfits) {
+      names.type = 'button'
+      names.className = 'wear'
+      names.setAttribute('aria-haspopup','dialog')
+      names.onclick = () => outfits()
+    }
+    prize.append(mark,(sets.length > 1 ? 'New outfits unlocked: ' : 'New outfit unlocked: '),names)
+  }
+
+  function openResults(next,sets=[]) {
     result = next
+    reward(sets)
     board.keep(result)
     refused = false
     opened = performance.now()

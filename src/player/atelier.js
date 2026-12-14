@@ -44,6 +44,10 @@ export function cuttingTable(asset) {
   const pos = [], norm = [], idx = [], ir = [], wt = [], pigment = [], uv = [], brush = []
   const hasNormal = []
   const seams = []
+  // The part of the figure each vertex belongs to, for recolouring (wardrobe.js).
+  const parts = []
+  let part = 0
+  const wear = which => { part = which }
   function put(p, bindTo, colour, group = CLOTH, st = [0,0], extra = [0,0], normal = null) {
     p = point(p)
     const id = pos.length/3
@@ -58,6 +62,7 @@ export function cuttingTable(asset) {
       }
     }
     pigment.push((colour>>16)/255, (colour>>8 & 255)/255, (colour & 255)/255, group)
+    parts.push(part)
     uv.push(...st)
     brush.push(extra[0], extra[1], extra[2]??0, extra[3]??0)
     if(normal) hasNormal.push([id,normal])
@@ -97,7 +102,8 @@ export function cuttingTable(asset) {
   }
 
   // Parallel-transported strips keep cords, piping and flyaway hairs from
-  // flipping where the path crosses the zenith.
+  // flipping where the path crosses the zenith. The colour may change along
+  // the cord: `col(p, v, j)`, with v from 0 at its start to 1 at its end.
   function cord(points,width,weights,col,group = CLOTH,{n=6,axis,flat=1,extra}={}) {
     const path = points.map(point)
     let right = axis ? axis.clone() : null
@@ -112,7 +118,8 @@ export function cuttingTable(asset) {
       }
       const p = path[j].clone().addScaledVector(right,w*sin(TAU*u)).addScaledVector(front,w*flat*cos(TAU*u))
       const skin = typeof weights==='function' ? weights(p,v,j) : weights
-      return put(p,skin,col,group,[u,v],typeof extra==='function'?extra(p,v,j):extra)
+      const tint = typeof col==='function' ? col(p,v,j) : col
+      return put(p,skin,tint,group,[u,v],typeof extra==='function'?extra(p,v,j):extra)
     },{closed:true})
   }
 
@@ -138,6 +145,7 @@ export function cuttingTable(asset) {
     for(const [id,p] of hasNormal) normal.setXYZ(id,p.x,p.y,p.z)
     const skin = new T.SkinnedMesh(geometry,material)
     skin.name = 'Rook'
+    skin.userData.parts = Uint8Array.from(parts)
     skin.frustumCulled = false
     skin.bind(new T.Skeleton(bones,inverses),new T.Matrix4())
     source.removeFromParent()
@@ -145,5 +153,8 @@ export function cuttingTable(asset) {
     return skin
   }
 
-  return {source,bones,index,bind,joint,vertex,put,tri,panel,ellipsoid,cord,finish}
+  // Every point cut so far, in millimetres: what later pieces must clear.
+  const cut = () => Array.from({length:pos.length/3},(_,i) => V(pos[3*i],pos[3*i+1],pos[3*i+2]).multiplyScalar(1000))
+
+  return {source,bones,index,bind,joint,vertex,put,tri,panel,ellipsoid,cord,wear,finish,cut}
 }

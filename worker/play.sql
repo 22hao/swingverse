@@ -24,7 +24,13 @@ CREATE TABLE IF NOT EXISTS play_sessions (
   air_ms INTEGER NOT NULL,
   climb_ms INTEGER NOT NULL,
   swim_ms INTEGER NOT NULL,
-  shares INTEGER NOT NULL DEFAULT 0
+  shares INTEGER NOT NULL DEFAULT 0,
+  -- The look last played in, as short ids (src/game/look.js); null from a
+  -- page loaded before they were sent. A database made before these columns
+  -- gets them from look.sql.
+  person TEXT,
+  outfit TEXT,
+  rope TEXT
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS play_days ON play_sessions(day);
 -- The count of who is playing now reads only the last moments' rows.

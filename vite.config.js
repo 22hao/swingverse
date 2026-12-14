@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { framed, fullGame } from './src/card.js'
@@ -9,7 +9,7 @@ import { framed, fullGame } from './src/card.js'
 // change `origin` in a fork.
 const site={
   origin:'https://swing.earthtojake.com',
-  title:'swing city',
+  title:'swingverse',
   description:'Swing between towers through a painted city at sunset. Free in your browser: explore, or race the clock.',
   image:'share/card.jpg',
   imageAlt:'Rook swings on a line over a painted city at sunset, the sun low above the river and its bridge.',
@@ -86,7 +86,7 @@ async function icons(out){
   writeFileSync(out+'/apple-touch-icon.png',await draw(180))
   for(const size of [192,512])writeFileSync(out+`/icon-${size}.png`,await draw(size))
   writeFileSync(out+'/manifest.webmanifest',JSON.stringify({
-    name:site.title,short_name:'swing',start_url:'/',display:'standalone',
+    name:site.title,short_name:'swingverse',start_url:'/',display:'standalone',
     background_color:site.color,theme_color:site.color,
     icons:[
       {src:'/icon-192.png',sizes:'192x192',type:'image/png'},
@@ -179,12 +179,20 @@ export default defineConfig(({command,mode})=>{
   if(['rooftops','crossings'].some(name=>!existsSync('out/sound/'+name+'.mp3'))){
     throw Error('Run npm run sound to prepare the audio.')
   }
-  const pack=readFileSync('out/pack.bin')
-  const slug=hash(pack).slice(0,16)
-  const parts=[], step=4*1024*1024
-  for(let offset=0;offset<pack.length;offset+=step){
-    parts.push({url:'./scene/'+slug+'-'+parts.length,offset,length:Math.min(step,pack.length-offset)})
+  // Each pack is served in blocks named by its hash: the scene, and one
+  // per person besides Rook, fetched only when that person is chosen.
+  const step=4*1024*1024, blocks=[]
+  function split(pack){
+    const slug=hash(pack).slice(0,16), parts=[]
+    for(let offset=0;offset<pack.length;offset+=step){
+      parts.push({url:'./scene/'+slug+'-'+parts.length,offset,length:Math.min(step,pack.length-offset)})
+    }
+    blocks.push([pack,parts])
+    return parts
   }
+  const parts=split(readFileSync('out/pack.bin'))
+  const people=Object.fromEntries((existsSync('out/people') ? readdirSync('out/people') : [])
+    .filter(f=>f.endsWith('.bin')).sort().map(f=>[f.slice(0,-4),split(readFileSync('out/people/'+f))]))
   const card=readFileSync(site.image)
   const version=hash(card).slice(0,10)
   return {
@@ -192,7 +200,7 @@ export default defineConfig(({command,mode})=>{
     envDir:false,
     publicDir:false,
     define:{
-      __SCENE_PARTS__:JSON.stringify(parts),__CAPTURE__:capture,__EDGE__:!capture,
+      __SCENE_PARTS__:JSON.stringify(parts),__PEOPLE__:JSON.stringify(people),__CAPTURE__:capture,__EDGE__:!capture,
       // Where the game lives and what it is called, for the race's share card.
       __SITE__:JSON.stringify({origin:site.origin,title:site.title}),
       // Origin allowed to report play counts, e.g. https://example.com. Empty disables it.
@@ -203,7 +211,9 @@ export default defineConfig(({command,mode})=>{
       __SIGNUP__:signup,
       __SIGNUP_URL__:JSON.stringify(signup?process.env.SIGNUP_URL||'https://api.earthtojake.com/subscribe':'')
     },
-    build:{target:'es2022',outDir:'out/'+target,chunkSizeWarningLimit:6000},
+    // The people's portraits stay files, fetched when the Character panel shows them.
+    build:{target:'es2022',outDir:'out/'+target,chunkSizeWarningLimit:6000,
+      assetsInlineLimit:file=>file.includes('/art/people/') ? false : undefined},
     plugins:[{
       name:'share',
       transformIndexHtml:html=>html.replace(/<title>[^<]*<\/title>/,
@@ -217,7 +227,7 @@ export default defineConfig(({command,mode})=>{
       name:'scene-blocks',
       async writeBundle({dir:out}){
         mkdirSync(out+'/scene',{recursive:true})
-        for(const {url,offset,length} of parts){
+        for(const [pack,parts] of blocks)for(const {url,offset,length} of parts){
           writeFileSync(out+'/'+url,pack.subarray(offset,offset+length))
         }
       }
