@@ -331,13 +331,13 @@ async function desktop(){
   log('Leaving the course returned to free roam')
   // The attempt is recorded as the race calls it off: three checkpoints, then
   // strayed. Only its splits, how it ended and the look it was run in (Rook,
-  // in his own outfit, with the white rope), under this browser's IDs.
+  // in his own outfit, with the blue rope), under this browser's IDs.
   const strayed=await sentAttempts(1)
   assert.equal(strayed.status,204)
   assert.equal(strayed.type,'fetch')
   assert.deepEqual(Object.keys(strayed.body).sort(),['assist','attempt','breaks','course','elapsed_cs','end','input',
     'missed','number','outfit','person','physics','player','revision','rope','session','splits','tier','version','veteran'])
-  assert.deepEqual([strayed.body.person,strayed.body.outfit,strayed.body.rope],['rook','dusk','white'])
+  assert.deepEqual([strayed.body.person,strayed.body.outfit,strayed.body.rope],['rook','tide','blue'])
   assert.deepEqual([strayed.body.end,strayed.body.splits.length,strayed.body.number,strayed.body.input,strayed.body.veteran,
     strayed.body.course,strayed.body.revision],['strayed',3,1,'keyboard',0,version,1])
   assert(strayed.body.elapsed_cs-strayed.body.splits[2]>=350,'Strayed only after the stray time')

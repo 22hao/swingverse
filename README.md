@@ -1,12 +1,12 @@
 # swingverse
 
-**[Play it in your browser: swing.earthtojake.com](https://swing.earthtojake.com/)**
+**[Play it in your browser: swingverse.app](https://swingverse.app/)**
 
 An open-world, third-person rope-swinging game in a painterly Brooklyn at dusk. Swing between towers, dive down avenues, climb walls, ride the trains, ferries and aerial tram, and race the clock from the summit through checkpoints of light, round the city and across the bridge. The whole city is built in code and painted by custom shaders in Three.js.
 
-[![Leaping off a Brooklyn rooftop at sunset](docs/screenshot.jpg)](https://swing.earthtojake.com/)
+[![Leaping off a Brooklyn rooftop at sunset](docs/screenshot.jpg)](https://swingverse.app/)
 
-[![Swinging through the city](docs/preview.webp)](https://swing.earthtojake.com/)
+[![Swinging through the city](docs/preview.webp)](https://swingverse.app/)
 
 [Watch the 30-second trailer](https://x.com/earthtojake/status/2131870709098107222)
 

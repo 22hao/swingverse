@@ -8,7 +8,7 @@ import { framed, fullGame } from './src/card.js'
 // HTML and need absolute URLs, so the page head is written for one address:
 // change `origin` in a fork.
 const site={
-  origin:'https://swing.earthtojake.com',
+  origin:'https://swingverse.app',
   title:'swingverse',
   description:'Swing between towers through a painted city at sunset. Free in your browser: explore, or race the clock.',
   image:'share/card.jpg',

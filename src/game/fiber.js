@@ -1,7 +1,7 @@
 import { Vector3, MathUtils } from 'three'
 import { createNib } from './fiber/nib.js'
 import { createMarks } from './fiber/marks.js'
-import { white as plain } from './fiber/webs.js'
+import { plain } from './fiber/webs.js'
 
 const {PI, sin, cos, abs, min, max, exp} = Math
 const V=()=>new Vector3()
