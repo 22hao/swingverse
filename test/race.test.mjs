@@ -138,7 +138,8 @@ test('ranks count faster entries, the top is capped at fifty and ties keep their
   for(let i=0;i<54;i++){
     const r=await run(uuid(),'Player '+i,5000+(i>>1)*10)
     assert.equal(r.status,200)
-    assert.equal(r.data.rank.day,(i>>1)*2+1)
+    // A tie goes after the time set first, as the list orders it.
+    assert.equal(r.data.rank.day,i+1)
     skip(1000)
   }
   const mine=await run(uuid(),'Late',9000)
@@ -150,6 +151,88 @@ test('ranks count faster entries, the top is capped at fifty and ties keep their
   assert.equal(data.boards.all.rank,13)
   assert.equal((await board('&mine=1,x')).status,400)
   assert.equal((await board('')).data.boards.day.rank,null)
+})
+
+test('the board shows each name once, at its best time, and ranks count names',async()=>{
+  const {run,board,skip,sql}=site()
+  const a=uuid(),b=uuid()
+  // One name from two browsers: one row, the better time.
+  let r=await run(a,'KESTREL',6073)
+  skip(10000)
+  r=await run(b,'KESTREL',6202)
+  assert.equal(r.status,200)
+  // The slower browser is told its name's time and place, in the same shape as ever.
+  assert.deepEqual(r.data,{name:'KESTREL',day:'2026-12-12',best:{day:6073,all:6073},rank:{day:1,all:1}})
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM race_times WHERE board='all'").get().n,2)
+  let {data}=await board()
+  assert.deepEqual(data.boards.all.rows,[{name:'KESTREL',time:6073,date:'2026-12-12'}])
+  assert.deepEqual(data.boards.day.rows,data.boards.all.rows)
+  // Case, spaces, `_` and `-` do not make another name.
+  skip(10000)
+  r=await run(uuid(),'Kes Trel',5900)
+  assert.deepEqual([r.data.best.all,r.data.rank.all],[5900,1])
+  skip(10000)
+  await run(uuid(),'kes_tr-el',6500)
+  skip(10000)
+  r=await run(uuid(),'Wren',6000)
+  // Five rows, two names: Wren is second, not fourth.
+  assert.deepEqual(r.data.rank,{day:2,all:2})
+  ;({data}=await board('&mine=0,6000'))
+  assert.deepEqual(data.boards.all.rows.map(r=>[r.name,r.time]),[['Kes Trel',5900],['Wren',6000]])
+  assert.equal(data.boards.all.rank,2)
+  // A browser behind its own name keeps the name's place.
+  skip(10000)
+  r=await run(a,'KESTREL',6050)
+  assert.deepEqual([r.data.best.all,r.data.rank.all],[5900,1])
+  assert.deepEqual(summit((await board()).data),['Record','0:59.00','Kes Trel'])
+})
+
+test('a hidden row leaves its name\'s other rows, and a tie goes to the time set first',async()=>{
+  const {run,board,skip,sql}=site()
+  const a=uuid(),b=uuid(),c=uuid()
+  await run(a,'Rook',4000)
+  skip(10000)
+  await run(b,'rook',4500)
+  skip(10000)
+  await run(c,'Wren',4200)
+  sql.prepare('UPDATE race_times SET hidden=1 WHERE player_id=?').run(await digest(a))
+  let {data}=await board()
+  assert.deepEqual(data.boards.all.rows.map(r=>[r.name,r.time]),[['Wren',4200],['rook',4500]])
+  // The hidden browser is still told a place among the names that show.
+  skip(10000)
+  let r=await run(a,'Rook',4100)
+  assert.deepEqual([r.data.best.all,r.data.rank.all],[4000,1])
+  skip(10000)
+  r=await run(b,'rook',4400)
+  assert.deepEqual([r.data.best.all,r.data.rank.all],[4400,2])
+  // Two browsers on the same time: the one that set it first, and its spelling.
+  skip(10000)
+  await run(uuid(),'Sky Heron',3900)
+  skip(10000)
+  r=await run(uuid(),'skyheron',3900)
+  assert.deepEqual([r.data.best.all,r.data.rank.all],[3900,1])
+  ;({data}=await board())
+  assert.deepEqual(data.boards.all.rows.map(r=>[r.name,r.time]),[['Sky Heron',3900],['Wren',4200],['rook',4400]])
+  // A different name on the same time goes after the one set first.
+  skip(10000)
+  r=await run(uuid(),'Late Heron',3900)
+  assert.deepEqual(r.data.rank,{day:2,all:2})
+  assert.deepEqual((await board()).data.boards.all.rows.map(r=>r.name),['Sky Heron','Late Heron','Wren','rook'])
+})
+
+test('the list is fifty names however many browsers share them, and a time beyond it counts names',async()=>{
+  const {db,sql}=database()
+  const add=(id,name,time)=>sql.prepare(`INSERT INTO race_times (route,board,player_id,name,time_cs,splits,input_type,run,set_at,changed_at)
+    VALUES (?,'all',?,?,?,'[]','touch','r',?,?)`).run(version,id,name,time,noon/1000,noon/1000)
+  // Sixty names, each from three browsers.
+  for(let i=0;i<60;i++)for(let j=0;j<3;j++)add('p'+i+'-'+j,['Player '+i,'player'+i,'PLAYER_'+i][j],3000+i*10+j)
+  const response=await race(new Request(origin+'/race/board?route='+version+'&mine=0,3555'),{PLAY:db},noon)
+  const {boards:{all}}=await response.json()
+  assert.equal(all.rows.length,50)
+  assert.deepEqual(all.rows.slice(0,2).map(r=>[r.name,r.time]),[['Player 0',3000],['Player 1',3010]])
+  assert.equal(new Set(all.rows.map(r=>plain(r.name))).size,50)
+  // Players 0 to 55 have a time under 35.55 s, on 168 rows.
+  assert.equal(all.rank,57)
 })
 
 test('hidden entries and banned names or browsers never show',async()=>{

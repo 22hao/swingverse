@@ -4,7 +4,7 @@ import './race.css'
 import { icon, credit } from '../input/ink.js'
 import { title, legs } from './course.js'
 import { time, gap } from './hud.js'
-import { check, reasons, suggest, tidy, longest } from './names.js'
+import { check, reasons, suggest, tidy, longest, plain } from './names.js'
 import { picture, blob, send, copy, save, post } from './share.js'
 import { shown } from './board.js'
 
@@ -147,12 +147,17 @@ export function racePanel({host,board,view,device,frame,shared}) {
     const rows = (given?.rows || []).slice()
     const full = rows.length >= 50
     const own = board.own[name], mine = board.name
+    let time = own && mine ? own.time : undefined, when = own?.date, would = false, spelled = mine
+    // The list holds each name once, as plain() reads it. The player's row
+    // is their name's row: another browser under the same name may hold it
+    // with a better time, and then it stays as it is, marked as theirs.
     if (own && mine) {
-      let i = rows.findIndex(r=>r.name === mine && r.time === own.time)
-      if (i < 0) i = rows.findIndex(r=>r.name === mine && r.time > own.time)
-      if (i >= 0) rows.splice(i,1)
+      const i = rows.findIndex(r=>plain(r.name) === plain(mine))
+      if (i >= 0) {
+        const [r] = rows.splice(i,1)
+        if (r.time < time) { time = r.time; when = r.date; spelled = r.name }
+      }
     }
-    let time = own && mine ? own.time : undefined, when = own?.date, would = false
     if (forRun && !forRun.sent && board.available && board.status !== 'stale' && !(time <= forRun.time)) {
       time = forRun.time
       when = today()
@@ -164,7 +169,7 @@ export function racePanel({host,board,view,device,frame,shared}) {
     let rank = at+1
     if (full && at >= rows.length) rank = would ? null : given?.rank ?? own?.rank ?? null
     const typedName = check(field.value).name
-    rows.splice(at,0,{name:would ? typedName || mine || 'You' : mine,time,date:when,would})
+    rows.splice(at,0,{name:would ? typedName || mine || 'You' : spelled,time,date:when,would})
     return {rows,at,rank}
   }
 

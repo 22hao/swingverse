@@ -84,11 +84,29 @@ export function plausible(splits){
   return last>=fastestRun&&last<=slowest
 }
 
-const board=(db,name,limit=rows)=>db.prepare(`SELECT name,time_cs AS time,set_at AS at FROM race_times
-  WHERE route=? AND board=? AND hidden=0 ORDER BY time_cs,set_at LIMIT ?`).bind(version,name,limit).all()
-// Count only as far as the board is worth counting on a busy day.
+// The board shows each name once. Names that differ only in case, spaces,
+// `_` or `-` are one name, read as plain() reads them: every stored name has
+// been through check(), which folds accents and leaves only ASCII letters,
+// digits, space, `_` and `-`, so SQLite's lower() and three replace() calls
+// give the same key as plain(). A name's row is its best visible time, the
+// earliest set first on a tie, under that row's spelling.
+const same="lower(replace(replace(replace(name,' ',''),'_',''),'-',''))"
+const board=(db,name,limit=rows)=>db.prepare(`SELECT name,time,at FROM (SELECT name,time_cs AS time,set_at AS at,
+  ${same} AS who,ROW_NUMBER() OVER (PARTITION BY ${same} ORDER BY time_cs,set_at,player_id) AS n
+  FROM race_times WHERE route=? AND board=? AND hidden=0) WHERE n=1 ORDER BY time,at,who LIMIT ?`).bind(version,name,limit).all()
+// The names with a faster time. Count only as far as the board is worth
+// counting on a busy day.
 const ahead=(db,name,time)=>db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM race_times
-  WHERE route=? AND board=? AND hidden=0 AND time_cs<? LIMIT ?)`).bind(version,name,time,deep).first()
+  WHERE route=? AND board=? AND hidden=0 AND time_cs<? GROUP BY ${same} LIMIT ?)`).bind(version,name,time,deep).first()
+// Where a player's name stands after a run: the name's row is the best of
+// this browser's own row, shown or hidden, and the name's visible rows, and
+// its rank counts the names listed above it, so it is the row's place in
+// the list.
+const stands=(db,name,player,key)=>db.prepare(`WITH best AS (SELECT time_cs AS t,set_at AS s FROM race_times
+  WHERE route=? AND board=? AND (player_id=? OR hidden=0 AND ${same}=?) ORDER BY time_cs,set_at LIMIT 1)
+  SELECT t AS time,(SELECT COUNT(*) FROM (SELECT 1 FROM race_times WHERE route=? AND board=? AND hidden=0
+    AND ${same}<>? AND (time_cs<t OR time_cs=t AND (set_at<s OR set_at=s AND ${same}<?)) GROUP BY ${same} LIMIT ?)) AS n
+  FROM best`).bind(version,name,player,key,version,name,key,key,deep).first()
 const place=n=>n>=deep?null:n+1
 
 async function read(request,db,now,cache){
@@ -173,9 +191,12 @@ async function submit(p,db,now,limiter){
   // Clear a few old daily boards on a browser's first time of the day.
   if(!old[today])await db.prepare(`DELETE FROM race_times WHERE board<? AND rowid IN
     (SELECT rowid FROM race_times WHERE board<? LIMIT 200)`).bind(date(now-keep*day),date(now-keep*day)).run().catch(()=>{})
-  const best={day:Math.min(time,old[today]?.time_cs??Infinity),all:Math.min(time,old.all?.time_cs??Infinity)}
-  const [dayRank,allRank]=await Promise.all([ahead(db,today,best.day),ahead(db,'all',best.all)])
-  return json(200,{name:named.name,day:today,best,rank:{day:place(dayRank.n),all:place(allRank.n)}})
+  // The best and the rank are the name's, as the board shows it: under a
+  // name another browser holds with a better time, that time and its place.
+  const key=plain(named.name)
+  const [daily,ever]=await Promise.all([stands(db,today,player,key),stands(db,'all',player,key)])
+  const best={day:daily?.time??Math.min(time,old[today]?.time_cs??Infinity),all:ever?.time??Math.min(time,old.all?.time_cs??Infinity)}
+  return json(200,{name:named.name,day:today,best,rank:{day:place(daily?.n??0),all:place(ever?.n??0)}})
 }
 
 async function rename(p,db,now,limiter){

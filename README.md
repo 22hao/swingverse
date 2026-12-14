@@ -164,12 +164,14 @@ To try it locally, `npm run preview -- --board` keeps a board in memory until th
 
 **What is stored.** One row per browser, per course version and per board: the name the player typed, the time and its splits, the input type (keyboard, touch or gamepad) and a hash of a random browser ID. The name is the only identifying thing stored. There are no accounts, network addresses or paths through the city. Nothing about a run leaves the browser until the player presses Submit, whatever the Stats setting. Daily boards older than five weeks are deleted as players arrive.
 
+**One row per name.** A board shows each name once: names that differ only in case, spaces, `_` or `-` are one name, so one player on two browsers, or two players who chose the same name, share a row. It holds the best visible time set under the name, the earlier one on a tie, spelled as that row is. A rank counts the names ahead, so the rank on the results card is the row's place on the board. Nothing is merged in the database: every browser keeps its own row, and hiding one leaves the name's other rows on the board.
+
 **Checks.** The Worker trusts nothing the game says: names are 3 to 12 letters, digits, spaces, `_` or `-`, folded to ASCII, with no links and no word from a short list ([`words.js`](src/game/routes/words.js)), read through case, accents, repeated letters, digits and symbols for letters, separators and camelCase ([`names.js`](src/game/routes/names.js)). Slurs are refused anywhere in a name, ordinary swear words only as a word of their own, so Scunthorpe and Dickens stay. The game runs the same check as the player types and asks for another name; a refused name keeps the run, to send again under a new one. A run must pass every checkpoint in order, with no split and no total faster than the course allows and under an hour, and is accepted once, on a signed ticket the game asks for on Submit, and not within seconds of the browser's last entry. The run's own clock is what is checked, so a slow phone, a long wait on the summit or a run sent minutes after it ended all count. If the board can't be reached at the finish, the card keeps the run and the name, says so, and sends them when the board is back while the page is open.
 
-**Moderation.** Hide a name from both boards at once:
+**Moderation.** Hide a name from both boards at once, in every spelling the boards count as the same name (lower case without spaces, `_` or `-`):
 
 ```sh
-npx wrangler d1 execute swing-play --remote --command "UPDATE race_times SET hidden=1 WHERE name='Some Name'"
+npx wrangler d1 execute swing-play --remote --command "UPDATE race_times SET hidden=1 WHERE lower(replace(replace(replace(name,' ',''),'_',''),'-',''))='somename'"
 ```
 
 A browser with a hidden row stays hidden under any new name. To refuse a name from now on, add it in lower case without spaces, `_` or `-` (lookalikes with digits for letters are refused too); to refuse a browser, add its hashed ID:
