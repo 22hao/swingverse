@@ -1,5 +1,5 @@
 import { Box3, Frustum, Matrix4, Vector3 } from 'three'
-import { keep } from '../../render/keep.js'
+import { keep, resend } from '../../render/keep.js'
 
 // Keep the original triangle order, including the depth-sorted cable drawing.
 // Positions are read once, before the shadow bake can release them.
@@ -22,7 +22,7 @@ function parts(geometry,wire) {
       if(kind>=2)radius*=4*Math.SQRT2
       pad=Math.max(pad,radius)
     }
-    chunks.push({start,end,box:box.expandByScalar(pad+.04),moving,show:true})
+    chunks.push({start,end,box:box.expandByScalar(pad+.04),moving,show:true,before:null})
   }
   return chunks
 }
@@ -58,8 +58,12 @@ export function watch(ctx,mesh) {
       if(c.show!==show){c.show=show;changed=true}
     }
     if(!changed)return
-    let start=0,count=0
+    // What comes before the first chunk shown or hidden since the last
+    // rewrite stays where it was on the card.
+    let start=0,count=0,first=Infinity
     for(const c of chunks){
+      if(c.show!==c.before&&first===Infinity)first=count+c.start-start
+      c.before=c.show
       if(c.show)continue
       if(start<c.start){
         out.set(source.subarray(start,c.start),count)
@@ -72,11 +76,7 @@ export function watch(ctx,mesh) {
       count+=source.length-start
     }
     g.setDrawRange(0,count)
-    index.clearUpdateRanges()
-    if(count){
-      index.addUpdateRange(0,count)
-      index.needsUpdate=true
-    }
+    if(count>first)resend(index,first,count)
   })
   return mesh
 }

@@ -384,8 +384,9 @@ export function livePill({open, read = ask, page = document} = {}) {
 
 // The city switcher (styled above): the city's name, which opens to the
 // two cities. Choosing the other one loads it, which ends a run under way;
-// the choice is kept as the player's last city. `show(allowed)` as for the
-// count: while the HUD is up and play is not paused.
+// the choice is kept as the player's last city. `show(allowed)`: while the
+// HUD is up, in play and on the pause card, where the menu keeps it in
+// reach (main.js).
 const caret = '<svg viewBox="0 0 11 8" aria-hidden="true"><path d="M0 0h11L5.5 8z"/></svg>'
 const tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2.6 12.6 2.3-2.2 4.6 4.5L19.4 4l2.2 2.3L9.6 19.8z"/></svg>'
 

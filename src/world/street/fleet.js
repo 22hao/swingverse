@@ -277,16 +277,20 @@ export function traffic(borough=false) {
 }
 
 // The poses of the queues on these paths at a time: each queue takes a
-// signal cycle a block, from one stop to the next.
+// signal cycle a block, from one stop to the next. near, from
+// positions.narrow(), narrows a caller's search round one place.
 export function drive(paths) {
-  return function positions(out,time,meters,speed,motion,around,radius=120,active) {
+  function positions(out,time,meters,speed,motion,around,radius=120,active,near) {
     if(active) active.length=0
     const step=Math.floor(time/30), elapsed=time-step*30
-    for (const path of paths) {
+    const listed=around && near && Number.isFinite(around.x+around.z) ? near(around,radius,step) : null
+    for (let p=0;p<paths.length;p++) {
+      const path=paths[p]
       if(around && Math.abs((path.side?around.z:around.x)-path.center)>radius+(path.side?3:47)) continue
       const {stops,bounds,groups}=path
-      for (let i=0;i<groups.length;i++) {
-        const {n,line,delay,pace:cruise}=groups[i]
+      const only=listed?.[p], count=only ? only.length : groups.length
+      for (let k=0;k<count;k++) {
+        const {n,line,delay,pace:cruise}=groups[only ? only[k] : k]
         // Test the next or previous green as well since the clock of
         // a junction can be advanced relative to grid time.
         let j=mod(step+n,stops.length-1)
@@ -331,6 +335,61 @@ export function drive(paths) {
         }
       }
     }
+  }
+  positions.narrow=()=>narrow(paths)
+  return positions
+}
+
+// A caller that asks about much the same place call after call (the
+// player's colliders, every physics step) need not look at every queue in
+// the city each time. Once, this lists the stretches whose queue could come
+// within radius of anywhere up to NARROW metres from the place asked about;
+// until the caller has moved that far, a call looks only at the queues that
+// can be on those stretches in this signal cycle. A queue is on the stretch
+// step+n or the one either side of it (positions), so every queue the full
+// search keeps is looked at, in the same order: the poses come out the same.
+const NARROW=24
+function narrow(paths) {
+  // Each path's queues by n, over its stretches.
+  const by=paths.map(path=>{
+    const count=path.stops.length-1, queues=new Map()
+    path.groups.forEach((group,i)=>{
+      const k=mod(group.n,count)
+      if(queues.has(k)) queues.get(k).push(i)
+      else queues.set(k,[i])
+    })
+    return {count,queues}
+  })
+  const stretches=paths.map(()=>[]), lists=paths.map(()=>[])
+  let x=NaN,z=NaN,reach=NaN,cycle=NaN
+  return function near(around,radius,step) {
+    if(radius!==reach || (around.x-x)**2+(around.z-z)**2>NARROW*NARROW) {
+      x=around.x;z=around.z;reach=radius;cycle=NaN
+      for(let p=0;p<paths.length;p++) {
+        const {bounds}=paths[p], list=stretches[p]
+        list.length=0
+        for(let j=0;j<by[p].count;j++) {
+          const dx=bounds[4*j]-x, dz=bounds[4*j+1]-z, r=radius+bounds[4*j+2]+NARROW+1
+          if(dx*dx+dz*dz<=r*r) list.push(j)
+        }
+      }
+    }
+    if(step!==cycle) {
+      cycle=step
+      for(let p=0;p<paths.length;p++) {
+        const list=lists[p], {count,queues}=by[p]
+        list.length=0
+        for(const j of stretches[p]) for(let a=-1;a<=1;a++) {
+          const found=queues.get(mod(j-step-a,count))
+          if(found) for(const i of found) list.push(i)
+        }
+        list.sort((a,b)=>a-b)
+        let kept=0
+        for(let i=0;i<list.length;i++) if(!kept || list[i]!==list[kept-1]) list[kept++]=list[i]
+        list.length=kept
+      }
+    }
+    return lists
   }
 }
 
@@ -415,8 +474,9 @@ function colliders(cars,positions,sizes=dimensions,profiles=cabins) {
     top[i]=body(boxes.length,(h+hood)/2,w,h-hood,d)
     boxes.push(top[i])
   }
+  const near=positions.narrow?.()
   return function at(t,position,radius=120) {
-    positions(current,t,null,speed,null,position,radius,position?ids:null)
+    positions(current,t,null,speed,null,position,radius,position?ids:null,near)
     const count=position?ids.length:moving
     nearby.length=0
     for (let k=0;k<count;k++) {

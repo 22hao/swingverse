@@ -194,11 +194,19 @@ function realtime(ctx,game,wardrobe){
     if(board.available&&!panel.showing)actions.leaderboard()
   }})
   // Which city, and the way to the other. This one is the player's last.
+  // It stays in reach on the pause card: the menu keeps it above its
+  // backdrop, and Escape or B closes its list before they resume.
   const switcher=citySwitch()
+  ui.menu.keep(switcher.node,()=>{
+    if(!switcher.node.classList.contains('open'))return false
+    switcher.open(false)
+    return true
+  })
   if(!proof)remember()
 
   let prev=performance.now(),lastStep=prev,pending=0,refresh=false,resize=false,moved=false
-  const pace=gfx.pace(ctx.renderer,()=>{resize=true})
+  // A streamed city is arriving while it has tiles or layers on their way in.
+  const pace=gfx.pace(ctx.renderer,()=>{resize=true},()=>ctx.island?.pending>0)
 
   function fit(){
     const {clientWidth:w,clientHeight:h}=canvas
@@ -249,6 +257,9 @@ function realtime(ctx,game,wardrobe){
     if(lost)return
     requestAnimationFrame(paint)
     if(document.hidden)return
+    // The city's name shows in play and on the pause card, which draws no
+    // frames, so it is asked here, before a paused frame returns.
+    switcher.show(!ui.hide&&(!state.paused||ui.menu.card))
     // A queued callback may predate a reset or resume.
     now=Math.max(now,prev)
     const elapsed=(now-prev)*.001
@@ -308,7 +319,6 @@ function realtime(ctx,game,wardrobe){
     const drawing=perf.now()
     game.render(n*beat,ui.hide)
     playing.show(!state.paused&&!ui.hide)
-    switcher.show(!state.paused&&!ui.hide)
     frame.render=perf.now()-drawing
     if(n){
       // The governor sees the wall time between drawn frames and how much

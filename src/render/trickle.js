@@ -5,11 +5,25 @@ import {isKept} from './keep.js'
 // first frame draws it all at once. A phone that takes the whole island's
 // buffers and atlases in one frame holds every source, its own copy and
 // the card's at the same moment; a batch at a time, each source can be let
-// go (release) before the next lands. Each batch is drawn, hidden or not,
-// into a single pixel, as the stage's own upload does for the rest.
+// go (release) before the next lands. Nothing is drawn while it is sent:
+// the scene's own materials read the sun's shadow maps, which are only
+// made after it, and the card refuses a draw that reads one too soon.
 const drawable = o => (o.isMesh || o.isLine || o.isPoints) && o.geometry && o.material
 
-function weight(o,seen) {
+// The pictures a material reads: a built-in material's own maps, and a
+// shader's uniforms that its source names. One that no shader reads stays
+// off the card, as it would if the material were drawn.
+function pictures(m) {
+  let found = Object.values(m)
+  if (m.isShaderMaterial) {
+    const source = m.vertexShader+'\n'+m.fragmentShader
+    found = Object.entries(m.uniforms ?? {}).filter(([name]) => new RegExp('\\b'+name+'\\b').test(source))
+      .flatMap(([,u]) => [u?.value].flat())
+  }
+  return found.filter(t => t?.isTexture && !t.isRenderTargetTexture)
+}
+
+function weight(o,seen,read) {
   let n = 0
   const g = o.geometry
   if (!seen.has(g)) {
@@ -17,8 +31,8 @@ function weight(o,seen) {
     n += g.index?.array?.byteLength ?? 0
     for (const a of Object.values(g.attributes)) n += a.array?.byteLength ?? a.data?.array?.byteLength ?? 0
   }
-  for (const m of [o.material].flat()) for (const t of [m.map,...Object.values(m.uniforms ?? {}).map(u => u?.value)]) {
-    if (!t?.isTexture || seen.has(t)) continue
+  for (const m of [o.material].flat()) for (const t of read(m)) {
+    if (seen.has(t)) continue
     seen.add(t)
     const image = t.image
     n += image?.data?.byteLength ?? (image?.width ?? 0)*(image?.height ?? 0)*4
@@ -63,45 +77,65 @@ export function shed(scene,keep = () => false) {
   return bytes
 }
 
-// `each` hears the share of the batches sent, after each one.
-export async function trickle({renderer,scene,camera},{bytes,count},each) {
-  const all = []
+// `each` hears the share of the batches sent, after each one. A batch's
+// pictures go up on their own. Its buffers, the index with them, go up as
+// a stand-in for each mesh is set up to draw: a set of no copies of the
+// mesh, which the renderer never asks the card to draw.
+export async function trickle({renderer,scene},{bytes,count},each) {
+  const all = [], known = new Map()
   scene.traverse(o => { if (drawable(o)) all.push(o) })
+  const read = m => known.get(m) ?? known.set(m,pictures(m)).get(m)
   const seen = new Set(), batches = []
   let batch = [], size = 0
   for (const o of all) {
-    const w = weight(o,seen)
+    const w = weight(o,seen,read)
     if (batch.length && (size+w > bytes || batch.length >= count)) { batches.push(batch); batch = []; size = 0 }
     batch.push(o)
     size += w
   }
   if (batch.length) batches.push(batch)
-  const target = new T.WebGLRenderTarget(1,1)
-  let sent = 0
+  const probe = new T.MeshBasicMaterial({colorWrite:false,depthWrite:false,depthTest:false})
+  const matrix = new T.InstancedBufferAttribute(new Float32Array(16),16)
+  const pass = new T.Scene(), eye = new T.PerspectiveCamera(), up = new Set()
+  pass.matrixWorldAutoUpdate = false
+  let sent = 0, spare = null
   try {
     for (const list of batches) {
-      const on = new Set(list), up = new Set()
-      for (const o of list) for (let p = o.parent; p; p = p.parent) up.add(p)
-      const restore = []
-      for (const o of all) {
-        const v = on.has(o)
-        if (o.visible !== v) { restore.push([o,'visible',o.visible]); o.visible = v }
-        if (v && o.frustumCulled) { restore.push([o,'frustumCulled',true]); o.frustumCulled = false }
+      for (const o of list) for (const m of [o.material].flat()) for (const t of read(m)) {
+        if (up.has(t)) continue
+        up.add(t)
+        renderer.initTexture(t)
       }
-      for (const p of up) if (!p.visible) { restore.push([p,'visible',false]); p.visible = true }
-      const active = renderer.getRenderTarget()
+      for (const o of list) {
+        const stand = new T.InstancedMesh(o.geometry,probe,0)
+        if (o.isInstancedMesh) {
+          stand.instanceMatrix = o.instanceMatrix
+          stand.instanceColor = o.instanceColor
+        } else {
+          stand.instanceMatrix = matrix
+          spare ??= stand
+        }
+        stand.frustumCulled = false
+        pass.add(stand)
+      }
+      const active = renderer.getRenderTarget(), sort = renderer.sortObjects, clear = renderer.autoClear
       try {
-        renderer.setRenderTarget(target)
-        renderer.render(scene,camera)
+        renderer.setRenderTarget(null)
+        renderer.sortObjects = renderer.autoClear = false
+        renderer.render(pass,eye)
       } finally {
+        renderer.sortObjects = sort
+        renderer.autoClear = clear
         renderer.setRenderTarget(active)
-        for (let k = restore.length-1; k >= 0; k--) { const [o,key,value] = restore[k]; o[key] = value }
+        pass.clear()
       }
       await new Promise(resolve => setTimeout(resolve,0))
       await each?.(++sent/batches.length)
     }
   } finally {
-    target.dispose()
+    // The stand-ins' own matrix, then their program and its bindings.
+    spare?.dispose()
+    probe.dispose()
   }
   return batches.length
 }

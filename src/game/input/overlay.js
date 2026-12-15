@@ -2,6 +2,7 @@ import './controls.css'
 import { icon, ring } from './ink.js'
 import { form } from '../signup.js'
 import { markup as menuCard, key, SETTINGS, spoken, offered } from './menu.js'
+import { keeper } from './keep.js'
 
 const touch = (role, label) => `
   <button data-hold="${role}" type="button" aria-label="${label}">
@@ -58,6 +59,8 @@ export function overlay(on, state, invoke, canPulse=false) {
   root.innerHTML = markup({signup:__SIGNUP__, state:looks(), device, mode:initial})
   const get = query => root.querySelector(query)
   const menu = get('dialog'), pad = get('.pad'), cue = get('.cue')
+  // What stays in reach while paused, such as the city's name (keep.js).
+  const kept = keeper(menu, document.body), {keep, place} = kept
   const output = get('output'), base = get('.stick'), knob = get('.stick i')
   const swing = get('[data-hold="grip"] svg:last-child')
   const settings = get('.settings'), full = get('.settings [data-do="fullscreen"]')
@@ -124,9 +127,12 @@ export function overlay(on, state, invoke, canPulse=false) {
     if (!panel.contains(document.activeElement)) panel.focus({preventScroll:true})
   }
   // Back from the panel to the menu, with the focus on its button. Escape,
-  // B and a click outside the card come here first. Says whether it went back.
+  // B and a click outside the card come here first, and close a list the
+  // kept piece has open before anything else. Says whether it went back.
   function back() {
-    if (panel.hidden || !menu.open) return false
+    if (!menu.open) return false
+    if (kept.back()) return true
+    if (panel.hidden) return false
     if (origin === 'race') view('race')
     else view('menu',entry)
     swatch()
@@ -207,11 +213,13 @@ export function overlay(on, state, invoke, canPulse=false) {
         arrange()
         swatch()
         menu.showModal()
+        place()
       }
       else {
         menu.close()
         if (root.contains(document.activeElement)) document.activeElement.blur()
         view('menu')
+        place()
       }
     }
     if (leaders.hidden === state.board) arrange()
@@ -252,9 +260,11 @@ export function overlay(on, state, invoke, canPulse=false) {
   function navigate(step) {
     if (!raceCard.hidden) return raceKeys?.(step)
     // The buttons on show, in reading order, on the card or the offered
-    // panel: none that is hidden or meant for another kind of player.
+    // panel: none that is hidden or meant for another kind of player. On
+    // the card, the kept piece's too, where it shows.
     const card = panel.hidden ? pauseCard : panel
-    const buttons = [...card.querySelectorAll('button')].filter(b=>b.getClientRects().length)
+    const more = card === pauseCard ? kept.buttons() : []
+    const buttons = [...card.querySelectorAll('button'),...more].filter(b=>b.getClientRects().length && getComputedStyle(b).visibility === 'visible')
     if (!buttons.length) return
     const i = Math.max(0,buttons.indexOf(document.activeElement))
     if (!step) return buttons[i].click()
@@ -303,7 +313,9 @@ export function overlay(on, state, invoke, canPulse=false) {
     root.remove()
   }
   update()
-  return {pad, update, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view, offer, openPanel, back,
+  return {pad, update, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view, offer, openPanel, back, keep,
+    // Whether the pause card itself is up: not the results, a board or a panel.
+    get card(){return menu.open && !pauseCard.hidden},
     raceCard, set raceKeys(fn){raceKeys=fn}, set rumbles(fn){rumbles=fn; arrange()},
     get device(){return mode==='controller'?'gamepad':mode==='touch'?'touch':'keyboard'}}
 }

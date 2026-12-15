@@ -95,9 +95,21 @@ export function resolution(quality,w,h,dpr=1){
   return {nominal,lowest}
 }
 
+// While a streamed world arrives (tiles built, sent to the card and drawn
+// for the first time), a phone's frames slow for reasons fewer pixels do not
+// fix, and each resize costs a long frame of its own. So when the governor
+// is told what is arriving, a step of the render scale or the level waits
+// until nothing has arrived for `quiet` seconds, and is taken then if the
+// frame rate still asks for it. A step down asked for over `most` seconds
+// is taken while the world still arrives: a device that needs fewer pixels
+// still gets them, a step at a time. Main-thread effort resizes nothing and
+// still moves.
+export const arrival={quiet:1.5,most:10}
+
 // Feed one call per drawn frame. The return value is true when the render
-// scale changed and the caller must resize its buffers.
-export function createGovernor(quality,{goal=50,now=()=>performance.now()}={}){
+// scale changed and the caller must resize its buffers. arriving, if given,
+// says whether a streamed world is still arriving (see arrival).
+export function createGovernor(quality,{goal=50,now=()=>performance.now(),arriving=null}={}){
   // peak is the best rate this device has shown lately. A display capped at
   // 30 Hz, or a frame bound by something quality cannot change, lowers it, so
   // the governor settles for what is achievable instead of shedding forever.
@@ -105,6 +117,8 @@ export function createGovernor(quality,{goal=50,now=()=>performance.now()}={}){
   let frames=0,duration=0,cpu=0,worst=0,settle=20
   let good=0,trial=null,futile=0,origin=null
   let hold=0,patience=8,ceiling=null,mainUntil=0
+  // When the world last arrived, and since when a step down has waited for it.
+  let arrived=-Infinity,due=null
 
   // The ladder is one path: resolution falls to a level's floor before the
   // next level is shed, and features return once resolution has climbed back
@@ -141,6 +155,7 @@ export function createGovernor(quality,{goal=50,now=()=>performance.now()}={}){
   }
 
   function frame(seconds,cpuMs=0){
+    if(arriving?.())arrived=now()/1000
     if(settle>0){settle--;return false}
     const dt=Math.min(.28,seconds)
     duration+=dt;frames++;cpu+=cpuMs
@@ -154,8 +169,11 @@ export function createGovernor(quality,{goal=50,now=()=>performance.now()}={}){
     const shed=Math.min(goal,.88*peak),raise=Math.min(57,.96*peak)
     const time=now()/1000
     let resized=false
+    // The world is still arriving: the scale and the level stay put, and a
+    // trial is not judged, since that could take its step back.
+    const waiting=time-arrived<arrival.quiet
 
-    if(trial){
+    if(trial&&!waiting){
       // Did the last step down buy anything? Two that did not mean the rate
       // is set elsewhere: take the steps back and accept the rate.
       futile=fps<trial.fps*1.04?futile+1:0
@@ -180,8 +198,18 @@ export function createGovernor(quality,{goal=50,now=()=>performance.now()}={}){
         patience=Math.min(120,patience*2)
         ceiling=null
       }
+      const bound=busy>.5||time<mainUntil
+      if(waiting&&!bound){
+        // A step down the scale or the level: it waits for the world,
+        // and once taken, the next waits again.
+        due??=time
+        if(time-due<arrival.most)return false
+        due=time
+      }else due=null
       const before={level:quality.level,scale:quality.scale,effort:quality.effort}
-      const moved=down(fps,busy>.5||time<mainUntil)
+      const moved=down(fps,bound)
+      // Nothing left to shed but what waits for the world.
+      if(moved===null&&waiting)return false
       if(moved===null&&origin){
         // The last step bought nothing and there is no other to try.
         peak=Math.max(fps,24)
@@ -197,7 +225,11 @@ export function createGovernor(quality,{goal=50,now=()=>performance.now()}={}){
         resized=moved
       }
     }else if(fps>=raise&&(busy<.5||quality.effort>0)){
+      due=null
       if(++good>3&&time>=hold){
+        // Resolution and features come back once the world has arrived:
+        // the first good measure after that takes the step.
+        if(waiting&&!quality.effort)return false
         good=0
         const moved=up()
         if(moved!==null){
@@ -206,7 +238,7 @@ export function createGovernor(quality,{goal=50,now=()=>performance.now()}={}){
         }
       }
       if(ceiling&&time-ceiling.since>patience){ceiling=null;patience=8}
-    }else good=0
+    }else{good=0;due=null}
     return resized
   }
 

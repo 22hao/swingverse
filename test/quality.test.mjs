@@ -1,19 +1,24 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {createQuality,createGovernor,resolution,levels,efforts} from '../src/quality.js'
+import {createQuality,createGovernor,resolution,levels,efforts,arrival} from '../src/quality.js'
 
 // A device model: milliseconds of main-thread work, of GPU work that does
 // not depend on resolution, and of fill at full scale on the full level.
 // Cheaper levels cut part of each. rate caps the display (30 in low power).
 // share is the part of the main-thread work that shorter detail and crowd
 // distances remove.
-function device({cpu=3,fixed=3,fill=8,rate=60,noise=.02,tier='high',mode='auto',lowest=.6,share=0,busy=false}){
+// streams, when given, is the clock time until which a streamed world is
+// arriving; until then its arrival costs stream milliseconds of main-thread
+// work and as many of GPU work a frame. told: the governor is told of it.
+function device({cpu=3,fixed=3,fill=8,rate=60,noise=.02,tier='high',mode='auto',lowest=.6,share=0,busy=false,
+  streams,stream=0,told=streams!==undefined}){
   const quality=createQuality({tier,mode})
-  let clock=0,seed=7
-  const governor=createGovernor(quality,{now:()=>clock*1000})
+  let clock=0,seed=7,until=streams??0
+  const arriving=told?()=>clock<until:undefined
+  const governor=createGovernor(quality,{now:()=>clock*1000,arriving})
   governor.fit(lowest)
   const random=()=>(seed=(seed*16807)%2147483647)/2147483647
-  const log=[]
+  const log=[],stamps=[]
   let resizes=0,changes=0
   quality.on(()=>changes++)
   function run(seconds,load=1){
@@ -21,17 +26,18 @@ function device({cpu=3,fixed=3,fill=8,rate=60,noise=.02,tier='high',mode='auto',
     while(clock<end){
       const relief=1-.12*quality.level
       const main=cpu*(1-share+share*efforts[quality.effort])*(busy?load:1)
-      const work=main*(quality.level>1?.85:1)+load*(fixed*relief+fill*relief*quality.scale**2)
+      const extra=clock<until?stream:0
+      const work=(main+extra)*(quality.level>1?.85:1)+load*(fixed*relief+fill*relief*quality.scale**2)+extra
       const dt=Math.max(1000/rate,work)*(1+noise*(random()-.5))/1000
       clock+=dt
-      if(governor.frame(dt,main))resizes++
+      if(governor.frame(dt,main+extra)){resizes++;stamps.push(clock)}
       log.push({t:clock,fps:1/dt,level:quality.level,scale:quality.scale,effort:quality.effort})
     }
   }
   const tail=seconds=>log.filter(x=>x.t>clock-seconds)
   const mean=(list,key)=>list.reduce((sum,x)=>sum+x[key],0)/list.length
-  return {quality,governor,run,tail,mean,get resizes(){return resizes},get changes(){return changes},
-    settle(){resizes=changes=0}}
+  return {quality,governor,run,tail,mean,log,stamps,get resizes(){return resizes},get changes(){return changes},
+    settle(){resizes=changes=0},stream(seconds){until=clock+seconds},get clock(){return clock}}
 }
 
 test('a fast device stays at full quality and never resizes',()=>{
@@ -159,4 +165,55 @@ test('a held effort stays put for measurements',()=>{
   assert.equal(q.effort,2)
   assert.equal(q.setEffort(0),false)
   assert.equal(q.detail,levels[q.level].detail*efforts[2])
+})
+
+test('a world still arriving moves no phone\'s scale; the step it needs comes once it is quiet',()=>{
+  // Needs fewer pixels from the start, and the world arrives for 8 s.
+  const d=device({tier:'low',cpu:5,fixed:6,fill:22,lowest:.625,streams:8})
+  d.run(8)
+  assert.equal(d.resizes,0)
+  assert.equal(d.quality.scale,1)
+  assert.equal(d.quality.name,'lean')
+  d.run(6)
+  assert(d.resizes>0,'no step once quiet')
+  assert(d.stamps[0]>=8+arrival.quiet,'stepped at '+d.stamps[0].toFixed(2)+' s')
+  assert(d.stamps[0]<8+arrival.quiet+2.5,'late: '+d.stamps[0].toFixed(2)+' s')
+  // Then it settles as it would have.
+  d.run(40)
+  assert(d.quality.scale<.9)
+})
+
+test('a dip that only the arrival causes costs no resize',()=>{
+  // 60 fps at full scale; the world arrives for 9 s, below the goal.
+  const dip={tier:'low',cpu:3,fixed:3,fill:9,lowest:.625,streams:0,stream:6}
+  const play=d=>{d.run(3);d.stream(9);d.run(9);d.run(48);return d}
+  assert(play(device({...dip,told:false})).resizes>0,'the dip resizes an untold governor')
+  const d=device(dip)
+  d.run(3)
+  assert(d.mean(d.tail(2),'fps')>57)
+  d.stream(9)
+  d.run(9)
+  assert(d.mean(d.tail(8),'fps')<50,'no dip: '+d.mean(d.tail(8),'fps').toFixed(1))
+  d.run(48)
+  assert.equal(d.resizes,0)
+  assert.equal(d.quality.scale,1)
+  assert(d.mean(d.tail(10),'fps')>57)
+})
+
+test('a step down asked for long enough is taken while the world arrives, a step at a time',()=>{
+  const d=device({tier:'low',cpu:5,fixed:6,fill:22,lowest:.625,streams:1e9})
+  d.run(45)
+  assert(d.resizes>=2,'resized '+d.resizes+' times')
+  assert(d.stamps[0]>=arrival.most,'first step at '+d.stamps[0].toFixed(2)+' s')
+  for(let i=1;i<d.stamps.length;i++)
+    assert(d.stamps[i]-d.stamps[i-1]>=arrival.most,'steps '+(d.stamps[i]-d.stamps[i-1]).toFixed(2)+' s apart')
+  assert(d.quality.scale<1)
+})
+
+test('a governor told nothing is arriving is the governor told nothing',()=>{
+  for(const spec of [{cpu:3,fixed:4,fill:30},{tier:'low',cpu:5,fixed:6,fill:22,lowest:.625},{cpu:24,fixed:2,fill:3,share:.6,busy:true}]){
+    const plain=device(spec),told=device({...spec,streams:0})
+    plain.run(90);told.run(90)
+    assert.deepEqual(told.log,plain.log)
+  }
 })

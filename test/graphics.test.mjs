@@ -218,3 +218,23 @@ test('Sunset City\'s High, and High on a desktop, are as before',()=>{
   assert.equal(desk.quality.samples,levels[0].samples)
   assert.equal(desk.quality.budget,budgets.high)
 })
+
+test('on the light tier the render scale waits for a streamed world; a desktop never asks',()=>{
+  // Slow frames, 20 a second, for twelve seconds of frame time.
+  const play=(g,arriving)=>{
+    let resized=0,asked=0
+    const pace=g.pace(null,()=>{resized++},()=>{asked++;return arriving()})
+    for(let i=0;i<240;i++)pace.frame(.05,5,i*50)
+    return {resized,asked}
+  }
+  browser({coarse:true})
+  const phone=play(open('',false,{capPhoneHigh:true}),()=>true)
+  assert.equal(phone.resized,0)
+  assert.equal(phone.asked,240)
+  browser({coarse:true})
+  assert(play(open('',false,{capPhoneHigh:true}),()=>false).resized>0,'a quiet world')
+  browser()
+  const desk=play(open('',false,{capPhoneHigh:true}),()=>true)
+  assert(desk.resized>0)
+  assert.equal(desk.asked,0)
+})

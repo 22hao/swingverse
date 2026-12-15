@@ -117,9 +117,11 @@ export function graphics(params,proof,{capPhoneHigh=false}={}){
     },
     lost(){stored(session,lostKey,'1')},
     // The frame loop's part. resized() is called whenever the buffers must
-    // change size: a new scale, level or mode.
-    pace(renderer,resized){
-      const governor=createGovernor(quality)
+    // change size: a new scale, level or mode. arriving() says whether a
+    // streamed world is still arriving: on the light tier the render scale
+    // and the level wait for it (quality.js, arrival).
+    pace(renderer,resized,arriving=null){
+      const governor=createGovernor(quality,{arriving:low?arriving:null})
       const hud=params.has('hud')?createHud(quality,renderer,governor):null
       quality.on(resized)
       return {
