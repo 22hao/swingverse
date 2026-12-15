@@ -1,6 +1,7 @@
 import {Texture} from 'three'
 import {load,person} from './load.js'
-import {makeStage} from './render/index.js'
+import {makeStage,makeRenderer} from './render/index.js'
+import {openContext} from './render/open.js'
 import {release} from './render/release.js'
 import {city} from './world.js'
 import {play,beat} from './game/play.js'
@@ -16,7 +17,7 @@ import {course as chosen} from './game/routes/chosen.js'
 import {lookOf} from './game/look.js'
 import {perf} from './perf.js'
 import {graphics} from './graphics.js'
-import {vitals} from './vitals.js'
+import {vitals,refusal} from './vitals.js'
 import {leaderboard,ownBest} from './game/routes/board.js'
 import {savedBest} from './game/routes.js'
 import {closet} from './game/closet.js'
@@ -25,7 +26,7 @@ import {racePanel} from './game/routes/panel.js'
 import {island,remember,linkedMap,mapName} from './map.js'
 import {livePill,citySwitch,hold} from './game/live.js'
 
-const canvas=document.getElementById('scene')
+let canvas=document.getElementById('scene')
 const screen=document.getElementById('dawn')
 const dial=document.getElementById('dawn-progress')
 const message=document.getElementById('dawn-message')
@@ -34,7 +35,7 @@ const params=new URLSearchParams(location.search)
 const proof=__CAPTURE__&&params.has('proof')
 // The capture target can also run the real loop and menus, to test them step by step.
 const live=proof&&params.has('live')
-let lost=false
+let lost=false,refused='silent'
 const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
 // In Manhattan a phone's High stays within the light tier's pixels and samples.
 const gfx=graphics(params,proof,{capPhoneHigh:island,city:mapName}),{low,quality}=gfx
@@ -56,7 +57,19 @@ function failed(reason,error){
   screen.querySelector('button').hidden=false
 }
 
-canvas.addEventListener('webglcontextlost',e=>{
+function watch(scene){
+  scene.addEventListener('webglcontextlost',e=>{
+    // A canvas given up while opening (render/open.js). Nothing else hears of
+    // it either, or the browser would go on trying to restore its context.
+    if(scene!==canvas)return e.stopImmediatePropagation()
+    gone(e)
+  })
+  scene.addEventListener('webglcontextcreationerror',e=>{refused=refusal(e.statusMessage)})
+  // When the browser hands the context back, reload by itself once. A second
+  // loss in the same tab waits for the button.
+  scene.addEventListener('webglcontextrestored',()=>{if(scene===canvas&&!gfx.recovering)location.reload()})
+}
+function gone(e){
   e.preventDefault()
   if(lost)return
   lost=true
@@ -65,10 +78,14 @@ canvas.addEventListener('webglcontextlost',e=>{
   // restored in place. Reload, on the lighter tier.
   gfx.lost()
   failed('The graphics connection was lost. Try again with lighter graphics.')
-})
-// When the browser hands the context back, reload by itself once. A second
-// loss in the same tab waits for the button.
-canvas.addEventListener('webglcontextrestored',()=>{if(!gfx.recovering)location.reload()})
+}
+watch(canvas)
+function fresh(old){
+  canvas=old.cloneNode(false)
+  watch(canvas)
+  old.replaceWith(canvas)
+  return canvas
+}
 screen.querySelector('button').onclick=()=>location.reload()
 
 // Someone other than Rook: their model and their module, fetched together,
@@ -444,14 +461,16 @@ async function start(){
   }
   await checkpoint()
   let mark=perf.span('boot')
-  let ctx
+  let opened
   try{
-    ctx=makeStage(canvas,{sky,art,low,quality})
+    opened=await openContext(canvas,makeRenderer,fresh)
   }finally{
     // Tally the visit with its GPU family, or with none when WebGL 2 is missing.
-    report?.gpu(ctx?.renderer.getContext())
+    report?.gpu(opened?.renderer.getContext())
     report?.stage('page')
   }
+  report?.opened(opened.tried)
+  const ctx=makeStage(opened.renderer,{sky,art,low,quality})
   const w=canvas.clientWidth,h=canvas.clientHeight
   const factor=proof?1:gfx.nominal(w,h)
   ctx.resize(w*factor,h*factor)
@@ -537,6 +556,8 @@ async function start(){
 start().catch(error=>{
   console.error(error)
   if(lost)return
+  // With no context at all, tally why, beside the error itself.
+  if(String(error).includes('Error creating WebGL'))report?.error('WebGL 2 refused: '+refused)
   failed(String(error).includes('WebGL')?
     'This scene needs a browser with WebGL 2 enabled.':'The scene could not load.',error)
 })

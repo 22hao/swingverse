@@ -11,9 +11,11 @@ import {createQuality} from '../quality.js'
 import {perf} from '../perf.js'
 
 const prop=value=>({value})
-export function makeStage(canvas,{sky,art={},low=false,quality=createQuality({tier:low?'low':'high'})}){
-  const renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:false,depth:false,powerPreference:'high-performance',
-    reversedDepthBuffer:true})
+// The renderer on a canvas. Throws when the canvas has no live context.
+export const makeRenderer=(canvas,powerPreference='high-performance')=>
+  new T.WebGLRenderer({canvas,alpha:false,antialias:false,depth:false,powerPreference,reversedDepthBuffer:true})
+export function makeStage(renderer,{sky,art={},low=false,quality=createQuality({tier:low?'low':'high'})}){
+  const canvas=renderer.domElement
   renderer.info.autoReset=false
   const camera=new T.PerspectiveCamera(44,1,.097,7800)
   // Keep centimetre details stable at the other end of the river. The

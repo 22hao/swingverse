@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,stages,families,devices,times,rates,cities,rated,starts} from '../src/vitals.js'
+import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts} from '../src/vitals.js'
 import {vitals} from '../worker/vitals.js'
 
 const origin='https://example.com'
@@ -138,6 +138,17 @@ test('messages lose addresses, queries and non-printable text',()=>{
   assert.equal(describe('a'),describe('a'))
 })
 
+test('the reason for no WebGL reduces to a fixed word, without the card it may name',()=>{
+  assert.equal(refusal('Web page caused context loss and was blocked'),'blocked')
+  assert.equal(refusal('disabled by enterprise policy or commandline switch'),'disabled')
+  assert.equal(refusal('WebGL is currently disabled.'),'disabled')
+  assert.equal(refusal('Could not create a WebGL context, VENDOR = 0x8086, DEVICE = 0x0102, GL_RENDERER = Some Card, '+
+    'ErrorMessage = BindToCurrentSequence failed: .'),'driver')
+  assert.equal(refusal('Exhausted GL driver options.'),'driver')
+  assert.equal(refusal('Could not create a WebGL context.'),'failed')
+  for(const none of ['',null,undefined])assert.equal(refusal(none),'silent')
+})
+
 test('GPU names reduce to a family',()=>{
   const gl=name=>({getExtension:()=>({UNMASKED_RENDERER_WEBGL:1}),getParameter:()=>name})
   assert.equal(family(null),'none')
@@ -224,4 +235,36 @@ test('where Auto chose its start, the rate goes out again with how it started',a
   }
   assert.deepEqual(rows().filter(r=>r.kind==='start').map(r=>[r.device,r.detail,r.n]),
     [['phone','manhattan kept 15',1],['phone','manhattan lower 15',1],['phone','manhattan top 15',1]])
+})
+
+test('a context saved by a later try is told apart from a loss the player saw',async()=>{
+  const open=()=>{
+    const sent=[],report=tally({send:d=>sent.push(d),device:'tablet',now:()=>9000})
+    report.gpu({getExtension:()=>null,getParameter:()=>'Apple GPU'})
+    report.stage('page')
+    return {sent,report}
+  }
+  // The first try is the rule: nothing more is sent.
+  const plain=open()
+  plain.report.opened(1)
+  plain.report.stage('frame')
+  await null
+  assert.deepEqual(plain.sent.map(d=>d.events.map(e=>e[0])),[['stage','stage','time']])
+  // A later one counts with its number, then again once the page has drawn,
+  // each in a request of its own.
+  const saved=open()
+  saved.report.opened(2)
+  saved.report.opened(3)
+  saved.report.stage('frame')
+  saved.report.stage('frame')
+  await null
+  const own=saved.sent.filter(d=>d.events[0][0]==='lost')
+  assert.deepEqual(own.map(d=>d.events),[[['lost','saved 2']],[['lost','saved drawn']]])
+  assert(own.every(d=>d.gpu==='apple'))
+  // No table change: both are details of a kind it has.
+  const {db,rows}=memory()
+  for(const packet of saved.sent)assert.equal((await vitals(post(packet),db,now,1)).status,204)
+  assert.deepEqual(rows().filter(r=>r.kind==='lost').map(r=>[r.gpu,r.detail,r.n]),[['apple','saved 2',1],['apple','saved drawn',1]])
+  for(const detail of ['saved','saved 1','saved 22','saved drawn 2'])
+    assert.equal((await vitals(post(page([['lost',detail]])),db,now,1)).status,400,detail)
 })

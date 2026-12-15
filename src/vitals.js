@@ -42,6 +42,23 @@ export function describe(error){
   return (hash>>>0).toString(16).padStart(8,'0')+' '+text.slice(0,80)
 }
 
+// Why the browser gave no WebGL 2 context at all, from the reason it states
+// with webglcontextcreationerror, in a few fixed words: the reason itself can
+// name the graphics card and its driver.
+//   blocked   Chrome, for two minutes after a site has lost two contexts
+//   disabled  switched off by the user, a policy or the browser
+//   driver    Chrome or Firefox found no driver it can use
+//   failed    Safari, which says no more than that
+//   silent    no reason given
+export function refusal(reason){
+  const text=String(reason??'').toLowerCase()
+  if(!text)return 'silent'
+  if(/caused context loss|was blocked/.test(text))return 'blocked'
+  if(/disabled|not allowed/.test(text))return 'disabled'
+  if(/^could not create a webgl\d? ?context\.?$/.test(text))return 'failed'
+  return 'driver'
+}
+
 // Stages before the first frame wait in a queue, so a visit that loads
 // normally costs two requests: one at the first frame, one at the first
 // input. A failure goes out at once, and a page left while loading sends
@@ -52,6 +69,12 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   let gpu='none',queue=[],pending=false
   // Drawn frames of play and the seconds they took, until the rate is sent.
   let frames=0,seconds=0,rate=cities.includes(city),start=null
+  // Whether this page's first graphics context was lost as it was made, and
+  // a later try gave it one.
+  let saved=false
+  // In a request of its own, so a Worker that does not know it refuses
+  // nothing else.
+  const save=detail=>{if(allowed())send({version:1,device,gpu,events:[['lost','saved '+detail]]})}
   function flush(){
     pending=false
     const events=queue
@@ -77,7 +100,17 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       if(name==='frame'){
         const seconds=now()/1000
         add('time',times.find(limit=>seconds<Number(limit))??'more',true)
+        if(saved)save('drawn')
       }
+    },
+    // Which try gave the page its graphics context (render/open.js). The
+    // first is the rule and is not counted. A page that a later one saved
+    // counts here, and again at its first frame; one that none saved counts
+    // under lost and failed, as the player saw it.
+    opened(tried){
+      if(saved||!(tried>1))return
+      saved=true
+      save(tried)
     },
     lost(){add('lost',reached.has('frame')?'play':'load',true)},
     // How Auto started, if it chose: sent with the rate, in a request of

@@ -7,7 +7,9 @@ const families=['apple','adreno','mali','powervr','xclipse','intel','nvidia','am
 const details={
   stage:/^(?:page|scene|world|frame|input|failed)$/,
   time:/^(?:5|10|20|40|80|more)$/,
-  lost:/^(?:load|play)$/,
+  // While loading or in play, as the player saw it; or lost as it was made and
+  // saved by a later try, with which, and again once such a page has drawn.
+  lost:/^(?:load|play|saved (?:[2-9]|drawn))$/,
   error:/^[\da-f]{8} [\x20-\x7e]{1,80}$/,
   // A page's average frame rate over its first half minute of play, by city.
   rate:/^(?:manhattan|sunset) (?:0|10|15|20|25|30|35|40|45|50|55)$/,

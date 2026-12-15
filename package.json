@@ -16,6 +16,7 @@
     "preview": "node scripts/serve.mjs",
     "test": "npm run test:activity && vite build --mode test && node test/browser.mjs --local",
     "test:activity": "node --test \"test/*.test.mjs\"",
+    "test:context": "vite build --mode test && node test/context.mjs",
     "test:footing": "vite build --mode capture && node scripts/replay.mjs --footing --size 800x450",
     "test:race": "vite build --mode capture && node test/race.mjs",
     "test:course": "vite build --mode capture && node test/course.mjs",
