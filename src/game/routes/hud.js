@@ -227,7 +227,15 @@ const markup = `<style>${style}</style>
 const two = n=>String(n).padStart(2,'0')
 export const time = n=>Math.floor(n/6000)+':'+two(Math.floor(n/100)%60)+'.'+two(n%100)
 export const gap = n=>(n>0?'+':n<0?'\u2212':'')+(Math.abs(n)/100).toFixed(2)
-const text = (node,value)=>{ if (node.textContent!==value) node.textContent=value }
+// Change a label's words in place. Setting textContent swaps its text node
+// for a new one, and a node put into the page makes every body:has() rule
+// restyle the whole page: with the clock and the distance, every frame.
+export const text = (node,value)=>{
+  if (node.textContent===value) return
+  const words=node.firstChild
+  if (value && words?.nodeType===3 && words.data && !words.nextSibling) words.data=value
+  else node.textContent=value
+}
 
 // When the run last arrived on the summit, on the run's own clock. A new
 // arrival is what brings the board's best back on the summit for a while.
