@@ -21,6 +21,8 @@ async function load(ctx) {
 // in this browser. A browser that turned either off when they were two
 // switches ('swing-music') starts with it off.
 const key = 'swing-sound', older = 'swing-music'
+// The Music button beside Pause: the score alone, kept in its own setting.
+const tuneKey = 'swing-tune'
 const score = new Set(['music','lift','drive'])
 function stored(on) {
   try {
@@ -32,14 +34,24 @@ function stored(on) {
   return true
 }
 
+function tuned(on) {
+  try {
+    if (on === undefined) return localStorage.getItem(tuneKey) !== 'off'
+    if (on) localStorage.removeItem(tuneKey)
+    else localStorage.setItem(tuneKey,'off')
+  } catch { /* Storage unavailable. This page only. */ }
+  return true
+}
+
 // Call start, toggle or set synchronously inside a user gesture. Before then
 // there is no AudioContext, sound download or per-frame audio work.
 export function createSound() {
   const cue = createScene()
   const playing = new Map()
   const heard = stored()
-  // Two levels, the score and the rest, always switched together.
-  const on = { music:heard, effects:heard }
+  // Two levels, the score and the rest. Sound is both; Music, the score alone.
+  let tune = tuned()
+  const on = { music:heard && tune, effects:heard }
   let ctx, master, mix, bank, loading, last, generation=0
   let enabled = false, audible = false
   function stop() {
@@ -76,15 +88,22 @@ export function createSound() {
     })
     return enabled
   }
-  // The Sound switch: everything on or off.
+  // The Sound switch: everything on or off, the score only if it is wanted.
   function set(value) {
-    on.music = on.effects = value
+    on.effects = value
+    on.music = value && tune
     stored(value)
-    if (audible) for (const part in mix) mix[part].level.gain.setTargetAtTime(+value,ctx.currentTime,.011)
+    if (audible) for (const part in mix) mix[part].level.gain.setTargetAtTime(+on[part],ctx.currentTime,.011)
     return start()
   }
   function toggle() {
     return set(!on.effects)
+  }
+  // The Music button. With the sound off, it turns both on.
+  function toggleMusic() {
+    tune = !on.music
+    tuned(tune)
+    return set(on.effects || tune)
   }
   // A sound made on the spot, such as the checkpoint bell: play(context, output).
   function effect(play) {
@@ -177,6 +196,7 @@ export function createSound() {
     }
   }
   document.addEventListener('visibilitychange',()=>{ if (document.hidden) stop() })
-  return { start, toggle, set, effect, update, get enabled(){return enabled},
-    get on(){return on.effects} }
+  return { start, toggle, toggleMusic, set, effect, update, get enabled(){return enabled},
+    get on(){return on.effects},
+    get music(){return on.music} }
 }

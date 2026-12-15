@@ -529,6 +529,13 @@ async function desktop(page,responses){
   assert(await page.locator('.play .pause').isHidden())
   await press('h')
   assert(await page.locator('.play .pause').isVisible())
+  // Pause and Music are seen on a desktop too, and M is Music's key.
+  for(const q of ['.play .pause','.play .music'])
+    assert(await page.locator(q).evaluate(e=>+getComputedStyle(e).opacity)>.5,q+' cannot be seen')
+  for(const on of ['false','true']){
+    await press('m')
+    await page.waitForFunction(on=>document.querySelector('.play .music').getAttribute('aria-pressed')===on,on)
+  }
   // Sound and music are on by default and start with the first key.
   await page.waitForFunction(()=>qa.audible())
   assert.deepEqual(responses.map(pathOf).filter(p=>p.endsWith('.mp3')).sort(),
@@ -703,7 +710,7 @@ async function mobile(page){
     return {x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2),id}
   }
   const buttons=()=>Promise.all(['.stick','[data-hold="grip"]','[data-hold="jump"]',
-    '[data-hold="dive"]','.pause'].map((selector,i)=>pad(selector,i+1)))
+    '[data-hold="dive"]','.pause','.music'].map((selector,i)=>pad(selector,i+1)))
   const [stick,grip,jump,dive]=await buttons()
   const active=await eye(page)
   const forward={...stick,y:stick.y-60}
@@ -753,8 +760,9 @@ async function mobile(page){
   await page.setViewportSize({width:844,height:390})
   await screen(page,'landscape')
   await buttons()
-  // Pause is the one button in the corner: Restart in its menu puts the player on the tower.
-  assert.equal(await page.locator('.play>button').count(),1,'Pause should be the only button over the play')
+  // Pause and Music are the buttons in the corner: Restart in Pause's menu puts the player on the tower.
+  assert.equal(await page.locator('.play>button').count(),0)
+  assert.equal(await page.locator('.play .corner button').count(),2,'Pause and Music should be the only buttons over the play')
   await page.locator('.pause').tap()
   await option(page,'reset').tap()
   await page.waitForFunction(()=>!document.querySelector('dialog').open&&qa.eye[1]>459)

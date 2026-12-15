@@ -130,6 +130,7 @@ function realtime(ctx,game,wardrobe){
     },
     quality(){gfx.cycle();sync()},
     toggleSound(){sound.toggle();sync()},
+    toggleMusic(){sound.toggleMusic();sync()},
     assist,
     haptics:pulse,
     toggleAssist(){assist.set(!assist.on);sync()},
@@ -144,7 +145,7 @@ function realtime(ctx,game,wardrobe){
       }else{
         tabbed=!state.paused
         if(tabbed)this.togglePause()
-        panel.board(race.finished||courses?.finished?'results':'menu')
+        panel.board(race.finished||courses?.finished?'results':'menu',tabbed)
       }
     },
     // T, a tap on the race's arrow or a click of the right stick turns the
@@ -227,7 +228,7 @@ function realtime(ctx,game,wardrobe){
   }})
   // The course list: each city's own course, which is the way to the other
   // city (this one is the player's last), then the community's
-  // (courses/pick.js), and Make a course beside it. It stays in reach on
+  // (courses/pick.js), with Make a course. It stays in reach on
   // the pause card: the menu keeps it above its backdrop, and Escape or B
   // closes the list before they resume.
   const switcher=citySwitch({courses:{load:()=>import('./game/courses/pick.js'),host:{
@@ -311,7 +312,7 @@ function realtime(ctx,game,wardrobe){
     sync()
   }
   function sync(){
-    ui.sync({...state,sound:sound.on,assist:assist.on,haptics:pulse.on,
+    ui.sync({...state,sound:sound.on,music:sound.music,assist:assist.on,haptics:pulse.on,
       boundary:game.motor.action.boundary,quality:quality.mode,board:board.available})
     sound.update(game.listen())
     pending=0;lastStep=prev=performance.now()
@@ -405,7 +406,7 @@ function realtime(ctx,game,wardrobe){
     if(!n&&!refresh&&!resize)return
     if(resize)fit()
     refresh=false
-    ui.sync({sound:sound.on,boundary:game.motor.action.boundary})
+    ui.sync({sound:sound.on,music:sound.music,boundary:game.motor.action.boundary})
     const drawing=perf.now()
     game.render(n*beat,ui.hide)
     playing.show(!state.paused&&!ui.hide)

@@ -16,6 +16,7 @@ const glyph = path => '<svg aria-hidden="true" viewBox="0 0 24 24">'+path+'</svg
 const marks = {
   trophy:glyph('<path d="M6 2.6 18.3 2l-.6 5.2c3.9-1.7 4.8 2.9-.9 5.3-1 1.6-2.2 2.7-3.6 3.2l.3 2.8 3.3.4.3 2.6-10.5.3.2-2.8 3.5-.4.1-2.8C8.9 15.1 7.7 14 6.8 12.3 1.3 10.1 1.9 5.3 5.8 7.2zm-.1 6.7C4.6 8.3 4 9.2 6 10.4zm12 .2-.1 1.2c1.8-1.1 1.5-2.1.1-1.2z"/>'),
   back:glyph('<path d="M10.4 4.3 12.6 6 8.3 10.6l12.6-.5.1 3.4-12.8.3 4.6 4.3-2 2.1L2.7 12z"/>'),
+  close:glyph('<path d="m4.8 3.2 7.4 7.1 7-7.4 2 2.1-6.9 7.4 7 7-2.4 2.3-6.8-7.2-7.2 7.3-2-2.3 6.9-7-7.3-7z"/>'),
   tick:glyph('<path d="m2.6 12.6 2.3-2.2 4.6 4.5L19.4 4l2.2 2.3L9.6 19.8z"/>')
 }
 const button = (cls,label,mark,more='')=>`<button type="button" class="${cls}" ${more}>${mark}<span>${label}</span></button>`
@@ -64,6 +65,7 @@ const markup = title => `
     <header>
       <h2 id="board-title">Leaderboard</h2>
       ${button('back','Back',marks.back)}
+      <button type="button" class="close" data-do="resume" aria-label="Close leaderboard" hidden>${marks.close}</button>
     </header>
     <p class="everyone" hidden></p>
     ${tabs('full')}
@@ -479,8 +481,12 @@ export function racePanel({host,board:own,view,device,outfits}) {
     scroller.scrollTop = own ? own.offsetTop-list.offsetTop-(scroller.clientHeight-own.offsetHeight)/2 : 0
   }
 
-  function openBoard(from=origin) {
+  // `direct`: opened over the game itself, so it closes back to it, with an
+  // X; otherwise Back goes to the menu or the results it came from.
+  function openBoard(from=origin,direct=false) {
     origin = from
+    get('.board .back').hidden = direct
+    get('.board .close').hidden = !direct
     results.hidden = true
     table.hidden = false
     view('race')

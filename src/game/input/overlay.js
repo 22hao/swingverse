@@ -32,8 +32,12 @@ function markup(options) {
         <div class="stick" aria-hidden="true">${ring}<i></i></div>
         ${touch('jump','Jump')}${touch('dive','Dive')}${touch('grip','Hold and drag to swing')}
       </div>
-      <button class="pause" type="button" data-do="togglePause" aria-label="Pause"
-              aria-keyshortcuts="P Escape" aria-haspopup="dialog">${ring}${icon('pause')}</button>
+      <div class="corner">
+        <button class="music" type="button" data-do="toggleMusic" aria-label="Music" title="Music (M)"
+                aria-keyshortcuts="M" aria-pressed="true">${ring}${icon('music')}</button>
+        <button class="pause" type="button" data-do="togglePause" aria-label="Pause" title="Pause (Esc)"
+                aria-keyshortcuts="P Escape" aria-haspopup="dialog">${ring}${icon('pause')}</button>
+      </div>
       <output></output>
     </div>
     <dialog class="card" aria-labelledby="pause-title">
@@ -72,7 +76,7 @@ export function overlay(on, state, invoke, canPulse=false) {
   held.setAttribute('aria-hidden','true')
   menu.append(held)
   let mode = initial
-  let lastSound = state.sound, hidden = state.hide, fade, summit = false, shown = false
+  let lastSound = state.sound, lastMusic = null, hidden = state.hide, fade, summit = false, shown = false
   const notice = () => {
     output.textContent = state.boundary ? 'City limit · Turn back' : ''
   }
@@ -96,6 +100,15 @@ export function overlay(on, state, invoke, canPulse=false) {
     }
   }
   const showFull = paint
+  // The Music button: its note, struck through while the score is off.
+  const music = get('.music')
+  function paintMusic() {
+    if (lastMusic === state.music) return
+    lastMusic = state.music
+    music.setAttribute('aria-pressed',String(lastMusic))
+    music.querySelector('svg:last-child').outerHTML = icon(lastMusic ? 'music' : 'tacet')
+  }
+  paintMusic()
   const actions = get('.actions'), leaders = get('.actions [data-do="board"]')
   const pauseCard = get('article'), raceCard = get('article.race')
   // A panel the game offers from the menu, such as the character: offer({
@@ -184,8 +197,10 @@ export function overlay(on, state, invoke, canPulse=false) {
     if (e.target === menu) invoke('togglePause')
     else {
       if (e.target.closest('.actions .entry')) return openPanel()
-      const action = e.target.closest('[data-do]')?.dataset.do
+      const hit = e.target.closest('[data-do]'), action = hit?.dataset.do
       if (action) invoke(action,e)
+      // The focus leaves the Music button, so Space jumps again.
+      if (hit === music && e.detail) music.blur()
     }
   })
   on(menu,'cancel',e=>{
@@ -224,18 +239,20 @@ export function overlay(on, state, invoke, canPulse=false) {
     }
     if (leaders.hidden === state.board) arrange()
     if (state.paused) signup?.paint()
-    const {sound} = state
+    const {sound} = state, score = lastMusic
     paint()
+    paintMusic()
     if (fade && (state.boundary || state.paused || state.hide)) {
       clearTimeout(fade)
       fade = null
     }
     if (!fade) notice()
-    if (lastSound !== sound) {
+    if (lastSound !== sound || score !== lastMusic) {
+      const said = lastSound !== sound ? 'Sound '+(sound ? 'on' : 'off') : 'Music '+(lastMusic ? 'on' : 'off')
       lastSound = sound
       if (!state.paused && !state.hide && !state.boundary) {
         cue.hidden = true
-        output.textContent = lastSound?'Sound on':'Sound off'
+        output.textContent = said
         clearTimeout(fade)
         fade = setTimeout(()=>{ fade=null; notice() },1300)
       }

@@ -1,5 +1,6 @@
 import { renderboy } from '../../renderboy.js'
 
+const NOTES = '<path d="M7.4 5.7 20.8 2.6l-.4 13.6-2.2.2.2-8.4-8.5 2-.3 8.6-2.3.1zM6.2 15.8c2-.6 3.6.4 3.4 2.2-.3 3.2-6.8 4.4-7 1.2-.1-1.7 1.7-2.9 3.6-3.4Zm10.8-2.2c2-.6 3.6.4 3.4 2.2-.3 3.2-6.8 4.4-7 1.2-.1-1.7 1.7-2.9 3.6-3.4Z"/>'
 // Separate pen shapes for the solid marks and the lighter, broken outlines.
 const marks = {
   gauge: '<path d="M2 17A10 10 0 0 1 22 16.4l-3.2.2A6.9 6.9 0 0 0 5.1 17zm8.6-.2 6-8.3-3 9.3a1.8 1.8 0 0 1-3-1Z"/>',
@@ -10,6 +11,8 @@ const marks = {
   play: '<path d="M5 2.3 21.6 12 4.1 22.5z"/>',
   sound: '<path d="m1 9 5.3-.4L12 3.7l-.7 16.6-5.6-4.7-4.8-.2z"/><path class="line" d="M15 8.6q4 3.5-.3 7.2m3.6-10.5q7 6.9-.2 13"/>',
   muted: '<path d="m1 9 5.3-.4L12 3.7l-.7 16.6-5.6-4.7-4.8-.2z"/><path class="line" d="m15.6 9.2 6.5 6m-.2-6.4-6.8 6.9"/>',
+  music: NOTES,
+  tacet: NOTES+'<path style="stroke:#140f28;stroke-width:5.5;fill:none" d="M3.4 2.6 20.8 21"/><path class="line" d="M3.4 2.6 20.8 21"/>',
   sun: '<path d="M5 15a7 7 0 0 1 14 0zM1 17l22-.5-.2 2-22-.3zm5 4.2 11.6-.7-1 1.9z"/><path class="line" d="m12 5 .2-3M6 7 4 4m14 3 2.5-3M3 11l-2.1-1m20.2 1 2-1"/>',
   moon: '<path d="M21 15A10 10 0 0 1 9 2C-.5 4-.5 18 8.1 21c5.5 2 11-.6 12.9-6Zm-3-14q0 4-5 4 4 1 4 5 1-4 5-4-4-1-4-5Z"/>',
   full: '<path class="line" d="m3 9 .5-5.6L9 3m6 .5h6l-.4 6M3 15l.3 5.8L9 21m6 0 5.7-.5L21 15"/>',
