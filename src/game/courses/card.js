@@ -80,16 +80,15 @@ export function finishCard(acts) {
 // Publish: a course goes on the list under a name, with its maker's best
 // test run first on its board. A player with no name on the boards gives
 // one here, the board's way. Then the same card says it is published, with
-// its link to copy, and the ways on: play it, back to the city, or delete
-// it, once asked. Published, a course is not edited again.
+// its link to copy, and the ways on: play it, or back to the city.
+// Published, a course is not edited again and stays on the list.
 // `acts`: {back() (closed before publishing), author() (the player's name
 // on the boards, or ''), publish(name, author) (resolves to {course, link}
-// or {error, reason}), play(), home(), remove() (resolves to {deleted} or
-// {error})}. Closed once published, the card goes back to the city.
+// or {error, reason}), play(), home()}. Closed once published, the card goes back to the city.
 export function publishCard(acts) {
   const node = dialog('publish')
   let url = '', step = 'form', sending = false, named = ''
-  const away = () => step === 'form' ? acts.back() : step === 'confirm' ? view('done') : acts.home()
+  const away = () => step === 'form' ? acts.back() : acts.home()
   keys(node,{away,first:()=>node.querySelector(`[data-step="${step}"] footer .main`)})
   node.innerHTML = `<article>
     <header><h2><span class="title">Publish</span><small>Your course · ${cityName()}</small></h2>
@@ -114,26 +113,15 @@ export function publishCard(acts) {
       <footer>
         <button type="button" data-act="play" class="main">${glyphs.play}<span>Play course</span></button>
         <button type="button" data-act="home">${glyphs.move}<span>Back to the city</span>${kbd('Esc')}</button>
-        <button type="button" data-act="delete" class="danger">${glyphs.remove}<span>Delete</span></button>
       </footer>
-    </section>
-    <section data-step="confirm" hidden>
-      <p class="line ask"></p>
-      <p class="line small">It leaves the course list, and its leaderboard with it. This can’t be undone.</p>
-      <footer>
-        <button type="button" data-act="drop" class="main danger">${glyphs.remove}<span>Delete it</span></button>
-        <button type="button" data-act="keep">${glyphs.undo}<span>Keep it</span>${kbd('Esc')}</button>
-      </footer>
-      <p class="line small gone" role="status"></p>
     </section></article>`
   const get = q => node.querySelector(q)
   const form = get('form'), {name,author} = form.elements, told = form.querySelector('.told')
   const press = get('[data-act="publish"]'), field = get('.link'), said = get('.said'), send = get('[data-act="send"]')
-  const gone = get('.gone'), drop = get('[data-act="drop"]')
   function view(next) {
     step = next
     for (const part of node.querySelectorAll('[data-step]')) part.hidden = part.dataset.step !== next
-    get('.title').textContent = next === 'form' ? 'Publish' : next === 'done' ? 'Published' : 'Delete'
+    get('.title').textContent = next === 'form' ? 'Publish' : 'Published'
     get('.close').setAttribute('aria-label',next === 'done' ? 'Back to the city' : 'Close')
     // Typing waits for a tap on a touch screen, where a field's focus brings
     // up the keyboard over the card.
@@ -162,8 +150,6 @@ export function publishCard(acts) {
     get('[data-step="done"] .lead').textContent = theirs
       ? 'This course was on the list already, as “'+course.name+'”'+(course.author ? ' by '+course.author : '')+'. Play it for a place on its board.'
       : '“'+course.name+'” is on the course list'+(time ? ', with your '+time+' first on its leaderboard.' : '.')
-    get('[data-act="delete"]').hidden = theirs
-    get('.ask').textContent = 'Delete “'+course.name+'”?'
     view('done')
   }
   const say = (text,bad = false)=>{ told.textContent = text; told.classList.toggle('bad',bad) }
@@ -196,18 +182,6 @@ export function publishCard(acts) {
     say(why ? why() : 'Couldn’t reach the server. Try again.',true)
     ;(reply.error === 'author' ? author : name).focus()
   }
-  async function remove() {
-    if (sending) return
-    sending = true
-    drop.disabled = true
-    gone.textContent = 'Deleting…'
-    const reply = await acts.remove()
-    sending = false
-    drop.disabled = false
-    if (reply.deleted) return
-    gone.textContent = reply.error === 'owner' ? 'Only the browser that published it can delete it.'
-      : 'Couldn’t reach the server. Try again.'
-  }
   node.addEventListener('click',async e=>{
     const act = e.target.closest('[data-act]')?.dataset.act
     if (act === 'close') away()
@@ -217,9 +191,6 @@ export function publishCard(acts) {
     }
     else if (act === 'play') acts.play()
     else if (act === 'home') acts.home()
-    else if (act === 'delete') { gone.textContent = ''; view('confirm') }
-    else if (act === 'keep') view('done')
-    else if (act === 'drop') remove()
   })
   form.addEventListener('submit',e=>{ e.preventDefault(); submit() })
   name.addEventListener('input',()=>{ const t = tidy(name.value,NAME); if (t !== name.value) name.value = t })

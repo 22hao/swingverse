@@ -11,8 +11,8 @@
 -- it changes. `finishers` counts the browsers on its all-time board that
 -- are on show, one each however many runs, kept by the Worker as each
 -- one's first run goes on. A row with `hidden` 1 is one we took off the
--- list, and `deleted` 1 one its author took down: either is left off the
--- list and its board stops answering. Both rows stay.
+-- list, and `deleted` 1 one its author took down, when they could: either is
+-- left off the list and its board stops answering. Both rows stay.
 CREATE TABLE IF NOT EXISTS community_courses (
   id TEXT PRIMARY KEY,
   code TEXT NOT NULL,

@@ -54,7 +54,6 @@ function site(){
   const publish=async (id,name,text,author='Rook',run)=>
     call('/courses/publish',{v:1,id,author,name,code:text,run:run??await cleared(text)})
   const list=()=>call('/courses/list')
-  const remove=(id,course)=>call('/courses/delete',{v:1,id,course})
   // A run through a course, `time` hundredths long, on its board as the
   // game sends it: each leg takes its share by its floor (`legs`, the
   // course's fastest), or an even share of `legs` orbs.
@@ -66,7 +65,7 @@ function site(){
     const splits=weight.map(w=>Math.round(time*(sum+=w)/whole))
     return call('/race/submit',{v:1,route,id,name,token,splits,input:'keyboard'})
   }
-  return {call,publish,cleared,list,remove,run,sql,env,skip:ms=>now+=ms}
+  return {call,publish,cleared,list,run,sql,env,skip:ms=>now+=ms}
 }
 
 test('the Worker reads a course with the game\'s own decoder and checks it as the game checks a link',()=>{
@@ -317,40 +316,26 @@ test('a published course keeps its own board, with the city\'s checks on every r
   assert.equal((await call('/race/start',{v:1,route:'c-zzzzzzzz'})).data.error,'version')
 })
 
-test('only the browser that published a course takes it down, and then its board stops answering',async()=>{
-  const {publish,remove,list,run,call,sql,skip}=site()
+test('a published course stays: no one can delete it, and one taken off by hand shuts its board',async()=>{
+  const {publish,list,run,call,sql,skip}=site()
   const a=uuid(),text=code(4)
   const {data:{course}}=await publish(a,'Short Hop',text)
   const route=routeOf(course.id)
   assert.equal((await run(uuid(),'Wren',route,4,6000)).status,200)
-  // Anyone else, and anything not asked as the game asks it, is turned away.
-  assert.deepEqual((await remove(uuid(),course.id)).data,{error:'owner'})
-  assert.equal((await remove(a,'zzzzzzzz')).status,403)
-  for(const bad of [{v:1,id:a},{v:1,id:'x',course:course.id},{v:1,id:a,course:'../x'},{v:2,id:a,course:course.id},
-    {v:1,id:a,course:course.id,more:1}])
-    assert.equal((await call('/courses/delete',bad)).status,400,JSON.stringify(bad))
-  assert.equal((await list()).data.courses.length,1)
-  // Its own browser: off the list, and its board and runs answer as for no course.
-  const r=await remove(a,course.id)
-  assert.deepEqual([r.status,r.data],[200,{deleted:course.id}])
+  // Not even the browser that published it.
+  assert.equal((await call('/courses/delete',{v:1,id:a,course:course.id})).status,404)
+  assert.deepEqual((await list()).data.courses.map(c=>c.id),[course.id])
+  // `deleted`, set in the database: off the list, and its board and runs
+  // answer as for no course. The same course may go up again, afresh.
+  sql.prepare('UPDATE community_courses SET deleted=1').run()
+  skip(60000)
   assert.deepEqual((await list()).data.courses,[])
   assert.equal((await call('/race/board?route='+route)).data.error,'version')
   assert.equal((await call('/race/start',{v:1,route})).data.error,'version')
-  assert.equal((await remove(a,course.id)).status,403)
-  // The row stays, apart from hiding, which still shadows only what we hid.
-  assert.deepEqual(sql.prepare('SELECT hidden,deleted FROM community_courses').all().map(r=>[r.hidden,r.deleted]),[[0,1]])
-  // The same course may go up again, afresh.
-  skip(10000)
   const again=await publish(a,'Short Hop',text)
   assert.equal(again.status,200)
   assert.equal(again.data.existing,undefined)
   assert.notEqual(again.data.course.id,course.id)
-  assert.equal(again.data.course.finished,1)
-  assert.deepEqual((await list()).data.courses.map(c=>c.id),[again.data.course.id])
-  // The rate limiter, where it is bound.
-  const other=site()
-  other.env.RACE_LIMIT={limit:async()=>({success:false})}
-  assert.deepEqual((await other.remove(a,course.id)).data,{error:'busy'})
 })
 
 test('the city\'s own count rises once for each browser\'s first finish on show, with one write',async()=>{
@@ -396,14 +381,14 @@ test('a change of name on the board shows on the courses its player published',a
   assert.deepEqual((await list()).data.courses.map(c=>c.author).sort(),['Heron','Robin'])
 })
 
-test('without a database the list, publishing and taking down answer 204',async()=>{
-  for(const [path,body] of [['/courses/list'],['/courses/publish',{v:1}],['/courses/delete',{v:1}]]){
+test('without a database the list and publishing answer 204',async()=>{
+  for(const [path,body] of [['/courses/list'],['/courses/publish',{v:1}]]){
     const request=new Request(origin+path,body?{method:'POST',body:JSON.stringify(body),headers:{Origin:origin,
       'Content-Type':'application/json','Content-Length':'6'}}:{})
     assert.equal((await community(request,{},noon)).status,204)
   }
   assert.equal((await community(new Request(origin+'/courses/list',{method:'POST'}),{},noon)).status,404)
-  assert.equal((await community(new Request(origin+'/courses/delete'),{},noon)).status,404)
+  assert.equal((await community(new Request(origin+'/courses/publish'),{},noon)).status,404)
   // A database made before the table lists none and still has the city's row.
   const {db}=database(':memory:',['play','race'])
   const r=await community(new Request(origin+'/courses/list'),{PLAY:db},noon)

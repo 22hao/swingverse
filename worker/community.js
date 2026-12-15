@@ -6,8 +6,8 @@
 // (courses.js, race.js), whose all-time board gives the count of players
 // who have finished it. A course's name and its author's go through the
 // board's checks (names.js, race.js). Nothing arrives here until a player
-// presses Publish, and only the browser that published a course may take it
-// down again. A course goes up with its maker's own run through it, checked
+// presses Publish, and what is published stays: only we take one off the
+// list, with `hidden`. A course goes up with its maker's own run through it, checked
 // as any run on a board is, as the first time on its board.
 import {json,body,digest,banned,forms,owns,finishedKey,begun,plausible,tokenLife,physicsOf,insert,legacy,date}
   from './race.js'
@@ -79,8 +79,8 @@ async function publish(p,db,now,limiter){
   if(!start||now<start.at||now-start.at>tokenLife)return json(422,{error:'run',reason:'token'})
   const player=await digest(p.id)
   if(limiter&&!(await limiter.limit({key:player})).success)return json(429,{error:'busy'})
-  // The same course, already up: whose it is says whether this browser may
-  // take it down.
+  // The same course, already up: `mine` says whether this browser put it
+  // there.
   const same=()=>db.prepare(`SELECT ${shown},player_id=? AS mine FROM community_courses WHERE code=? AND deleted=0`)
     .bind(player,made.code).first()
   const existing=row=>json(200,{course:shape(row),existing:true,mine:!!row.mine})
@@ -129,34 +129,19 @@ async function publish(p,db,now,limiter){
   return json(503,{error:'busy'})
 }
 
-// A course taken down by its author: {v, id, course}, `id` the browser's
-// own and `course` the course's. The row stays, off the list, and its board
-// stops answering; the same course may be published again, afresh.
-async function remove(p,db,limiter){
-  if(p?.v!==1||typeof p.id!=='string'||!uuid.test(p.id)||typeof p.course!=='string'||!/^[0-9a-z]{8}$/.test(p.course)||
-    Object.keys(p).length!==3)return json(400,{error:'course'})
-  const player=await digest(p.id)
-  if(limiter&&!(await limiter.limit({key:player})).success)return json(429,{error:'busy'})
-  const done=await db.prepare('UPDATE community_courses SET deleted=1 WHERE id=? AND player_id=? AND deleted=0')
-    .bind(p.course,player).run()
-  return done.meta.changes?json(200,{deleted:p.course}):json(403,{error:'owner'})
-}
-
 // GET  /courses/list     each city's own course and the community courses,
 //                        as above
 // POST /courses/publish  a course for the list
-// POST /courses/delete   a course off the list, by the browser that put it there
 // Without a database all answer 204: the game keeps courses in links alone.
 export async function community(request,env,now=Date.now(),cache=globalThis.caches?.default){
   const db=env.PLAY,{pathname}=new URL(request.url)
   const get=request.method==='GET'
-  if(pathname==='/courses/list'?!get:!['/courses/publish','/courses/delete'].includes(pathname)||request.method!=='POST')return json(404)
+  if(pathname==='/courses/list'?!get:pathname!=='/courses/publish'||request.method!=='POST')return json(404)
   if(!db)return json(204)
   try{
     if(get)return await list(request,db,cache)
     const p=await body(request,2048)
     if(!p)return json(400,{error:'course'})
-    if(pathname==='/courses/delete')return await remove(p,db,env.RACE_LIMIT)
     return await publish(p,db,now,env.RACE_LIMIT)
   }catch{
     return json(503,{error:'busy'})

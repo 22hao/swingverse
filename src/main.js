@@ -163,7 +163,7 @@ function realtime(ctx,game,wardrobe){
     maker(){making().then(c=>{if(!c)return;resume();c.make()})},
     // Out of a course from a link, into free roam where the player is.
     leaveCourse(){courses?.leave()},
-    // On a course this browser published, its page: the link, and Delete.
+    // On a course this browser published, its page, with its link.
     ownCourse(){courses?.page()},
     // The course list: this city's own race, from its start, out of the
     // maker or any course; or a community course, raced as its link would

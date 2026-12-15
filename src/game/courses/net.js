@@ -59,12 +59,3 @@ export async function publish({id,author,name,code,run}) {
   if (status === 204) return {error:'none'}
   return {error:data?.error ?? (status === 429 ? 'busy' : 'offline'),reason:data?.reason}
 }
-
-// Take a course this browser published off the list. Resolves to {deleted}
-// or {error}: 'owner' when this browser did not publish it.
-export async function remove({id,course}) {
-  const {status,data} = await call('/courses/delete',{v:1,id,course})
-  if (status === 200 && data?.deleted) return data
-  if (status === 204) return {error:'none'}
-  return {error:data?.error ?? (status === 429 ? 'busy' : 'offline')}
-}

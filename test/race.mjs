@@ -28,7 +28,7 @@ const {values:{only,shots:keep,help}}=parseArgs({options:{only:{type:'string'},s
 if(help){
   console.log(`Usage: node test/race.mjs [--only desktop,outage,local,touch,gamepad,quiet,courses] [--shots]
 Checks the start, a missed checkpoint, leaving the course, the results card, the run sent at the finish, names,
-a course made, tried, published, raced and deleted (courses),
+a course made, tried, published and raced (courses),
 the record of each attempt (strayed, restarted, finished, hidden and back),
 the leaderboard, a board out of reach and back, play without a database, touch
 layouts, a gamepad and the count of who is playing.
@@ -1602,19 +1602,16 @@ async function courses(){
   await row.click()
   await title('Summit Hop')
   await playing('The course again')
-  // Deleted, once asked: off the list, its board shut, back to the city.
+  // Its page has no way to delete it: closed, the city's own race again.
   await page.keyboard.press('Escape')
   await page.locator('[data-do="ownCourse"]').click()
-  await card.locator('[data-act="delete"]').click()
-  await card.locator('[data-step="confirm"]:not([hidden])').waitFor()
-  await card.locator('[data-act="drop"]').click()
-  await card.waitFor({state:'hidden'})
-  await playing('Delete')
+  await card.locator('[data-step="done"]:not([hidden])').waitFor()
+  assert.deepEqual(await card.locator('[data-step="done"] footer button span').allTextContents(),['Play course','Back to the city'])
+  await shot('courses-desktop-page')
+  await card.locator('[data-act="home"]').click()
+  await playing('Back to the city')
   assert.equal(await name(),'Sunset City')
-  assert.deepEqual(sql.prepare('SELECT deleted FROM community_courses').all().map(r=>r.deleted),[1])
-  await page.locator('.ink-city .toggle').click()
-  await list.getByText('None yet').waitFor()
-  await page.keyboard.press('Escape')
+  assert.deepEqual(sql.prepare('SELECT deleted FROM community_courses').all().map(r=>r.deleted),[0])
   // The next course starts afresh, and the maker's way out works.
   await page.locator('.ink-city .make').click()
   await page.locator('.ink-maker').waitFor()
@@ -1634,7 +1631,7 @@ async function courses(){
   await page.locator('.ink-maker [data-act="exit"]').click()
   await playing('Leaving the maker')
   await done()
-  log('Courses: one list, the maker tried then published, raced, its page again, deleted')
+  log('Courses: one list, the maker tried then published, raced, its page again')
   for(const size of [[390,844],[844,390]])await phone(size)
 }
 

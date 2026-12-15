@@ -18,7 +18,7 @@ import { encode, decode, fragment, nameOf, FEET } from './code.js'
 import { edgesOf, world, TILE } from './place.js'
 import { refuse } from './fit.js'
 import { finishCard, publishCard, toast } from './card.js'
-import { publish, remove as unpublish, ticket, list, routeOf, ID } from './net.js'
+import { publish, ticket, list, routeOf, ID } from './net.js'
 import { createRoutes } from '../routes.js'
 import { course as chosen } from '../routes/chosen.js'
 import { leaderboard, player, named } from '../routes/board.js'
@@ -121,8 +121,8 @@ export function courses(host) {
       }
       if (!reply.course) return reply
       if (!player()) named(author,id)
-      // The same course another browser published first is raced, not
-      // taken down, from here.
+      // The same course another browser published first is raced from
+      // here, and is not this one's own.
       const theirs = reply.existing && !reply.mine
       if (!theirs) own(code,{id:reply.course.id,name:reply.course.name})
       // The bench is cleared for the next course.
@@ -141,16 +141,7 @@ export function courses(host) {
       away()
       choose({id:course.id,name:course.name,code})
     },
-    home:()=>home(),
-    async remove() {
-      const course = asked?.course
-      const reply = course ? await unpublish({id:player()?.id ?? '',course:course.id}) : {error:'owner'}
-      if (!reply.deleted) return reply
-      forsake(course.id)
-      note.show('Deleted “'+course.name+'”',3000)
-      home()
-      return reply
-    }
+    home:()=>home()
   })
   const encodeOf = kept => encode({city:mapName,start:kept.start,orbs:kept.orbs ?? []})
 
@@ -246,10 +237,6 @@ export function courses(host) {
     asked = {code,from,result}
     card.hide()
     publishing.show({time:time(clearedFor(code).time)})
-  }
-  // A course this browser published, gone from the list.
-  function forsake(id) {
-    write(PUBLISHED,Object.fromEntries(Object.entries(published()).filter(([,c])=>c.id !== id)))
   }
 
   // A course from the address, `#c=...`, and `&p=<id>` for a published one.
