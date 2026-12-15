@@ -46,7 +46,7 @@ const none = () => ({reset(){},roam(){},step(){},draw(){},painted(){},poll(){},r
 
 export function createRoutes(ctx) {
   if (ctx.course === false) return none()
-  const { version, legs, rings:plan, facing, margin, start } = chosen
+  const { version, legs, rings:plan, facing, margin, start, north } = chosen
   const key = keyOf(chosen)
   const length = plan.length
   // Each checkpoint's point is what the pointer and the camera look at: a
@@ -220,7 +220,7 @@ export function createRoutes(ctx) {
       return
     }
     trail ??= course[0].kind === 'sphere' ? spheres(ctx) : columns(ctx)
-    panel ??= hud(blocks,water)
+    panel ??= hud(blocks,water,north)
     trail.draw(camera,run)
     if (paused) return panel.hide()
     panel.draw(camera,run)

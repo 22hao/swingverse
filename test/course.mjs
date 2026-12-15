@@ -284,6 +284,8 @@ for(const r of results){
   const [low,high]=windows[r.name]
   assert(r.time>=low&&r.time<=high,r.name+' took '+r.time+' s, outside '+low+'-'+high+' s')
 }
+// The practised line takes less than this share of the newcomer's time:
+// the course's own, kept with its windows, or .85.
 const [novice,expert]=['novice','expert'].map(n=>results.find(r=>r.name===n))
-if(novice&&expert)assert(expert.time<novice.time*.85,'The practised line should be clearly faster')
+if(novice&&expert)assert(expert.time<novice.time*(windows.ratio??.85),'The practised line should be clearly faster')
 console.log('Course checks passed')

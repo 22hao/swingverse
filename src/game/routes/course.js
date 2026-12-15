@@ -13,6 +13,8 @@ export const physics = '2.6'
 // so every board and stored best stays where it is.
 export const version = 'loop-15-p2.5'
 export const title = 'Summit Run'
+// North on the race map, a direction on the ground (x, z).
+export const north = [0,1]
 
 // The race starts on the summit roof: the clock runs from the moment you
 // leave it, by any way off, until you enter the last sphere.

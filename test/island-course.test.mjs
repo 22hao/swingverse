@@ -84,3 +84,23 @@ test('the island starts on the plate at the very top of the summit tower',()=>{
   // A small plate: a step off its edge is a fall.
   for (const a of [0,Math.PI/2,Math.PI,-Math.PI/2]) assert.ok(groundAt(shapes,x+2*Math.cos(a),z+2*Math.sin(a))<y-20)
 })
+
+test('each course\'s test windows hold a newcomer and a practised line apart',()=>{
+  // test/course.mjs flies both pilots and holds each time to its window,
+  // and the practised line to less than a share of the newcomer's time:
+  // the course's own ratio, or .85.
+  for (const [name,{windows}] of [['loop',loop],['island',island]]) {
+    for (const pilot of ['novice','expert']) {
+      const [low,high]=windows[pilot]
+      assert.ok(low>0&&low<high,name+' '+pilot+' '+windows[pilot])
+    }
+    assert.ok(windows.novice[1]>windows.expert[1],name+': the newcomer\'s window reaches past the practised one')
+    const ratio=windows.ratio??.85
+    // A practised line no faster than the newcomer always fails...
+    assert.ok(ratio>0&&ratio<1,name+' ratio '+ratio)
+    // ...and two runs inside the windows can still pass.
+    assert.ok(windows.expert[0]<windows.novice[1]*ratio,name)
+  }
+  // The other city keeps its 15% lead.
+  assert.equal(loop.windows.ratio,undefined)
+})

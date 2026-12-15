@@ -240,7 +240,7 @@ function note(run) {
   return ''
 }
 
-export function hud(blocks,water) {
+export function hud(blocks,water,north) {
   const root = document.createElement('aside')
   let controls = null
   root.className='ink-route'
@@ -256,7 +256,7 @@ export function hud(blocks,water) {
   const ghost=get('.quill').cloneNode(true)
   tip.insertBefore(ghost,range)
   const local = new Vector3(), head = new Vector3(), feet = new Vector3()
-  const map = minimap(root,blocks,water)
+  const map = minimap(root,blocks,water,north)
   document.body.append(root)
 
   // On a touch screen keep the pointer and its distance off the controls

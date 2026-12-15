@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import worker from '../worker/index.js'
 import { start as island } from '../src/game/routes/manhattan.js'
+import { leaving } from './leaving.mjs'
 
 const {values:{edge,local,minimal,touch,help},positionals}=parseArgs({allowPositionals:true,options:{
   edge:{type:'boolean'},local:{type:'boolean'},minimal:{type:'boolean'},touch:{type:'boolean'},help:{type:'boolean'}
@@ -213,6 +214,16 @@ async function screen(page,name){
 }
 
 const eye=page=>page.evaluate(()=>qa.eye)
+// Until the view is at rest: within a millimetre of where it was a third
+// of a second of game time before.
+async function still(page){
+  await page.evaluate(()=>{qa.rest=null})
+  await page.waitForFunction(()=>{
+    const rest=qa.rest
+    if(!rest||Math.hypot(...qa.eye.map((v,i)=>v-rest.eye[i]))>.001)qa.rest={eye:qa.eye,time:qa.time}
+    return qa.time-qa.rest.time>=.3
+  })
+}
 // The pause menu's own options, not the race card's buttons in the same dialog.
 const option=(page,name)=>page.locator('dialog article:not(.race) [data-do="'+name+'"]')
 async function pressed(page,name,value){
@@ -423,7 +434,8 @@ async function visit(touch){
   page.on('console',m=>{
     if(m.type()==='error'||/WebGL: (?:INVALID|CONTEXT_LOST)|Could not load sound/i.test(m.text()))fail(m.text())
   })
-  page.on('requestfailed',r=>fail(pathOf(r)+' '+r.failure()?.errorText))
+  // The test's own goto and close: what they abort is let pass.
+  const nav=leaving(page,fail)
   page.on('response',r=>{
     if(r.status()>=400)fail(r.status()+' '+pathOf(r))
     responses.push(r)
@@ -441,7 +453,7 @@ async function visit(touch){
     // the game keeps it: as this browser's last city.
     await page.addInitScript(()=>{if(!localStorage.getItem('swing-map'))localStorage.setItem('swing-map','sunset')})
     await page.addInitScript(observe)
-    const main=await page.goto(root.href)
+    const main=await nav.goto(root.href)
     assert(main.ok())
     assert.equal(await page.title(),'swingverse')
     await page.waitForFunction(()=>document.querySelector('#dawn.ready,#dawn.error'))
@@ -495,7 +507,7 @@ async function visit(touch){
     })).catch(()=>null))
     throw error
   }finally{
-    await page.close()
+    await nav.close()
   }
 }
 
@@ -663,11 +675,17 @@ async function desktop(page,responses){
   await page.waitForFunction(f=>qa.focus<f-.65,focus)
   log('Jump, dive, right-drag orbit and wheel zoom passed')
   await back('r')
+  // A restart sets the view down where it starts, and it then eases for
+  // most of a second to where it rests, some centimetres away. Measure the
+  // capture from the view at rest, just before the click: the click and
+  // the capture must not move it.
+  await still(page)
+  const before=await eye(page)
   await mouse.click(480,220)
   await page.waitForFunction(()=>document.pointerLockElement===document.getElementById('scene'))
   await page.waitForFunction(t=>qa.time>t+.25,await page.evaluate(()=>qa.time))
   const captured=await eye(page)
-  const displacement=Math.hypot(...captured.map((v,i)=>v-home[i]))
+  const displacement=Math.hypot(...captured.map((v,i)=>v-before[i]))
   assert(displacement<.05,'Camera jumped '+displacement.toFixed(2)+' m on pointer capture')
   await mouse.move(235,220)
   await pause(page)
@@ -768,7 +786,8 @@ async function manhattan(){
   page.on('console',m=>{
     if(m.type()==='error'||/WebGL: (?:INVALID|CONTEXT_LOST)|Could not load sound/i.test(m.text()))fail(m.text())
   })
-  page.on('requestfailed',r=>fail(pathOf(r)+' '+r.failure()?.errorText))
+  // The test's own goto and close: what they abort is let pass.
+  const nav=leaving(page,fail)
   page.on('response',r=>{if(r.status()>=400)fail(r.status()+' '+pathOf(r));else fetched.add(pathOf(r))})
   page.on('crash',()=>fail('Browser tab crashed'))
   await page.route('**/*',route=>{
@@ -781,7 +800,7 @@ async function manhattan(){
   try{
     for(const visit of ['first','stored']){
       assert.equal(await page.evaluate(()=>localStorage.getItem('swing-map')).catch(()=>null),visit==='first'?null:'manhattan')
-      assert((await page.goto(root.href)).ok())
+      assert((await nav.goto(root.href)).ok())
       await page.waitForFunction(()=>document.querySelector('#dawn.ready,#dawn.error'))
       assert.deepEqual(errors,[])
       assert.equal(await page.locator('#dawn-message').textContent(),'')
@@ -795,7 +814,7 @@ async function manhattan(){
     assert.deepEqual(errors,[])
     log('Manhattan first and stored visits passed')
   }finally{
-    await page.close()
+    await nav.close()
   }
 }
 

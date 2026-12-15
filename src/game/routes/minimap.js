@@ -42,8 +42,8 @@ export function footprints(shapes=[]) {
 }
 
 // Paint the water and the footprints once onto a canvas in world units,
-// north up. Flat colour and no outlines: at the map's size the bands read
-// as the shape of the city.
+// x across and z down. Flat colour and no outlines: at the map's size the
+// bands read as the shape of the city.
 function paint(blocks,water) {
   if (!blocks?.length || typeof document === 'undefined') return null
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity
@@ -82,7 +82,8 @@ function paint(blocks,water) {
   return {canvas,x0:x0-plan,z0:z0-plan}
 }
 
-export function minimap(parent,blocks,water) {
+// `north`: the city's north as a direction on the ground, [x, z].
+export function minimap(parent,blocks,water,north=[0,1]) {
   let city = null, painted = false
   const canvas = document.createElement('canvas')
   canvas.className = 'map'
@@ -183,7 +184,8 @@ export function minimap(parent,blocks,water) {
     c.strokeStyle = ink
     c.stroke()
     // North, on the rim.
-    const nx = sx(p.x,p.z+1)-r, ny = sy(p.x,p.z+1)-r, nl = Math.hypot(nx,ny) || 1
+    const ax = p.x+north[0], az = p.z+north[1]
+    const nx = sx(ax,az)-r, ny = sy(ax,az)-r, nl = Math.hypot(nx,ny) || 1
     c.font = `800 ${9*scale}px Barlow,sans-serif`
     c.textAlign = 'center'
     c.textBaseline = 'middle'

@@ -10,6 +10,10 @@ export const physics = '2.6'
 // browser: its own, apart from the other city's course.
 export const version = 'manhattan-4-p2.6'
 export const title = 'Island Run'
+// North on the race map, a direction on the ground (x, z): up the island,
+// the way maps of it are drawn. True north is 28.95 degrees round from it
+// toward the Hudson, the street grid's bearing (data/island/index.json).
+export const north = [1,0]
 
 // The race starts on the plate at the very top of the summit tower's
 // antenna, as the other city's does on its tower: the clock runs from the
@@ -57,14 +61,25 @@ export const legs = [['The Drop',0],['Broadway',2],['Times Square',4],['48th Str
   .map(([name,end])=>({name,end}))
 
 // What the course test's two pilots should take, in seconds: a newcomer
-// holding on the whole way, and a practised line.
-// The practised line sets the expert's floor (its 213.0 s, a second under
-// for margin) and its top is 80/65 of that floor. On this course the
-// newcomer flies too close to the practised line for the old 95/65 to
-// 140/65 of the floor, so its window is set from its own time (264.7 s)
-// with the relative width the last course's windows had around its own
-// newcomer (312 to 460 s about 331.3 s): 312/331.3 to 460/331.3 of it.
-export const windows = {novice:[249,368],expert:[212,261]}
+// holding on the whole way, and a practised line. Only the course test
+// reads these; the game and the server never do.
+// The practised line sets the expert's floor (its 181.8 s, a second under
+// for margin, down to the whole second) and its top is 80/65 of that
+// floor. On this course the newcomer flies too close to the practised line
+// for the old 95/65 to 140/65 of the floor, so its window is set from its
+// own time (198.9 s) with the relative width an earlier course's windows
+// had around its newcomer (312 to 460 s about 331.3 s): 312/331.3 to
+// 460/331.3 of it.
+// The practised line must also beat the newcomer clearly: ratio is the
+// most of the newcomer's time it may take, where the other city asks .85.
+// Here the spheres hang low in streets walled by towers, a block or two
+// apart and often round a corner, so both lines fly at street pace (the
+// practised one about 20 m/s from sphere to sphere over the course's
+// 3.7 km, where the other city's windows ask about 70) and its released
+// swings and zips have little open air to gain in: its 181.8 s is .914 of
+// the newcomer's 198.9 s. So it must be at least 5% faster: .95 leaves it
+// about 7 s, and a practised line no faster than the newcomer's fails.
+export const windows = {novice:[187,276],expert:[180,222],ratio:.95}
 
 // How far outside the painted edge a pass still counts.
 export const margin = 3

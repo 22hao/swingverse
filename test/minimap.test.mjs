@@ -64,3 +64,49 @@ test('the map in free roam keeps the plan, the player and north, and no checkpoi
   delete globalThis.document
   delete globalThis.devicePixelRatio
 })
+
+// Where the map puts its N, as a compass angle on the map: 0 straight up,
+// a quarter turn on the right.
+async function northOn(north,forward){
+  const {PerspectiveCamera,Vector3}=await import('three')
+  const {minimap}=await import('../src/game/routes/minimap.js')
+  const at=[]
+  const context=new Proxy({},{get:(o,k)=>k==='fillText' ? (text,x,y)=>{ if (text==='N') at.push([x,y]) } : k in o ? o[k] : ()=>{},
+    set:(o,k,v)=>{ o[k]=v; return true }})
+  globalThis.devicePixelRatio=1
+  globalThis.document={createElement:()=>({clientWidth:100,width:0,height:0,setAttribute(){},getContext:()=>context})}
+  const camera=new PerspectiveCamera()
+  camera.position.set(300,50,-200)
+  camera.lookAt(300+forward[0],50,-200+forward[1])
+  camera.updateMatrixWorld()
+  const run={state:'idle',mark:0,motor:{position:new Vector3(300,50,-200)},course:[]}
+  minimap({append(){}},new Float32Array(),null,north).draw(run,camera,0,false)
+  delete globalThis.document
+  delete globalThis.devicePixelRatio
+  assert.equal(at.length,1)
+  const [x,y]=at[0]
+  return Math.round(Math.atan2(x-50,50-y)*180/Math.PI)
+}
+
+test('on the island the N points up the island, the avenues uptown, and turns with the view',async ()=>{
+  const island=await import('../src/game/routes/manhattan.js')
+  assert.deepEqual(island.north,[1,0])
+  // Facing up an avenue the N is straight ahead; facing down it, behind.
+  assert.equal(await northOn(island.north,[1,0]),0)
+  assert.equal(Math.abs(await northOn(island.north,[-1,0])),180)
+  // Facing the East River (+z) uptown is on the left; facing the Hudson, the right.
+  assert.equal(await northOn(island.north,[0,1]),-90)
+  assert.equal(await northOn(island.north,[0,-1]),90)
+  // Half way between: up the island and toward the East River.
+  assert.equal(await northOn(island.north,[1,1]),-45)
+})
+
+test('in Sunset City the N stays where it was, along +z',async ()=>{
+  const loop=await import('../src/game/routes/course.js')
+  assert.deepEqual(loop.north,[0,1])
+  assert.equal(await northOn(loop.north,[0,1]),0)
+  assert.equal(await northOn(loop.north,[1,0]),90)
+  assert.equal(await northOn(loop.north,[-1,0]),-90)
+  // The map's own default is the same.
+  assert.equal(await northOn(undefined,[1,0]),90)
+})
