@@ -64,7 +64,10 @@ export function createRoutes(ctx) {
   // and where its water is.
   const blocks = footprints(ctx.towers ? around(ctx.towers,plan,start) : ctx.shapes), water = ctx.waterAt
   const last = new Vector3(), onward = {after:null,r:0}
-  let trail, panel, best, moved = false, away = 0, shown = 0
+  // The checkpoints are made now, hidden, so their programs build under the
+  // loading screen with the city's rather than in the first frame of play.
+  const marks = () => course[0].kind === 'sphere' ? spheres(ctx) : columns(ctx)
+  let trail = ctx.scene ? marks() : undefined, panel, best, moved = false, away = 0, shown = 0
   let result = null, frame = null, framed = false
   const news = []
 
@@ -219,7 +222,7 @@ export function createRoutes(ctx) {
       panel?.hide()
       return
     }
-    trail ??= course[0].kind === 'sphere' ? spheres(ctx) : columns(ctx)
+    trail ??= marks()
     panel ??= hud(blocks,water,north)
     trail.draw(camera,run)
     // Paused, the map and the clock stay where they were under the card;

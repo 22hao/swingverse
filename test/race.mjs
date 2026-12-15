@@ -584,7 +584,8 @@ async function desktop(){
   await key('Escape')
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   assert.equal((await peek()).race,'idle')
-  assert(await hud('.watch').isHidden())
+  // The clock clears with the next frame painted.
+  await hud('.watch').waitFor({state:'hidden'})
   await rest(1)
   const {race:roaming,position:[rx,,rz]}=await peek(),finish=rings.at(-1)
   assert.equal(roaming,'idle')

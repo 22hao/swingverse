@@ -1316,7 +1316,20 @@ export async function island(ctx,progress) {
   // the streets are planned, not all at once under the first frame. Not on a
   // phone, where the whole scene at once is more than it can hold: it sends
   // the island a batch a frame at the end (render/trickle.js).
+  // Every layer's material is compiled with the first tiles', hidden: a
+  // layer first met in flight (the riverside shops, the fine ironwork)
+  // would otherwise build its program in that frame, a stall of half a
+  // second or more. Nothing of it is drawn.
+  const warm = new T.Group()
+  if (!low) {
+    const point = new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(new Float32Array(9),3))
+    const reaches = [tier.wide,tier.signs,tier.mid,tier.near,tier.close]
+    for (const m of new Set([...Object.values(extra),...reaches.map(detailFor)])) if (m?.isMaterial) warm.add(new T.Mesh(point,m))
+    warm.visible = false
+    scene.add(warm)
+  }
   if (!low) ctx.prime?.()
+  scene.remove(warm)
   await far
   const streets = await planning
   // A phone lets its worker go once the first load is in, before the
