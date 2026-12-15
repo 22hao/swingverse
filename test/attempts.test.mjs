@@ -98,6 +98,32 @@ test('a finished run sends one record with every split and its time',()=>{
   assert.equal(g.sent.length,1)
 })
 
+test('a run the graphics were lost in ends there, once, and is not taken up again',()=>{
+  const g=game()
+  g.start()
+  g.fly(2)
+  g.play(3)
+  const clock=Math.round(g.race.elapsed*100)
+  g.t.lost()
+  g.t.hide()
+  g.t.lost()
+  assert.equal(g.sent.length,1)
+  const [{beacon,...r}]=g.sent
+  assert.deepEqual([r.end,r.splits.length,r.elapsed_cs,beacon],['lost',2,clock,true])
+  assert(valid(r),'The Worker accepts it')
+  assert(!valid({...r,splits:even(rings.length),elapsed_cs:even(rings.length).at(-1)}),'It is never a finish')
+  // Lost while the player was away: the record already sent stands.
+  g.start()
+  g.play(3)
+  g.t.hide()
+  g.t.lost()
+  assert.deepEqual(g.sent.map(r=>r.end),['lost','hidden'])
+  // Before the clock starts there is nothing to end.
+  const idle=game()
+  idle.t.lost()
+  assert.equal(idle.sent.length,0)
+})
+
 test('a restart, leaving the course and a timeout each end the attempt where it stood',()=>{
   const g=game()
   g.start()

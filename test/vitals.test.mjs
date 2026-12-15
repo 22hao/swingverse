@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts} from '../src/vitals.js'
+import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,settled} from '../src/vitals.js'
 import {vitals} from '../worker/vitals.js'
 
 const origin='https://example.com'
@@ -267,4 +267,43 @@ test('a context saved by a later try is told apart from a loss the player saw',a
   assert.deepEqual(rows().filter(r=>r.kind==='lost').map(r=>[r.gpu,r.detail,r.n]),[['apple','saved 2',1],['apple','saved drawn',1]])
   for(const detail of ['saved','saved 1','saved 22','saved drawn 2'])
     assert.equal((await vitals(post(page([['lost',detail]])),db,now,1)).status,400,detail)
+})
+
+test('a lost context goes out again with what the page was doing and whether it was in sight',async()=>{
+  const {db,rows}=memory()
+  const lose=async({gl,stages:reached=[],after=0,seen='seen',city='manhattan'})=>{
+    const sent=[]
+    let clock=1000
+    const report=tally({send:d=>sent.push(d),device:'phone',city,now:()=>clock,sight:()=>seen})
+    if(gl)report.gpu({getExtension:()=>null,getParameter:()=>'Adreno (TM) 740',RENDERER:1})
+    for(const name of reached)report.stage(name)
+    clock+=after*1000
+    report.restored()
+    report.lost()
+    report.lost()
+    report.restored()
+    await null
+    for(const packet of sent)assert.equal((await vitals(post(packet),db,now,1)).status,204)
+    const own=sent.filter(d=>d.events[0][0]==='loss')
+    assert(own.every(d=>d.events.length===1),'In requests of their own')
+    return own.map(d=>d.events[0][1])
+  }
+  assert.deepEqual(await lose({}),['open manhattan seen','open manhattan restored'])
+  assert.deepEqual(await lose({gl:true,stages:['page','scene']}),['build manhattan seen','build manhattan restored'])
+  assert.deepEqual(await lose({gl:true,stages:['page','world'],seen:'hidden'}),['draw manhattan hidden','draw manhattan restored'])
+  assert.deepEqual(await lose({gl:true,stages:['page','world','frame'],after:settled-1,city:'sunset'}),['early sunset seen','early sunset restored'])
+  assert.deepEqual(await lose({gl:true,stages:['page','world','frame'],after:settled,seen:'back'}),['play manhattan back','play manhattan restored'])
+  assert.deepEqual(await lose({gl:true,city:null}),[],'No city, no tally')
+  assert.equal(rows().filter(r=>r.kind==='loss').reduce((n,r)=>n+r.n,0),10)
+  // A page opened right after a loss counts once it draws, and only then.
+  const sent=[],report=tally({send:d=>sent.push(d),device:'phone',city:'sunset',now:()=>1000})
+  report.returned()
+  report.stage('world')
+  assert.equal(sent.length,0)
+  report.stage('frame')
+  await null
+  assert.deepEqual(sent.filter(d=>d.events[0][0]==='loss').map(d=>d.events),[[['loss','sunset returned']]])
+  for(const packet of sent)assert.equal((await vitals(post(packet),db,now,1)).status,204)
+  for(const detail of ['play','play paris seen','frame manhattan seen','play manhattan','play manhattan seen 2','returned','sunset returned 2'])
+    assert.equal((await vitals(post(page([['loss',detail]])),db,now,1)).status,400,detail)
 })

@@ -435,6 +435,8 @@ export function courses(host) {
     // Each frame the game would step: whether this holds the frame instead.
     get holds() { return mode === 'build' || mode === 'wait' || mode === 'card' },
     get racing() { return mode === 'run' },
+    // Whether its clock is running.
+    get running() { return mode === 'run' && race?.state === 'run' },
     // `again`: the picture is to be drawn again, held still (a new size).
     frame(dt,again) {
       if (mode === 'build') bench.frame(dt)

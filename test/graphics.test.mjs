@@ -29,7 +29,7 @@ function browser({coarse=false,memory=8,saved={},session={}}={}){
     wait:ms=>{for(const t of timers.splice(0))if(t.ms<=ms)t.fn?.();else timers.push(t)}
   }
 }
-const {graphics,guard}=await import('../src/graphics.js')
+const {graphics,guard,returns}=await import('../src/graphics.js')
 const open=(query='',proof=false,options)=>graphics(new URLSearchParams(query),proof,options)
 const mark=(ago,step=0)=>JSON.stringify({at:Date.now()-ago,step})
 
@@ -346,4 +346,84 @@ test('a phone keeps the step it settles on once the world has arrived, and start
   assert.equal(next.started,'kept')
   assert.equal(view(next),null,'no measure over a kept step')
   assert.deepEqual([next.quality.level,next.quality.scale],[k.level,k.scale])
+})
+
+// The page after this one, closed or reloaded, not killed.
+const next=b=>{b.fire('pagehide');return open()}
+
+test('a page reloads by itself after a loss a bounded number of times',()=>{
+  const real=Date.now
+  let now=real()
+  Date.now=()=>now
+  try{
+    // While loading: once, then the button, until the window has passed.
+    let b=browser()
+    assert.equal(open().lost(),true)
+    now+=20e3
+    const second=next(b)
+    assert.equal(second.step,0)
+    assert.equal(second.recovering,true)
+    assert.equal(second.lost(),false)
+    now+=returns.window
+    assert.equal(next(b).lost(),true)
+    // In play: two within the window.
+    b=browser({coarse:true})
+    for(const may of [true,true,false,false]){
+      assert.equal(next(b).lost({playing:true}),may)
+      now+=60e3
+    }
+    // A loss while loading after one in play waits for the button.
+    b=browser()
+    assert.equal(open().lost({playing:true}),true)
+    assert.equal(next(b).lost(),false)
+    // A load after a killed one is not reloaded for a loss; its play is.
+    browser({saved:{'swing-loading':JSON.stringify({at:now-5e3,step:0})}})
+    const g=open()
+    assert.equal(g.step,1)
+    assert.equal(g.lost(),false)
+    assert.equal(g.lost({playing:true}),true)
+  }finally{Date.now=real}
+})
+
+test('the second loss in a tab opens as light as the last step, until the window has passed',()=>{
+  const b=browser({coarse:true,saved:{'swing-quality':'high'}})
+  open().lost({playing:true})
+  const once=next(b)
+  assert.equal(once.low,true)
+  assert.equal(once.quality.mode,'high')
+  once.lost({playing:true})
+  const twice=next(b)
+  assert.equal(twice.quality.mode,'low')
+  assert.equal(twice.step,0)
+  assert(twice.nominal(1024,768)<once.nominal(1024,768))
+  assert.equal(b.saved()['swing-quality'],'high','The saved choice stays')
+  const real=Date.now,at=real()
+  Date.now=()=>at+returns.window+1e3
+  try{
+    const after=next(b)
+    assert.equal(after.quality.mode,'high')
+    assert.equal(after.recovering,true,'Still on the lighter tier')
+  }finally{Date.now=real}
+})
+
+test('the first page after a loss knows what it ended, once',()=>{
+  browser()
+  assert.equal(open().returned,null)
+  open().lost({playing:true,run:true})
+  assert.deepEqual(open().returned,{run:true,maker:false})
+  assert.equal(open().returned,null)
+  open().lost({playing:true,maker:true})
+  assert.deepEqual(open().returned,{run:false,maker:true})
+  // A tab an older page marked stays on the lighter tier.
+  browser({session:{'swing-lost':'1'}})
+  assert.equal(open().recovering,true)
+  assert.equal(open().returned,null)
+  assert.equal(open().lost({playing:true}),true)
+})
+
+test('where nothing can be stored, a loss waits for the button',()=>{
+  browser()
+  const g=open()
+  globalThis.sessionStorage={getItem(){throw 0},setItem(){throw 0},removeItem(){throw 0}}
+  assert.equal(g.lost({playing:true}),false)
 })

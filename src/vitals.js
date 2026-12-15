@@ -29,6 +29,16 @@ export function family(gl){
   return 'other'
 }
 
+// What a page was doing when its graphics context was lost:
+//   open    it never had one that lived
+//   build   the city was being made
+//   draw    the city was made and on its way to the graphics card
+//   early   the first `settled` seconds of play, while a streamed city arrives
+//   play    later than that
+// and whether anyone could see it: hidden, back in sight for less than
+// `fresh` seconds, or seen all along.
+export const settled=30,fresh=15
+
 // Thirty-two bits tell two messages apart in a tally. The text that follows
 // is cut to 80 printable characters, with every address reduced to a file
 // name and any query or fragment removed.
@@ -63,7 +73,8 @@ export function refusal(reason){
 // normally costs two requests: one at the first frame, one at the first
 // input. A failure goes out at once, and a page left while loading sends
 // what it reached as it is hidden.
-export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>performance.now()}){
+export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>performance.now(),
+  sight=()=>'seen'}){
   const reached=new Set(),seen=new Set()
   const urgent=new Set(['frame','input','failed'])
   let gpu='none',queue=[],pending=false
@@ -72,6 +83,8 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   // Whether this page's first graphics context was lost as it was made, and
   // a later try gave it one.
   let saved=false
+  // When the first frame came, and where a lost context was lost.
+  let drawn=0,where=null,after=false
   // In a request of its own, so a Worker that does not know it refuses
   // nothing else.
   const save=detail=>{if(allowed())send({version:1,device,gpu,events:[['lost','saved '+detail]]})}
@@ -98,9 +111,11 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       reached.add(name)
       add('stage',name,urgent.has(name))
       if(name==='frame'){
-        const seconds=now()/1000
+        drawn=now()
+        const seconds=drawn/1000
         add('time',times.find(limit=>seconds<Number(limit))??'more',true)
         if(saved)save('drawn')
+        if(after&&cities.includes(city)&&allowed())send({version:1,device,gpu,events:[['loss',city+' returned']]})
       }
     },
     // Which try gave the page its graphics context (render/open.js). The
@@ -112,7 +127,22 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       saved=true
       save(tried)
     },
-    lost(){add('lost',reached.has('frame')?'play':'load',true)},
+    // A lost context, and in a request of its own, for the same reason as
+    // above, where the page was, its city and whether it was in sight.
+    lost(){
+      const playing=reached.has('frame')
+      add('lost',playing?'play':'load',true)
+      if(where||!cities.includes(city))return
+      where=playing?now()-drawn<settled*1000?'early':'play':gpu==='none'?'open':reached.has('world')?'draw':'build'
+      if(allowed())send({version:1,device,gpu,events:[['loss',where+' '+city+' '+sight()]]})
+    },
+    // This page was opened right after a loss, by itself or by the button:
+    // it counts at its first frame, as a player back in the game.
+    returned(){after=true},
+    // The browser gave the lost context back.
+    restored(){
+      if(where&&allowed())send({version:1,device,gpu,events:[['loss',where+' '+city+' restored']]})
+    },
     // How Auto started, if it chose: sent with the rate, in a request of
     // its own after it, as the rate and that start together.
     started(how){if(starts.includes(how))start=how},
@@ -145,7 +175,9 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
 export function vitals(){
   const current=!!__PLAY_ORIGIN__&&location.origin===__PLAY_ORIGIN__
   const coarse=matchMedia('(pointer:coarse)').matches
+  let shown=-Infinity
   const report=tally({
+    sight:()=>document.hidden?'hidden':performance.now()-shown<fresh*1000?'back':'seen',
     device:!coarse?'desktop':Math.min(screen.width,screen.height)<600?'phone':'tablet',city:mapName,
     allowed:()=>current&&!navigator.webdriver,
     send(data){
@@ -157,6 +189,9 @@ export function vitals(){
   addEventListener('error',e=>report.error(e.error??e.message))
   addEventListener('unhandledrejection',e=>report.error(e.reason))
   addEventListener('pagehide',report.flush)
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)report.flush()})
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)report.flush()
+    else shown=performance.now()
+  })
   return report
 }

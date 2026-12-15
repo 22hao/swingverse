@@ -16,7 +16,7 @@ const date=ms=>new Date(ms).toISOString().slice(0,10)
 // calls a run off long before either bound.
 const longest=360000, stuck=60000
 // An attempt that waits (hidden, idle) may still go on; the others are final.
-export const ends=['finish','restart','strayed','timeout','idle','hidden']
+export const ends=['finish','restart','strayed','timeout','idle','hidden','lost']
 const keys=['version','attempt','session','player','revision','course','physics','input','assist','tier',
   'number','veteran','end','splits','elapsed_cs','breaks','missed']
 

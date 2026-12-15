@@ -16,7 +16,7 @@ import {raceAttempts} from './game/attempts.js'
 import {course as chosen} from './game/routes/chosen.js'
 import {lookOf} from './game/look.js'
 import {perf} from './perf.js'
-import {graphics} from './graphics.js'
+import {graphics,returns} from './graphics.js'
 import {vitals,refusal} from './vitals.js'
 import {leaderboard,ownBest} from './game/routes/board.js'
 import {savedBest} from './game/routes.js'
@@ -35,7 +35,10 @@ const params=new URLSearchParams(location.search)
 const proof=__CAPTURE__&&params.has('proof')
 // The capture target can also run the real loop and menus, to test them step by step.
 const live=proof&&params.has('live')
-let lost=false,refused='silent'
+let lost=false,again=false,refused='silent'
+// Whether the game has drawn its first frame, and what a loss now would end
+// (realtime): a run under way, the course maker.
+let started=false,ending=()=>({})
 const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
 // In Manhattan a phone's High stays within the light tier's pixels and samples.
 const gfx=graphics(params,proof,{capPhoneHigh:island,city:mapName}),{low,quality}=gfx
@@ -65,9 +68,13 @@ function watch(scene){
     gone(e)
   })
   scene.addEventListener('webglcontextcreationerror',e=>{refused=refusal(e.statusMessage)})
-  // When the browser hands the context back, reload by itself once. A second
-  // loss in the same tab waits for the button.
-  scene.addEventListener('webglcontextrestored',()=>{if(scene===canvas&&!gfx.recovering)location.reload()})
+  // When the browser hands the context back, reload by itself, a few times at
+  // most (graphics.js, returns). After that the button does.
+  scene.addEventListener('webglcontextrestored',()=>{
+    if(scene!==canvas)return
+    report?.restored()
+    if(again)inSight(()=>location.reload())
+  })
 }
 function gone(e){
   e.preventDefault()
@@ -76,8 +83,26 @@ function gone(e){
   report?.lost()
   // The scene's source data is released after upload, so it cannot be
   // restored in place. Reload, on the lighter tier.
-  gfx.lost()
-  failed('The graphics connection was lost. Try again with lighter graphics.')
+  const ended=ending()
+  again=gfx.lost({playing:started,...ended})
+  const button=()=>failed('The graphics connection was lost. Try again with lighter graphics.')
+  // A page that never had a context that lived shows its error already.
+  if(!again||screen.classList.contains('error'))return button()
+  screen.classList.remove('ready')
+  percent.textContent=''
+  message.textContent='Restarting the graphics.'+over(ended)
+  // The browser most often gives the context back within a second or two.
+  inSight(()=>setTimeout(button,returns.wait))
+}
+const over=({run})=>run?' Your run has ended.':''
+// Now, or when the player comes back to a page out of sight.
+function inSight(then){
+  if(!document.hidden)return then()
+  document.addEventListener('visibilitychange',function seen(){
+    if(document.hidden)return
+    document.removeEventListener('visibilitychange',seen)
+    then()
+  })
 }
 watch(canvas)
 function fresh(old){
@@ -126,6 +151,13 @@ function realtime(ctx,game,wardrobe){
   // Courses players make (game/courses), once loaded, and the attempts at a
   // published one, recorded as the city's are, under its key.
   let courses=null,coming=null,courseRace=null,courseKey=null,courseAttempts=null
+  ending=()=>{
+    const run=race.state==='run'||!!courses?.running
+    attempts?.lost()
+    courseAttempts?.lost()
+    // The maker, or a test run from it. A course from a link is in the address.
+    return {run,maker:!!courses?.current&&!linkedMap()}
+  }
   const actions={
     sound,
     toggleNight(){state.night=!state.night;sync()},
@@ -292,6 +324,8 @@ function realtime(ctx,game,wardrobe){
     },
     heard(news){if(courseRace)courseAttempts?.heard(news)}})).catch(()=>coming=null)
   if(linkedMap())making().then(c=>c?.arrived(location.hash))
+  // Back in the maker after a lost graphics context, the course on its bench.
+  else if(gfx.returned?.maker)actions.maker()
   // A course's link pasted over this page's address: load it.
   addEventListener('hashchange',()=>{if(linkedMap())location.reload()})
 
@@ -440,6 +474,10 @@ function realtime(ctx,game,wardrobe){
 
 async function start(){
   progress(.018)
+  if(gfx.returned){
+    message.textContent='Graphics restarted.'+over(gfx.returned)
+    report?.returned()
+  }
   // Materials can compile while their paintings and the actor download.
   // Keep the same texture objects when the decoded images arrive.
   const sky=new Texture(),art={east:new Texture(),flight:new Texture()}
@@ -531,6 +569,7 @@ async function start(){
   if(!proof)gfx.measure(()=>game.render(0),ctx.renderer.getContext(),w,h)
   report?.started(gfx.started)
   if(lost)return
+  started=true
   perf.span('first frames',mark)
   perf.span('ready')
   report?.stage('frame')

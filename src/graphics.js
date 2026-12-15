@@ -29,6 +29,27 @@ export const guard={
   shrink:.64
 }
 
+// A page that lost its graphics context reloads by itself once the browser
+// gives the context back, as long as this tab has lost no more than this many
+// within `window`, the one just lost included. Past that, the button.
+//   load  while loading: one, since the next load could end the same way;
+//   play  in play: two, since the load before it was fine.
+// From the second on the page opens as light as the crash guard's step 2,
+// in this tab and for as long as the window lasts.
+export const returns={window:10*60e3,load:1,play:2,
+  // How long a page in sight waits for the context before it shows the button.
+  wait:6e3}
+
+// The losses this tab keeps: when the recent ones were, and what the last
+// one ended, for the next page to say, once. Older pages kept a bare 1.
+function losses(text,now){
+  let kept=null
+  try{kept=JSON.parse(text)}catch{/* Not ours. */}
+  const ended=kept?.ended
+  return {at:Array.isArray(kept?.at)?kept.at.filter(t=>now-t>=0&&now-t<returns.window):[],
+    ended:ended&&typeof ended==='object'?{run:ended.run===true,maker:ended.maker===true}:null}
+}
+
 function stored(store,key,value){
   try{
     if(value===undefined)return store().getItem(key)
@@ -68,7 +89,10 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
   }
   // A page that lost its graphics context reloads on the lighter tier:
   // smaller atlases and shadow maps and fewer pixels, whatever the device.
-  const recovering=!proof&&(stored(session,lostKey)==='1'||step>0)
+  const noted=proof?null:stored(session,lostKey),before=losses(noted,now),again=before.at.length>1
+  if(again)mode='low'
+  if(before.ended)stored(session,lostKey,JSON.stringify({at:before.at}))
+  const recovering=!proof&&(noted!==null||step>0)
   const low=proof?params.has('low'):
     coarse||navigator.deviceMemory<=4||mode==='low'||recovering
   // In the capture build ?level=0..3 pins one quality level and ?effort=0..2
@@ -77,7 +101,7 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
   const hold=proof&&params.has('effort')?Number(params.get('effort')):undefined
   const light=createQuality({tier:'low'})
   const limit=proof?undefined:
-    step>=2?{most:light.budget.most*guard.shrink,samples:light.samples}:
+    step>=2||again?{most:light.budget.most*guard.shrink,samples:light.samples}:
     capPhoneHigh&&coarse?{most:light.budget.most,samples:light.samples}:undefined
   const quality=createQuality({tier:low?'low':'high',mode,pin,hold,limit})
   // Where Auto starts (start.js): on a phone or tablet from the step kept
@@ -117,6 +141,9 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
 
   return {
     quality,low,recovering,step,
+    // On the first page after a loss, what it ended: {run, maker}, a run
+    // under way and the course maker. Else null.
+    returned:before.ended,
     // 'kept', 'lower' or 'top' where Auto chose its own start, else null.
     get started(){return started},
     // Drawing-buffer pixels per CSS pixel at full scale.
@@ -134,7 +161,17 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
       quality.setMode(next)
       stored(local,modeKey,next==='auto'?null:next)
     },
-    lost(){stored(session,lostKey,'1')},
+    // Note a lost context, in play or while loading, and what it ended.
+    // Returns whether the page may reload by itself. Where nothing can
+    // be stored the losses cannot be counted, so it may not.
+    lost({playing=false,run=false,maker=false}={}){
+      const now=Date.now()
+      const at=[...losses(stored(session,lostKey),now).at,now]
+      const text=JSON.stringify({at,ended:{run,maker}})
+      stored(session,lostKey,text)
+      if(stored(session,lostKey)!==text)return false
+      return at.length<=(playing?returns.play:returns.load)&&(playing||!step)
+    },
     // With climb=on and no step kept: time the first view's frames at full
     // scale (render draws one), and start the scale and level from them
     // (start.js).

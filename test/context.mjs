@@ -1,6 +1,6 @@
 // Losing the graphics context, checked against the shipped client: lost as it
-// is made, the way iPads and iPhones hand it out after a GPU error, and lost
-// later in the load. Run after vite build --mode test.
+// is made, the way iPads and iPhones hand it out after a GPU error, lost later
+// in the load, and lost in play. Run after vite build --mode test.
 // node test/context.mjs [--webkit]   (--webkit needs npx playwright install webkit)
 import assert from 'node:assert/strict'
 import {existsSync,mkdirSync,readdirSync} from 'node:fs'
@@ -54,6 +54,8 @@ async function visit(rule,check){
     lost:document.getElementById('scene').getContext('webgl2')?.isContextLost(),
     error:document.getElementById('dawn').classList.contains('error'),
     button:!document.querySelector('#dawn button').hidden,
+    covered:!document.getElementById('dawn').classList.contains('ready'),
+    message:document.getElementById('dawn-message').textContent,
     width:document.getElementById('scene').width}))
   try{await check({page,loads,ready,error,state})}
   catch(failure){await page.screenshot({path:join(shots,rule.replace(' ','-')+'-failed.png')}).catch(()=>{});throw failure}
@@ -101,26 +103,99 @@ try{
     assert(s.error&&s.button&&s.canvases===1)
     assert.equal(loads.length,1)
   })
-  // Lost once the load is under way: the error, then one reload when the
-  // browser hands the context back. A second loss waits for the button.
+  // Lost once the load is under way: word of a new start, the button if the
+  // browser takes its time, and one reload when it hands the context back. A
+  // second loss waits for the button.
+  const lost=page=>page.evaluate(()=>new Promise(done=>{
+    document.getElementById('scene').addEventListener('webglcontextlost',()=>setTimeout(done,100))
+    window.ext.loseContext()
+  }))
   await visit('later',async({page,error,state,loads})=>{
     const lose=async()=>{
       await page.waitForFunction(()=>window.asks?.length&&+document.getElementById('dawn-progress').getAttribute('aria-valuenow')>=10,null,{timeout:120e3})
-      await page.evaluate(()=>window.ext.loseContext())
-      await error()
+      await lost(page)
     }
     const restore=()=>page.evaluate(()=>window.ext.restoreContext())
     await lose()
+    const first=await state()
+    assert(!first.error&&!first.button&&/^Restarting the graphics\.$/.test(first.message))
+    await error()
     assert((await state()).button)
     const reloaded=page.waitForEvent('load',{timeout:60e3})
     await restore()
     await reloaded
     assert.equal(loads.length,2)
     await lose()
+    assert((await state()).button,'The button at once')
     await restore()
     await page.waitForTimeout(5000)
     assert.equal(loads.length,2,'No reload loop')
     assert((await state()).button)
+  })
+  // Lost in play, during a run: the page says the run is over, waits until it
+  // is in sight, loads again by itself and the game comes back, from the
+  // summit. A tab that has lost too many lately waits for the button.
+  const sight=(page,hidden)=>page.evaluate(hidden=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden})
+    document.dispatchEvent(new Event('visibilitychange'))
+  },hidden)
+  await visit('play',async({page,ready,state,loads})=>{
+    const lose=async()=>{await lost(page);return state()}
+    const restore=()=>page.evaluate(()=>window.ext.restoreContext())
+    await ready()
+    await page.keyboard.down('KeyW')
+    await page.waitForTimeout(4000)
+    const first=await lose()
+    console.log('  '+first.message)
+    assert(first.covered&&!first.error&&!first.button)
+    assert(/^Restarting the graphics\. Your run has ended\.$/.test(first.message))
+    await page.screenshot({path:join(shots,'play-lost.png')})
+    await sight(page,true)
+    await restore()
+    await page.waitForTimeout(7000)
+    assert.equal(loads.length,1,'Out of sight, it waits')
+    const reloaded=page.waitForEvent('load',{timeout:60e3}),began=Date.now()
+    await sight(page,false)
+    await reloaded
+    await page.keyboard.up('KeyW')
+    await page.waitForFunction(()=>/^Graphics restarted\. Your run has ended\.$/.test(document.getElementById('dawn-message').textContent),null,{timeout:30e3})
+    await page.screenshot({path:join(shots,'play-loading.png')})
+    await ready()
+    console.log('  back after '+((Date.now()-began)/1000).toFixed(1)+' s')
+    const back=await state()
+    assert(!back.error&&!back.lost&&!back.covered)
+    assert.equal(loads.length,2)
+    await page.evaluate(()=>sessionStorage.setItem('swing-lost',JSON.stringify({at:[3,2,1].map(s=>Date.now()-s*1000),run:false})))
+    const last=await lose()
+    assert(last.error&&last.button)
+    await restore()
+    await page.waitForTimeout(5000)
+    assert.equal(loads.length,2,'No reload loop')
+  })
+  // Lost in the course maker: back in the maker, with the course on its bench.
+  await visit('maker',async({page,ready,loads})=>{
+    const bench={start:{x:94,y:470,z:294},orbs:[{x:94,y:470,z:240}],orb:true}
+    const orbs=()=>page.evaluate(()=>{
+      const kept=JSON.parse(localStorage.getItem('swing-course-bench-manhattan'))
+      return kept&&[kept.start,...kept.orbs]
+    })
+    await ready()
+    await page.evaluate(bench=>localStorage.setItem('swing-course-bench-manhattan',JSON.stringify(bench)),bench)
+    await page.evaluate(()=>document.querySelector('.ink-controls [data-do="maker"]').click())
+    await page.locator('.ink-maker').waitFor()
+    // One more orb, placed and never published.
+    await page.locator('.ink-maker [data-act="place"]').dispatchEvent('click')
+    await page.waitForTimeout(1500)
+    const before=await orbs()
+    console.log('  '+before.length+' orbs on the bench')
+    await lost(page)
+    const reloaded=page.waitForEvent('load',{timeout:60e3})
+    await page.evaluate(()=>window.ext.restoreContext())
+    await reloaded
+    await ready()
+    await page.locator('.ink-maker').waitFor({timeout:60e3})
+    assert.deepEqual(await orbs(),before)
+    assert.equal(loads.length,2)
   })
   console.log('All context checks passed')
 }finally{
