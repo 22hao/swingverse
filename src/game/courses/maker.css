@@ -269,19 +269,23 @@ body.making .ink-city {display:none!important}
 /* On touch, what Place would do sits under the top row, clear of the thumbs. */
 .ink-maker.touch .say {bottom:auto;top:calc(var(--top) + 66px);font-size:16px}
 .ink-maker.touch .note {top:calc(var(--top) + 108px)}
-@media (max-width:560px) {
-  .ink-maker .name b {display:none}
-  .ink-maker .name {padding:6px 9px}
-  .ink-maker .name .count {font-size:16px;color:var(--sheet)}
-  .ink-maker .top {gap:6px}
-  .ink-maker .tools {gap:6px}
-  .ink-maker .tools .drop,.ink-maker .tools .again {padding:0}
-  .ink-maker .tools .drop span,.ink-maker .tools .again span,.ink-maker .tools .share span {display:none}
-  .ink-maker .tools .go,.ink-maker .tools .share {padding:0 11px}
-}
 @media (max-width:860px) {
   .ink-maker .tools .again span {display:none}
   .ink-maker .tools .again {padding:0}
+}
+/* A phone held upright: the four tools in two rows, each with its word, the
+   count beside the second, and what is said goes below them. */
+@media (max-width:560px) {
+  .ink-maker .name b {display:none}
+  .ink-maker .name {position:absolute;left:0;top:52px;padding:6px 8px 7px;white-space:nowrap}
+  .ink-maker .name .count {font-size:min(16px,4.1vw);color:var(--sheet)}
+  .ink-maker .top {gap:6px;align-items:flex-start}
+  .ink-maker .tools {display:grid;grid-template-columns:1fr 1fr;gap:6px;flex:none}
+  .ink-maker .tools .again span {display:inline}
+  .ink-maker .tools button {height:40px;padding:0 10px;font-size:14px}
+  .ink-maker .tools :is(.go,.share) {font-size:17px}
+  .ink-maker.touch .say {top:calc(var(--top) + 112px);font-size:min(16px,4.1vw)}
+  .ink-maker.touch .note {top:calc(var(--top) + 152px)}
 }
 /* A phone on its side. */
 @media (max-height:500px) {

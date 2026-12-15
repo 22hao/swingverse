@@ -28,3 +28,5 @@ dialog.ink-course button.main.danger {color:var(--sheet);background:#b3262f}
   box-shadow:0 2px 8px #0005;
   pointer-events:none;
 }
+/* A thumb is told by the note that comes up instead (maker.js). */
+.ink-maker.touch .tools .share::after {display:none}
