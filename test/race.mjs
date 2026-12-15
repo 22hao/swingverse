@@ -1585,8 +1585,23 @@ async function courses(){
   await row.waitFor()
   assert.deepEqual(await row.locator('.name,.by,.done').allTextContents(),['Summit Hop','Rook · Sunset City','1 finished'])
   await row.click()
+  // The title card names the course chosen, and the city's own on the way back.
+  const title=words=>page.waitForFunction(words=>{
+    const card=document.querySelector('.ink-route:not([hidden]) .hint:not([hidden]) .city')
+    return card?.textContent===words
+  },words)
+  await title('Summit Hop')
+  await shot('courses-desktop-title')
   await playing('A course from the list')
   assert.equal(await name(),'Summit Hop')
+  await page.locator('.ink-city .toggle').click()
+  await list.locator('[data-city="sunset"]').click()
+  await title('Sunset City')
+  await playing('The city from the list')
+  await page.locator('.ink-city .toggle').click()
+  await row.click()
+  await title('Summit Hop')
+  await playing('The course again')
   // Deleted, once asked: off the list, its board shut, back to the city.
   await page.keyboard.press('Escape')
   await page.locator('[data-do="ownCourse"]').click()

@@ -172,6 +172,7 @@ function realtime(ctx,game,wardrobe){
       const away=!!courses?.current
       courses?.home()
       if(away||race.roaming||race.finished||race.state==='idle')this.reset()
+      if(away)race.retitle()
     },
     pickCourse(entry){
       if(entry.city&&entry.city!==mapName){location.hash='c='+entry.code+'&p='+entry.id;return}

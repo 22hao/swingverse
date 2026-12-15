@@ -9,8 +9,9 @@ export const MARGIN = 3
 
 // `made`: {start, orbs, code} from the link or the maker. `city`: the city's
 // own course, for its north. `label`: the name the clock shows. `titled`:
-// whether the city's title card shows as it starts, as on a page's load.
-export function raceOf(made,city,{label = 'Course',titled = true} = {}) {
+// whether the title card shows as it starts, as on a page's load, and
+// `named`: what gives the course's name for it, if it has one.
+export function raceOf(made,city,{label = 'Course',titled = true,named = null} = {}) {
   const rings = made.orbs.map(o=>[o.x,o.y,o.z,RADIUS,'sphere'])
   return {
     version:'made-'+nameOf(made.code),
@@ -25,6 +26,7 @@ export function raceOf(made,city,{label = 'Course',titled = true} = {}) {
     legs:[{name:label,end:rings.length-1}],
     margin:MARGIN,
     titled,
+    named,
     // Spheres are entered from any side: no way through to face.
     facing:()=>[0,1]
   }

@@ -93,6 +93,13 @@ test('title card: up on every load, gone after a few seconds of play',()=>{
   routes.reset()
   move(routes)
   assert.equal(routes.titled,false)
+  // Another course gives way to the city's: up again, for as long.
+  routes.retitle()
+  assert.equal(routes.titled,true)
+  routes.painted(titleTime-.1)
+  assert.equal(routes.titled,true)
+  routes.painted(.2)
+  assert.equal(routes.titled,false)
   // A new page: up again, with no flag kept anywhere.
   assert.equal(createRoutes({shapes:[],waterAt:()=>false}).titled,true)
   assert.ok(![...stored.keys()].some(k=>/hint/.test(k)))

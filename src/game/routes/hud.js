@@ -91,6 +91,7 @@ const style = `
   display:flex;
   flex-direction:column;
   align-items:center;
+  width:max-content;
   max-width:calc(100% - 24px);
   white-space:nowrap;
   font:italic 800 21px/1 'Barlow Condensed',sans-serif;
@@ -99,13 +100,21 @@ const style = `
   transform:translateX(-50%) rotate(-1deg);
   animation:ink-hint .5s ease both;
 }
-/* The title card: the city's name, large, and the line under it. */
+/* The title card: the city's name or a player course's, large, and the line
+   under it. A long name is smaller, and on a narrow screen takes two lines. */
 .ink-route .hint .city {
   padding:10px 28px 12px;
   font-size:clamp(40px,7.5vmin,66px);
   color:var(--paper);
   background:#161328e8;
   clip-path:polygon(2% 3%,91% 0,84% 2%,100% 1%,97% 87%,98% 83%,97% 95%,52% 100%,0 95%,1% 52%,0 60%);
+}
+.ink-route .hint .city.long {
+  font-size:clamp(30px,6vmin,52px);
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-align:center;
+  text-wrap:balance;
 }
 .ink-route .hint .line {
   margin-top:-3px;
@@ -259,7 +268,7 @@ export function hud(blocks,water,north) {
   const get = s=>root.querySelector(s)
   const watch=get('.watch'),leg=get('.leg'),total=get('.total'),timer=get('time'),caption=get('.note')
   const split=get('.split'),hint=get('.hint')
-  get('.hint .city').textContent=cityName()
+  const named=get('.hint .city')
   const calm=matchMedia('(prefers-reduced-motion: reduce)')
   let fade=0
   const tip=get('.tip'),arrow=get('.tip .arrow'),range=get('.range')
@@ -368,6 +377,11 @@ export function hud(blocks,water,north) {
     const {state,mark,elapsed,course,best,legs,splits,t,passed}=run
     const racing=state==='run' || state==='done' || state==='left'
     watch.hidden=!racing
+    if (run.hint) {
+      const name=run.named?.() || cityName()
+      text(named,name)
+      if (named.classList.contains('long')!==name.length>14) named.classList.toggle('long')
+    }
     // The card goes at once, for whatever reads it, and fades out on screen.
     if (hint.hidden!==!run.hint) {
       hint.hidden=!run.hint

@@ -42,7 +42,7 @@ function around(towers=[],plan,start) {
 const keyOf = course => 'rook-race-'+course.version
 
 // A city without a course: free roam only, and nothing drawn.
-const none = () => ({reset(){},roam(){},step(){},draw(){},painted(){},poll(){},roaming:true,state:'idle',
+const none = () => ({reset(){},roam(){},retitle(){},step(){},draw(){},painted(){},poll(){},roaming:true,state:'idle',
   active:false,ready:false,mark:0,finished:false,result:null,frame:null,best:null,target:null})
 
 // `own`: a course in the shape of course.js to race in place of the city's,
@@ -61,8 +61,9 @@ export function createRoutes(ctx, own = chosen) {
       span:i ? Math.hypot(x-plan[i-1][0],z-plan[i-1][2]) : Math.hypot(x-start.x,z-start.z)}
   })
   // Free roam after a finish: no course at all until a restart.
-  // `hint`: the title card is up, from the page's load.
-  const run = {course,legs,state:'idle',hint:own.titled !== false,roaming:false}
+  // `hint`: the title card is up, from the page's load or a change of
+  // course. `named`: the course's name for it, or none for the city's.
+  const run = {course,legs,state:'idle',hint:own.titled !== false,named:own.named ?? null,roaming:false}
   // The city's footprints for the map, while its shapes are still here,
   // and where its water is. A city kept whole keeps them for a later course.
   const blocks = ctx.towers ? footprints(around(ctx.towers,plan,start)) : (ctx.footprints ??= footprints(ctx.shapes))
@@ -92,6 +93,12 @@ export function createRoutes(ctx, own = chosen) {
   function roam() {
     clear()
     run.roaming = true
+  }
+
+  // The title card again, as another course gives way to this one.
+  function retitle() {
+    run.hint = true
+    shown = 0
   }
 
   // Inside the start: the clock waits while the player is, and runs from
@@ -253,7 +260,7 @@ export function createRoutes(ctx, own = chosen) {
       framed = true
       try { frame = snapshot(canvas,frame) } catch { frame = null }
     }
-    // The title card: the city's name and the line under it, on every load,
+    // The title card: the course's name and the line under it, on every load,
     // for a few seconds of play or until the first move.
     if (run.hint && (shown += dt) >= titleTime) run.hint = false
   }
@@ -270,7 +277,7 @@ export function createRoutes(ctx, own = chosen) {
     trail = panel = orb = null
   }
 
-  return {reset,roam,step,draw,painted,poll,dispose,
+  return {reset,roam,retitle,step,draw,painted,poll,dispose,
     get roaming(){return run.roaming},
     get titled(){return run.hint},
     get state(){return run.state},

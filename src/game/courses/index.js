@@ -296,7 +296,8 @@ export function courses(host) {
     host.board(listing ? {board:leaderboard({version:routeOf(listing.id),physics:chosen.physics}),
       title:listing.name || 'Player course'} : null)
     if (race) { game.course(null); race.dispose() }
-    race = createRoutes(ctx,raceOf(course,chosen,how === 'try' ? {label:'Test run',titled:false} : {label:'Course'}))
+    race = createRoutes(ctx,raceOf(course,chosen,how === 'try' ? {label:'Test run',titled:false}
+      : {label:'Course',named:()=>listing?.name}))
     host.track(listing ? race : null,listing ? routeOf(listing.id) : null)
     host.leave(true)
     // The city's race steps aside now, and its panel with it, even while
