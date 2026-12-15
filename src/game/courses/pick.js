@@ -1,10 +1,11 @@
 // The community's part of the course list (live.js holds the list and each
 // city's own course): the way to make one, then the courses players have
 // published in either city, as a leaderboard lists its rows: place, name,
-// author and city, and how many players have finished each. The course
-// raced now is marked. Loaded the first time the list opens; its styles
+// author and city, its best time, and how many players have finished it.
+// The course raced now is marked. Loaded the first time the list opens; its styles
 // come with the list, so nothing moves as it arrives.
 import { list } from './net.js'
+import { time } from '../routes/hud.js'
 import { cityName } from '../../map.js'
 
 const finished = n => (Number.isSafeInteger(n) ? n : 0).toLocaleString('en-US')+' finished'
@@ -22,7 +23,13 @@ export function picker(node,host,close) {
     e.textContent = text
     return e
   }
-  function row(rank,name,by,count,on) {
+  // The best time on the course's board over the count of who finished it.
+  function tally(node,{best,finished:n}) {
+    const top = cell('span','best',Number.isSafeInteger(best) ? time(best) : '')
+    if (top.textContent) top.prepend(cell('small','','Best '))
+    node.replaceChildren(...top.textContent ? [top] : [],cell('span','count',finished(n)))
+  }
+  function row(rank,name,by,course,on) {
     const b = document.createElement('button')
     b.type = 'button'
     b.className = 'row'
@@ -30,7 +37,9 @@ export function picker(node,host,close) {
     b.setAttribute('aria-checked',String(!!on))
     const what = cell('span','what','')
     what.append(cell('span','name',name),cell('span','by',by))
-    b.append(cell('span','rank',rank),what,cell('span','done',finished(count)))
+    const done = cell('span','done','')
+    tally(done,course)
+    b.append(cell('span','rank',rank),what,done)
     return b
   }
   function act(text,go,stay = false) {
@@ -51,16 +60,16 @@ export function picker(node,host,close) {
       items.push(cell('p','note','None yet. Yours could be the first.'))
     } else got.courses.forEach((c,i)=>{
       const by = [c.author,cityName(c.city)].filter(Boolean).join(' · ')
-      const b = row(String(i+1),c.name,by,c.finished,now?.id ? now.id === c.id : !!now?.code && now.code === c.code)
+      const b = row(String(i+1),c.name,by,c,now?.id ? now.id === c.id : !!now?.code && now.code === c.code)
       b.dataset.course = c.id
       b.addEventListener('click',e=>{ e.preventDefault(); close(); host.race(c) })
       items.push(b)
     })
     node.replaceChildren(...items)
-    // Each city's own course, with its count.
+    // Each city's own course, with its best time and count.
     for (const main of got?.mains ?? []) {
       const done = whole.querySelector(`[data-city="${main.city}"] .done`)
-      if (done) done.textContent = finished(main.finished)
+      if (done) tally(done,main)
     }
   }
 

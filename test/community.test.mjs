@@ -116,10 +116,10 @@ test('a course goes on the list with its maker\'s run, named, and the same cours
   assert.deepEqual([(await publish(a,'Bridge Dash',text)).data.mine],[true])
   const {data,cache}=await list()
   assert.match(cache,/max-age=10/)
-  assert.deepEqual(data.courses,[{...course}])
+  assert.deepEqual(data.courses,[{...course,best:run.splits.at(-1)}])
   // Each city's own course comes first, under the city's name in the game.
-  assert.deepEqual(data.mains,[{city:'sunset',route:loop.version,title:loop.title,finished:0},
-    {city:'manhattan',route:island.version,title:island.title,finished:0}])
+  assert.deepEqual(data.mains,[{city:'sunset',route:loop.version,title:loop.title,finished:0,best:null},
+    {city:'manhattan',route:island.version,title:island.title,finished:0,best:null}])
   assert.equal(JSON.stringify(data).includes(await digest(a)),false)
   // One list for everyone: a city or anything else asked for is no part of it.
   assert.equal((await call('/courses/list?city=manhattan')).status,200)
@@ -249,7 +249,7 @@ test('one browser publishes fifty courses a day, and more the next, a few second
 })
 
 test('the list ranks both cities by players who finished, all time, then newest, and shows its first fifty',async()=>{
-  const {publish,list,run,skip,sql}=site()
+  const {publish,list,run,skip,sql,call}=site()
   const ids=[]
   for(let i=0;i<4;i++){
     ids.push((await publish(uuid(),'Course '+i,code(3,i*3))).data.course.id)
@@ -264,6 +264,11 @@ test('the list ranks both cities by players who finished, all time, then newest,
   // Each counts its maker too.
   const {data}=await list()
   assert.deepEqual(data.courses.map(c=>[c.name,c.finished]),[['Course 1',4],['Course 2',2],['Course 3',1],['Course 0',1]])
+  // Each with the first time on its own board.
+  for(const c of data.courses){
+    const board=(await call('/race/board?route='+routeOf(c.id))).data.boards.all.rows
+    assert.equal(c.best,board[0].time)
+  }
   // The count from the backfill is the same as the one kept as runs arrive.
   sql.exec(readFileSync(new URL('../worker/community.sql',import.meta.url),'utf8'))
   assert.deepEqual(sql.prepare('SELECT name,finishers FROM community_courses ORDER BY name').all().map(r=>[r.name,r.finishers]),
@@ -392,8 +397,8 @@ test('without a database the list and publishing answer 204',async()=>{
   // A database made before the table lists none and still has the city's row.
   const {db}=database(':memory:',['play','race'])
   const r=await community(new Request(origin+'/courses/list'),{PLAY:db},noon)
-  assert.deepEqual(await r.json(),{mains:[{city:'sunset',route:loop.version,title:loop.title,finished:0},
-    {city:'manhattan',route:island.version,title:island.title,finished:0}],courses:[]})
+  assert.deepEqual(await r.json(),{mains:[{city:'sunset',route:loop.version,title:loop.title,finished:0,best:null},
+    {city:'manhattan',route:island.version,title:island.title,finished:0,best:null}],courses:[]})
 })
 
 test('an attempt at a published course is recorded as the city\'s are, under its key',async()=>{

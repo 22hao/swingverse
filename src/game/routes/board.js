@@ -18,7 +18,7 @@ export const shown = ['all']
 // server does not say.
 export const counted = (total,rows)=>!Number.isSafeInteger(total) || total < 1 ? '' :
   total > rows ? 'Top '+rows : total.toLocaleString('en-US')+(total === 1 ? ' player' : ' players')
-// The line at the top of the leaderboard, over the city tabs: "17,573 total
+// The line at the top of the leaderboard, over its course: "17,573 total
 // players", every browser that has played, in either city, when the server
 // says (`players`, one count for the whole game).
 export const everyone = players=>!Number.isSafeInteger(players) || players < 1 ? '' :
@@ -248,14 +248,7 @@ export function leaderboard(subject = course) {
     return {error:data?.error || 'offline',reason:data?.reason}
   }
 
-  // Another city's board, to read: asked for by the city's name, so this
-  // page needs nothing of that city's course. The answer, or null.
-  async function elsewhere(city) {
-    const {status:code,data} = await call('/race/board?city='+encodeURIComponent(city))
-    return code === 200 && data?.boards ? data : null
-  }
-
-  return {probe,retry,load,keep,submit:send,rename,elsewhere,
+  return {probe,retry,load,keep,submit:send,rename,
     on(f){ listeners.add(f); return ()=>listeners.delete(f) },
     // Offered unless the site has said it has no board.
     get available(){return !!status && status !== 'none'},

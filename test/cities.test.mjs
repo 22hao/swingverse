@@ -115,26 +115,6 @@ test('title card: the first move takes it away',()=>{
   }
 })
 
-test('board: the other city\'s board is asked for by its name, and leaves this one as it is',async()=>{
-  const {db}=database()
-  const asked=[]
-  globalThis.fetch=async(path,init={})=>{
-    asked.push(path)
-    return race(new Request('https://example.com'+path,init),{PLAY:db},Date.UTC(2026,11,14,12))
-  }
-  const board=leaderboard()
-  await board.probe()
-  assert.equal(board.status,'on')
-  const other=await board.elsewhere('manhattan')
-  assert.equal(other.city,'manhattan')
-  assert.notEqual(other.route,loop.version)
-  assert.equal(board.status,'on')
-  // A city the Worker does not know: no board, and this one stays on.
-  assert.equal(await board.elsewhere('atlantis'),null)
-  assert.equal(board.status,'on')
-  assert.deepEqual(asked,['/race/board?route='+loop.version,'/race/board?city=manhattan','/race/board?city=atlantis'])
-})
-
 test('board: a Manhattan page reads and posts to its own board, under its own key',async()=>{
   const {choose}=await import('../src/game/routes/chosen.js')
   const island=await import('../src/game/routes/manhattan.js')

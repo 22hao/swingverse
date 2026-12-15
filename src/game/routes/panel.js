@@ -9,7 +9,7 @@ import { time } from './hud.js'
 import { check, reasons, suggest, tidy, longest, plain } from './names.js'
 import { shown, counted, everyone } from './board.js'
 import { form } from '../signup.js'
-import { cities, mapName, cityName } from '../../map.js'
+import { cityName } from '../../map.js'
 import { css } from '../../player/wardrobe.js'
 
 const glyph = path => '<svg aria-hidden="true" viewBox="0 0 24 24">'+path+'</svg>'
@@ -36,11 +36,6 @@ const tabs = cls=>switched ? `
       ${shown.map((b,i)=>`<button type="button" role="tab" data-tab="${b}" aria-selected="${!i}">${boards[b][0]}</button>`).join('')}
     </div>` : ''
 const panel = switched ? 'tabpanel' : 'region'
-// A tab for each city's board, opening on this one's.
-const places = `
-    <div class="tabs cities" role="tablist" aria-label="City">
-      ${cities.map(c=>`<button type="button" role="tab" data-city="${c.name}" aria-selected="${c.name === mapName}"></button>`).join('')}
-    </div>`
 const markup = title => `
   <section class="results" aria-labelledby="race-title">
     <header>
@@ -71,7 +66,6 @@ const markup = title => `
       ${button('back','Back',marks.back)}
     </header>
     <p class="everyone" hidden></p>
-    ${places}
     ${tabs('full')}
     <div class="over"><span class="course"></span><span class="count" hidden></span></div>
     <div class="list" tabindex="0" role="${panel}" aria-label="${title} times">
@@ -97,15 +91,16 @@ const today = ()=>new Date().toISOString().slice(0,10)
 const pause = ms=>new Promise(go=>setTimeout(go,ms))
 
 // `board`: the city's. A published course raced in its place brings its own
-// (use(), courses/): the card and the board are then that course's, with no
-// city tabs, and the city's again when it is done.
+// (use(), courses/): the card and the board are then that course's, and the
+// city's again when it is done.
 export function racePanel({host,board:own,view,device,outfits}) {
   host.innerHTML = markup(course.title)
   const get = q=>host.querySelector(q)
-  for (const c of cities) get(`[data-city="${c.name}"]`).textContent = c.label
-  let board = own, title = course.title
-  // The city and its course, on the card and over the board's rows.
-  get('.where').textContent = cityName()+'  ·  '+course.title
+  let board = own, title = ()=>course.title
+  // The city and the course, on the card and over the board's rows. A
+  // published course's name can arrive after the course.
+  const where = ()=>cityName()+'  ·  '+title()
+  get('.where').textContent = where()
   const results = get('.results'), table = get('.board')
   const clock = get('.clock time'), spot = get('.standing .place'), versus = get('.versus'), prize = get('.prize')
   const who = get('.who'), field = get('#race-name'), keep = who.querySelector('.keep'), change = who.querySelector('.change')
@@ -117,8 +112,6 @@ export function racePanel({host,board:own,view,device,outfits}) {
   if (signup) get('.results .news').append(signup.node)
   const rename = get('.board .rename'), renameField = rename.elements.name
   let result, data, loading, tab = shown[0], origin = 'menu'
-  // The other city's board is read only, asked for by its name.
-  let city = mapName, away = {}
   // Names this browser has had on the board, for a list read before a change.
   const former = new Set()
   let refused = false, saving = false, opened = 0, caret = 0, typed = false, suggested = ''
@@ -283,6 +276,7 @@ export function racePanel({host,board:own,view,device,outfits}) {
     refused = false
     opened = performance.now()
     origin = 'results'
+    get('.where').textContent = where()
     clock.textContent = time(result.time)
     const {previous} = result
     versus.textContent = !previous ? 'First finish' : result.record ? 'New best' : 'Best '+time(previous.at(-1))
@@ -419,12 +413,10 @@ export function racePanel({host,board:own,view,device,outfits}) {
     const b = next?.board ?? own
     if (b === board) return
     board = b
-    title = next?.title ?? course.title
+    title = next?.title ?? (()=>course.title)
     hear(b)
     result = data = loading = null
-    get('.where').textContent = cityName()+'  ·  '+title
-    get('.board .list').setAttribute('aria-label',title+' times')
-    get('.tabs.cities').style.display = b === own ? '' : 'none'
+    get('.where').textContent = where()
   }
 
   // The words for a board with nothing to show: loading, out of reach, or
@@ -440,48 +432,24 @@ export function racePanel({host,board:own,view,device,outfits}) {
     node.append(' ',again)
   }
 
-  // The board's line over its rows: the course, and how many names it
-  // holds. Over the city tabs, how many have played the game, in either
+  // The board's line over its rows: the city and the course, and how many
+  // names it holds. Over that, how many have played the game, in either
   // city: one count, whichever board told it.
   const heading = get('.board .course')
-  const over = (title,d)=>{
-    heading.textContent = title || ''
+  const over = d=>{
+    heading.textContent = where()
+    scroller.setAttribute('aria-label',title()+' times')
     count.textContent = d ? counted(d.boards[tab]?.total,d.boards[tab]?.rows?.length ?? 0) : ''
     count.hidden = !count.textContent
     all.textContent = everyone(Number.isSafeInteger(data?.players) ? data.players : d?.players)
     all.hidden = !all.textContent
   }
 
-  // Another city's board: its rows and its count, with this browser's name
-  // marked where it stands.
-  function elsewhere() {
-    list.replaceChildren()
-    pinned.hidden = unsent.hidden = true
-    rename.hidden = true
-    const here = away[city]
-    if (!here) {
-      away[city] = 'loading'
-      board.elsewhere(city).then(d=>{ away[city] = d || 'down'; paint() })
-    }
-    const got = typeof here === 'object' ? here : null
-    over(got?.title,got)
-    if (!got) {
-      state.textContent = here === 'down' ? 'Can’t reach the leaderboard right now.' : 'Loading…'
-      if (here === 'down') away[city] = null
-      return
-    }
-    const rows = got.boards[tab]?.rows || [], me = board.name && plain(board.name)
-    rows.slice(0,50).forEach((r,i)=>list.append(row(i+1,r,me && plain(r.name) === me)))
-    state.textContent = rows.length ? '' : 'No times yet.'
-    scroller.scrollTop = 0
-  }
-
   function paint() {
     for (const t of table.querySelectorAll('[role="tab"]'))
-      t.setAttribute('aria-selected',String(t.dataset.city ? t.dataset.city === city : t.dataset.tab === tab))
-    if (city !== mapName) return elsewhere()
+      t.setAttribute('aria-selected',String(t.dataset.tab === tab))
     list.replaceChildren()
-    over(title,data)
+    over(data)
     pinned.replaceChildren()
     pinned.hidden = true
     const named = board.name
@@ -513,8 +481,6 @@ export function racePanel({host,board:own,view,device,outfits}) {
 
   function openBoard(from=origin) {
     origin = from
-    city = mapName
-    away = {}
     results.hidden = true
     table.hidden = false
     view('race')
@@ -522,8 +488,8 @@ export function racePanel({host,board:own,view,device,outfits}) {
     data = null
     fetchBoard().then(paint)
     paint()
-    // The board's own tab when it has two, else its rows; the city tabs are a Tab away.
-    queueMicrotask(()=>(table.querySelector('.tabs:not(.cities) [aria-selected="true"]') || scroller).focus({preventScroll:true}))
+    // The board's own tab when it has two, else its rows.
+    queueMicrotask(()=>(table.querySelector('.tabs [aria-selected="true"]') || scroller).focus({preventScroll:true}))
   }
 
   function editing(on) {
@@ -553,7 +519,6 @@ export function racePanel({host,board:own,view,device,outfits}) {
     if (hit.dataset.go === 'board') openBoard('results')
     else if (hit.classList.contains('back')) back()
     else if (hit.dataset.tab) { tab = hit.dataset.tab; paint() }
-    else if (hit.dataset.city) { city = hit.dataset.city; paint() }
     else if (hit.classList.contains('reload')) {
       board.retry()
       fetchBoard().then(paint)

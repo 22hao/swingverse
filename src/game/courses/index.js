@@ -281,7 +281,7 @@ export function courses(host) {
     kind = how
     listed = listing
     host.board(listing ? {board:leaderboard({version:routeOf(listing.id),physics:chosen.physics}),
-      title:listing.name || 'Player course'} : null)
+      title:()=>listing.name || 'Player course'} : null)
     if (race) { game.course(null); race.dispose() }
     race = createRoutes(ctx,raceOf(course,chosen,how === 'try' ? {label:'Test run',titled:false}
       : {label:'Course',named:()=>listing?.name}))

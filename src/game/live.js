@@ -311,10 +311,12 @@ body:has(>#open-full) .ink-live .chip {padding:7px 11px 7px 10px}
 .ink-city .courses .what {display:flex;flex-direction:column;gap:2px;min-width:0}
 .ink-city .courses .what .name {overflow:hidden;text-overflow:ellipsis;white-space:pre;font-weight:600}
 .ink-city .courses .by {overflow:hidden;text-overflow:ellipsis;white-space:pre;font-size:13px;color:#c9b8a6}
-.ink-city .courses .done {font:italic 800 15px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;white-space:nowrap;
-  color:#c9b8a6;font-variant-numeric:tabular-nums}
+.ink-city .courses .done {display:flex;flex-direction:column;align-items:flex-end;gap:4px;font:italic 800 14px/1 'Barlow Condensed',sans-serif;
+  text-transform:uppercase;white-space:nowrap;color:#c9b8a6;font-variant-numeric:tabular-nums}
+.ink-city .courses .best {font-size:18px;color:#fff3dc}
+.ink-city .courses .best small {font-size:13px;color:#c9b8a6}
 .ink-city .courses .row[aria-checked="true"] {background:rgba(255,189,117,.16)}
-.ink-city .courses .row[aria-checked="true"] :is(.name,.rank,.done) {color:#ffbd75}
+.ink-city .courses .row[aria-checked="true"] :is(.name,.rank,.best,.count) {color:#ffbd75}
 .ink-city .courses :is(.row,.act):focus-visible {outline:2px solid #ef6161;outline-offset:-2px}
 @media (hover:hover) {.ink-city .courses :is(.row,.act):hover {background:rgba(255,243,220,.1)}}
 .ink-city .courses .note {margin:6px 10px 8px;color:#e8dccb;font-size:14px}

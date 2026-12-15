@@ -185,7 +185,7 @@
 /* How many have played, in either city, at the top above the city tabs. */
 .ink-controls .race .everyone {margin:-2px 0 0;font:italic 800 18px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:var(--ink);font-variant-numeric:tabular-nums}
 /* The course, and how many names the board holds, above its rows. */
-.ink-controls .race .over {display:flex;gap:.45em;margin-top:-4px;font:italic 800 16px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:#73444b}
+.ink-controls .race .over {display:flex;flex-wrap:wrap;gap:.2em .45em;margin-top:-4px;font:italic 800 16px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:#73444b}
 .ink-controls .race .over:has(.course:empty):has(.count[hidden]) {display:none}
 .ink-controls .race .course:not(:empty)+.count:not([hidden])::before {content:'·';margin-right:.45em}
 .ink-controls .race .count {font:italic 800 16px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:#73444b;font-variant-numeric:tabular-nums}

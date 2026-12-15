@@ -24,30 +24,33 @@ const day=86400
 const pause=8
 const shown='id,name,author_name AS author,city,orbs,finishers AS finished,code,created_at AS at'
 const shape=row=>({id:row.id,name:row.name,author:row.author,city:row.city,orbs:row.orbs,finished:row.finished,code:row.code,at:row.at})
+const fastest=(route,as='best')=>`(SELECT MIN(time_cs) FROM race_names WHERE route=${route} AND board='all') AS ${as}`
 // Ids are eight letters and digits: a link carries one (#c=...&p=<id>).
 const letters='0123456789abcdefghijklmnopqrstuvwxyz'
 const fresh=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>letters[b%36]).join('')
 
 // The list: each city's own course with how many have finished it, then up
 // to SHOWN courses on show from either city, most finished first, then
-// newest, read in that order from one index. The same for everyone, so a
-// few seconds of shared cache keep a busy day off the database. A database
-// without the table lists none.
+// newest, read in that order from one index. Each with the best time on its
+// all-time board (`best`, null with none), the first entry of race_rank. The
+// same for everyone, so a few seconds of shared cache keep a busy day off
+// the database. A database without the tables lists none.
 async function list(request,db,cache){
   const url=new URL(request.url)
   const key=new Request(url.origin+url.pathname)
   let lists=await cache?.match(key).then(hit=>hit?.json()).catch(()=>null)
   if(!lists?.mains){
     const own=[...cities.values()]
-    const [rows,counts]=await Promise.all([
-      db.prepare(`SELECT ${shown} FROM community_courses WHERE hidden=0 AND deleted=0
+    const [rows,counts,bests]=await Promise.all([
+      db.prepare(`SELECT ${shown},${fastest("'c-'||community_courses.id")} FROM community_courses WHERE hidden=0 AND deleted=0
         ORDER BY finishers DESC,created_at DESC,id DESC LIMIT ?`).bind(SHOWN).all().catch(()=>({results:[]})),
       db.prepare(`SELECT key,value FROM race_stats WHERE key IN (${own.map(()=>'?').join(',')})`)
-        .bind(...own.map(c=>finishedKey(c.version))).all().catch(()=>({results:[]}))])
+        .bind(...own.map(c=>finishedKey(c.version))).all().catch(()=>({results:[]})),
+      db.prepare('SELECT '+own.map((c,i)=>fastest('?','b'+i)).join(',')).bind(...own.map(c=>c.version)).first().catch(()=>null)])
     const count=Object.fromEntries(counts.results.map(r=>[r.key,r.value]))
-    lists={mains:[...cities].map(([city,c])=>({city,route:c.version,title:c.title,
-      finished:Number.isSafeInteger(count[finishedKey(c.version)])?count[finishedKey(c.version)]:0})),
-      courses:rows.results.map(shape)}
+    lists={mains:[...cities].map(([city,c],i)=>({city,route:c.version,title:c.title,
+      finished:Number.isSafeInteger(count[finishedKey(c.version)])?count[finishedKey(c.version)]:0,best:bests?.['b'+i]??null})),
+      courses:rows.results.map(r=>({...shape(r),best:r.best??null}))}
     await cache?.put(key,json(200,lists,'public, max-age=10')).catch(()=>{})
   }
   return json(200,lists,'public, max-age=10')

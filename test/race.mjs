@@ -492,14 +492,15 @@ async function desktop(){
   assert.equal(await card('.board .count').textContent(),'5 players')
   assert(await card('.board .everyone').isHidden(),'A total showed with none stored')
   assert.equal(await card('.rename b').textContent(),'Rook One')
-  // One board, all time: no tabs, and the list takes the focus.
-  assert.equal(await card('.board .tabs:not(.cities)').count(),0)
-  assert.equal(await card('.board .cities [aria-selected="true"]').textContent(),'Sunset City')
+  // The board of the course raced: no tabs, its name over the rows, and the
+  // list takes the focus.
+  assert.equal(await card('.board [role="tab"]').count(),0)
+  assert.match(await card('.board .course').textContent(),/^Sunset City  ·  ./)
   assert.equal(await card('.list').getAttribute('role'),'region')
   assert(await card('.list').evaluate(e=>e===document.activeElement),'The list should hold the focus')
   await shot('board')
-  // Every player, raced or not, in either city, at the top over the city
-  // tabs, once the Worker has counted them. The board's own line still
+  // Every player, raced or not, in either city, at the top over the
+  // course, once the Worker has counted them. The board's own line still
   // counts only its names.
   await raced(db,sql,17573,2771)
   await card('.back').click()
@@ -507,9 +508,9 @@ async function desktop(){
   await page.waitForFunction(()=>document.querySelector('article.race .board .everyone').textContent==='20,344 total players')
   assert.equal(await card('.board .count').textContent(),'5 players')
   assert(await card('.board .everyone').evaluate(e=>{
-    const tabs=document.querySelector('article.race .board .tabs.cities')
-    return !!(e.compareDocumentPosition(tabs)&Node.DOCUMENT_POSITION_FOLLOWING)&&e.getBoundingClientRect().bottom<=tabs.getBoundingClientRect().top
-  }),'The total is not over the city tabs')
+    const over=document.querySelector('article.race .board .over')
+    return !!(e.compareDocumentPosition(over)&Node.DOCUMENT_POSITION_FOLLOWING)&&e.getBoundingClientRect().bottom<=over.getBoundingClientRect().top
+  }),'The total is not over the course')
   assert.equal(await card('.board .everyone').evaluate(e=>getComputedStyle(e).textTransform),'uppercase')
   assert.doesNotMatch(await card('.board').innerText(),/\bof [\d,]+/i)
   await shot('board-racers')
@@ -1583,7 +1584,8 @@ async function courses(){
   await page.locator('.ink-city .toggle').click()
   const row=list.locator(`[data-course="${id}"]`)
   await row.waitFor()
-  assert.deepEqual(await row.locator('.name,.by,.done').allTextContents(),['Summit Hop','Rook · Sunset City','1 finished'])
+  assert.deepEqual(await row.locator('.name,.by,.count').allTextContents(),['Summit Hop','Rook · Sunset City','1 finished'])
+  assert.match(await row.locator('.best').textContent(),/^Best \d+:\d\d\.\d\d$/)
   await row.click()
   // The title card names the course chosen, and the city's own on the way back.
   const title=words=>page.waitForFunction(words=>{
