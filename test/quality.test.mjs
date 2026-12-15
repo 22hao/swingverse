@@ -9,13 +9,17 @@ import {createQuality,createGovernor,resolution,levels,efforts,arrival} from '..
 // distances remove.
 // streams, when given, is the clock time until which a streamed world is
 // arriving; until then its arrival costs stream milliseconds of main-thread
-// work and as many of GPU work a frame. told: the governor is told of it.
+// work and as many of GPU work a frame. told: the governor is told of it;
+// waits: its steps wait for it. stall: every `every` frames one takes `ms`
+// milliseconds more, as an upload or a collection would. other: milliseconds
+// a frame that nothing the governor does shortens (a compositor, another
+// tab), varying by up to `jitter` of itself from one second to the next.
 function device({cpu=3,fixed=3,fill=8,rate=60,noise=.02,tier='high',mode='auto',lowest=.6,share=0,busy=false,
-  streams,stream=0,told=streams!==undefined}){
+  streams,stream=0,told=streams!==undefined,waits=true,stall=null,other=0,jitter=0}){
   const quality=createQuality({tier,mode})
-  let clock=0,seed=7,until=streams??0
+  let clock=0,seed=7,until=streams??0,frames=0,drift=1,second=0
   const arriving=told?()=>clock<until:undefined
-  const governor=createGovernor(quality,{now:()=>clock*1000,arriving})
+  const governor=createGovernor(quality,{now:()=>clock*1000,arriving,waits})
   governor.fit(lowest)
   const random=()=>(seed=(seed*16807)%2147483647)/2147483647
   const log=[],stamps=[]
@@ -28,7 +32,9 @@ function device({cpu=3,fixed=3,fill=8,rate=60,noise=.02,tier='high',mode='auto',
       const main=cpu*(1-share+share*efforts[quality.effort])*(busy?load:1)
       const extra=clock<until?stream:0
       const work=(main+extra)*(quality.level>1?.85:1)+load*(fixed*relief+fill*relief*quality.scale**2)+extra
-      const dt=Math.max(1000/rate,work)*(1+noise*(random()-.5))/1000
+      const late=stall&&++frames%stall.every===0?stall.ms:0
+      if(jitter&&clock>=second){second=Math.floor(clock)+1;drift=1+jitter*(random()-.5)}
+      const dt=(Math.max(1000/rate,work,other*drift)*(1+noise*(random()-.5))+late)/1000
       clock+=dt
       if(governor.frame(dt,main+extra)){resizes++;stamps.push(clock)}
       log.push({t:clock,fps:1/dt,level:quality.level,scale:quality.scale,effort:quality.effort})
@@ -216,4 +222,44 @@ test('a governor told nothing is arriving is the governor told nothing',()=>{
     plain.run(90);told.run(90)
     assert.deepEqual(told.log,plain.log)
   }
+})
+
+test('stalls cost no resolution: a steady 60 with an upload\'s long frame three times a second',()=>{
+  const d=device({cpu:3,fixed:3,fill:8,stall:{every:20,ms:140}})
+  d.run(60)
+  assert(d.tail(10).length/10<50,'no stalls to ignore')
+  assert.equal(d.quality.level,0)
+  assert.equal(d.quality.scale,1)
+  assert.equal(d.resizes,0)
+})
+
+test('a descent that buys nothing goes back to where it began, however noisy the windows',()=>{
+  // Each frame waits 24 to 28 ms on something no level or scale changes,
+  // by a different amount each second.
+  const d=device({cpu:3,fixed:3,fill:8,other:26,jitter:.15})
+  d.run(90)
+  assert.equal(d.quality.level,0)
+  assert(d.quality.scale>.99,'left at scale '+d.quality.scale.toFixed(2))
+  d.settle()
+  d.run(120)
+  assert(d.resizes<=4,'kept resizing: '+d.resizes)
+})
+
+test('on the full tier an arriving world holds no step a fill-bound device needs',()=>{
+  const spec={cpu:3,fixed:4,fill:30}
+  const plain=device(spec),told=device({...spec,streams:1e9,waits:false})
+  plain.run(20);told.run(20)
+  assert(told.stamps.length>=2)
+  assert.deepEqual(told.stamps.slice(0,2),plain.stamps.slice(0,2))
+  assert(told.quality.scale<.8||told.quality.level>0)
+})
+
+test('quality climbs back through stalls once the heavy stretch is over',()=>{
+  const d=device({cpu:3,fixed:3,fill:9,stall:{every:25,ms:120}})
+  d.run(10)
+  d.run(20,2.6)
+  assert(d.quality.scale<1||d.quality.level>0)
+  d.run(120)
+  assert.equal(d.quality.level,0)
+  assert.equal(d.quality.scale,1)
 })
