@@ -96,10 +96,14 @@ const waiting = 'Couldn’t reach the leaderboard. Your time is kept and goes on
 const today = ()=>new Date().toISOString().slice(0,10)
 const pause = ms=>new Promise(go=>setTimeout(go,ms))
 
-export function racePanel({host,board,view,device,outfits}) {
+// `board`: the city's. A published course raced in its place brings its own
+// (use(), courses/): the card and the board are then that course's, with no
+// city tabs, and the city's again when it is done.
+export function racePanel({host,board:own,view,device,outfits}) {
   host.innerHTML = markup(course.title)
   const get = q=>host.querySelector(q)
   for (const c of cities) get(`[data-city="${c.name}"]`).textContent = c.label
+  let board = own, title = course.title
   // The city and its course, on the card and over the board's rows.
   get('.where').textContent = cityName()+'  ·  '+course.title
   const results = get('.results'), table = get('.board')
@@ -394,7 +398,9 @@ export function racePanel({host,board,view,device,outfits}) {
   }
 
   // A run the player asked to send, sent by itself once the board came back.
-  board.on(event=>{
+  const heard = new WeakSet
+  const hear = b=>heard.has(b) || heard.add(b) && b.on(event=>{
+    if (b !== board) return
     if (event.type === 'sent' && event.result === result && result.failed) answer(event.reply)
     else if (event.type === 'status') {
       // Only a card or a board on screen reads the board again.
@@ -407,6 +413,19 @@ export function racePanel({host,board,view,device,outfits}) {
       }
     }
   })
+  hear(board)
+
+  function use(next) {
+    const b = next?.board ?? own
+    if (b === board) return
+    board = b
+    title = next?.title ?? course.title
+    hear(b)
+    result = data = loading = null
+    get('.where').textContent = cityName()+'  ·  '+title
+    get('.board .list').setAttribute('aria-label',title+' times')
+    get('.tabs.cities').style.display = b === own ? '' : 'none'
+  }
 
   // The words for a board with nothing to show: loading, out of reach, or
   // older than the game on the server.
@@ -462,7 +481,7 @@ export function racePanel({host,board,view,device,outfits}) {
       t.setAttribute('aria-selected',String(t.dataset.city ? t.dataset.city === city : t.dataset.tab === tab))
     if (city !== mapName) return elsewhere()
     list.replaceChildren()
-    over(course.title,data)
+    over(title,data)
     pinned.replaceChildren()
     pinned.hidden = true
     const named = board.name
@@ -639,7 +658,8 @@ export function racePanel({host,board,view,device,outfits}) {
     }
   }
 
-  return {results:openResults,board:openBoard,back,navigate,
+  return {results:openResults,board:openBoard,back,navigate,use,
+    get subject(){return board},
     get open(){return !results.hidden || !table.hidden},
     get showing(){return !host.hidden && !table.hidden}}
 }

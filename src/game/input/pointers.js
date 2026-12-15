@@ -107,9 +107,10 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
   },{passive:false})
 
   // The race's arrow to a sphere out of view, when it shows: a target a
-  // thumb can hit, at least 56 pixels each way.
+  // thumb can hit, at least 56 pixels each way. The race on screen, when a
+  // course a player made stands in for the city's.
   function onTip(x,y) {
-    const r = document.querySelector('.ink-route .tip:not(.past)')?.getBoundingClientRect()
+    const r = document.querySelector('.ink-route:not([hidden]) .tip:not(.past)')?.getBoundingClientRect()
     return !!r?.width && Math.abs(x-(r.left+r.right)/2) <= Math.max(r.width,56)/2 &&
       Math.abs(y-(r.top+r.bottom)/2) <= Math.max(r.height,56)/2
   }

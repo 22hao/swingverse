@@ -3,7 +3,7 @@
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 
-export function database(file=':memory:',schemas=['play','race','attempts','history']){
+export function database(file=':memory:',schemas=['play','race','attempts','history','community']){
   const sql=new DatabaseSync(file)
   for(const schema of schemas)sql.exec(readFileSync(new URL('../worker/'+schema+'.sql',import.meta.url),'utf8'))
   const run=(query,args)=>({success:true,meta:{changes:Number(sql.prepare(query).run(...args).changes)}})

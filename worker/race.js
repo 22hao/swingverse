@@ -1,20 +1,23 @@
 // The race leaderboard. A board row holds a typed name, a time and a hashed
 // random browser ID. No account, no network address and no path through the
 // city is stored, and nothing arrives here until a player presses Submit.
-import {loop,courses,cities,cityOf,kin} from './courses.js'
+import {loop,cities,cityOf,kin,courseOf} from './courses.js'
 import {fold} from './history.js'
 import {check,plain} from '../src/game/routes/names.js'
+import {decode} from '../src/game/courses/code.js'
+import {refuse} from '../src/game/courses/fit.js'
 
-// Each city's course keeps its own board under its own key. An unknown key
-// is answered with its newer key, or the summit loop's (courses.js).
+// Each city's course keeps its own board under its own key, and so does each
+// course a player published. An unknown key is answered with its newer key,
+// or the summit loop's (courses.js).
 const {version}=loop
 
 const uuid=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 const day=86400000
-const date=ms=>new Date(ms).toISOString().slice(0,10)
+export const date=ms=>new Date(ms).toISOString().slice(0,10)
 const rows=50, deep=1000
 // The physics version a run was set on, as the game reports it, or null.
-const physicsOf=p=>typeof p.physics==='string'&&/^\d{1,3}(\.\d{1,3}){0,3}$/.test(p.physics)?p.physics:null
+export const physicsOf=p=>typeof p.physics==='string'&&/^\d{1,3}(\.\d{1,3}){0,3}$/.test(p.physics)?p.physics:null
 // A run goes into both boards at once. Each row keeps the splits, input and
 // physics of its best time. A database made before rows recorded their
 // physics keeps working, without it, until its column is added: see
@@ -30,15 +33,16 @@ const store=withPhysics=>{
       ${['splits','input_type','set_at',...withPhysics?['physics']:[]].map(best).join(',\n      ')},
       time_cs=MIN(race_times.time_cs,excluded.time_cs)`
 }
-const insert=store(true),legacy=store(false)
+export const insert=store(true),legacy=store(false)
 // A ticket is good for two hours, a run may take up to an hour, and a
 // browser may post every few seconds.
-const tokenLife=7200000, slowest=360000, pause=8
+export const tokenLife=7200000
+const slowest=360000, pause=8
 const keep=35
 const encoder=new TextEncoder()
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
 
-function json(status,body,cache='no-store'){
+export function json(status,body,cache='no-store'){
   return new Response(body===undefined?null:JSON.stringify(body),{status,headers:{
     ...(body===undefined?{}:{'Content-Type':'application/json'}),
     'Cache-Control':cache,'X-Content-Type-Options':'nosniff'}})
@@ -50,8 +54,10 @@ export async function digest(id){
 }
 
 // A ticket names one run, so a run goes on the board once. The game asks
-// for one when the player presses Submit. Tickets are signed, not stored, so
-// asking writes nothing.
+// for one when the player presses Submit, and for a course not yet published
+// as its maker's test run begins, bound to the course's own text: that run
+// goes on the course's board as it is published (community.js). Tickets
+// are signed, not stored, so asking writes nothing.
 // The key lives in the database and is made the first time it is needed.
 const keys=new WeakMap
 async function signer(db){
@@ -70,7 +76,7 @@ async function signer(db){
   return async text=>hex(await crypto.subtle.sign('HMAC',key,encoder.encode(text))).slice(0,32)
 }
 
-async function issue(db,now,route=version){
+export async function issue(db,now,route=version){
   const sign=await signer(db)
   const nonce=hex(crypto.getRandomValues(new Uint8Array(8)))
   const body=now.toString(36)+'.'+nonce
@@ -78,7 +84,7 @@ async function issue(db,now,route=version){
 }
 
 // Returns when the ticket was issued and the run it names, or nothing.
-async function begun(db,token,route=version){
+export async function begun(db,token,route=version){
   if(typeof token!=='string'||token.length>80)return
   const [time,nonce,mark]=token.split('.')
   if(!/^[\da-z]{8,9}$/.test(time||'')||!/^[\da-f]{16}$/.test(nonce||'')||!/^[\da-f]{32}$/.test(mark||''))return
@@ -167,7 +173,7 @@ async function read(request,db,now,cache){
   // (the other city's tab, from a page that has only its own course).
   const named=url.searchParams.has('city')?cities.get(url.searchParams.get('city')):null
   const route=named?named.version:url.searchParams.get('route')
-  if(!courses.has(route))return json(400,{error:'version',route:kin(route)})
+  if(!named&&!await courseOf(db,route))return json(400,{error:'version',route:kin(route)})
   const mine=(url.searchParams.get('mine')||'').split(',').map(Number)
   const asked=url.searchParams.has('mine')
   if(asked&&(mine.length!==2||!mine.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=slowest)))return json(400)
@@ -197,7 +203,7 @@ async function read(request,db,now,cache){
     asked?'no-store':'public, max-age=10')
 }
 
-async function body(request,limit=1024){
+export async function body(request,limit=1024){
   const size=Number(request.headers.get('Content-Length'))
   if(request.headers.get('Origin')!==new URL(request.url).origin||
     request.headers.get('Content-Type')?.split(';')[0]!=='application/json'||
@@ -207,18 +213,30 @@ async function body(request,limit=1024){
   try{return JSON.parse(text)}catch{return null}
 }
 
-const banned=(db,...entries)=>db.prepare(`SELECT entry FROM race_bans WHERE entry IN (${entries.map(()=>'?').join(',')})`)
+export const banned=(db,...entries)=>db.prepare(`SELECT entry FROM race_bans WHERE entry IN (${entries.map(()=>'?').join(',')})`)
   .bind(...entries).all()
 // A reserved name is taken only by a player listed for it, compared as
 // plain() reads names. Without the table there is no one listed.
-async function owns(db,player,name){
+export async function owns(db,player,name){
   try{
     const {results}=await db.prepare('SELECT name FROM race_owners WHERE player_id=?').bind(player).all()
     return results.some(r=>plain(r.name)===plain(name))
   }catch{return false}
 }
 // The stored form of a name, and the form with digits read as letters.
-const forms=name=>[plain(name),...['i','l'].map(one=>plain(name).replace(/\d/g,d=>d==='1'?one:'o_zeasgtbg'[d]))]
+export const forms=name=>[plain(name),...['i','l'].map(one=>plain(name).replace(/\d/g,d=>d==='1'?one:'o_zeasgtbg'[d]))]
+
+// How many browsers have finished a course, kept as each one's first run on
+// its all-time board goes on: a published course's on its row in the list,
+// a city's in race_stats (worker/community.sql counts the finishes made
+// before). One write, and only on a browser's first finish.
+export const finishedKey=route=>'finished:'+route
+function counted(db,course,seconds){
+  const write=course.made?db.prepare('UPDATE community_courses SET finishers=finishers+1 WHERE id=?').bind(course.made):
+    db.prepare(`INSERT INTO race_stats (key,value,at) VALUES (?,1,?)
+      ON CONFLICT(key) DO UPDATE SET value=value+1,at=excluded.at`).bind(finishedKey(course.version),seconds)
+  return write.run().catch(()=>{})
+}
 
 // Puts a run on the day's board and the all-time board, each row keeping
 // its best time, and returns whether it is the browser's first finish on the
@@ -236,7 +254,7 @@ export async function save(db,[day,all],physics,old){
 }
 
 async function submit(p,db,now,limiter){
-  const course=courses.get(p?.route),route=p?.route
+  const route=p?.route,course=await courseOf(db,route)
   if(!course)return json(400,{error:'version',route:kin(route)})
   // A page loaded before runs recorded their physics sends none.
   if(p?.v!==1||typeof p.id!=='string'||!uuid.test(p.id)||
@@ -263,7 +281,9 @@ async function submit(p,db,now,limiter){
   if(mine.results.some(r=>seconds-r.changed_at<pause))return json(429,{error:'busy'})
   const hidden=+(shut||mine.results.some(r=>r.hidden))
   const row=name=>[route,name,player,named.name,time,JSON.stringify(p.splits),p.input,start.run,hidden,seconds,seconds]
-  await save(db,[row(today),row('all')],physicsOf(p),old)
+  const first=await save(db,[row(today),row('all')],physicsOf(p),old)
+  // A browser's first finish of the course, on show.
+  if(first&&!hidden)await counted(db,course,seconds)
   // Clear a few old daily boards, of any course, on a browser's first time
   // of the day: the oldest rows, found through race_days.
   if(!old[today])await db.prepare(`DELETE FROM race_times WHERE rowid IN
@@ -292,15 +312,19 @@ async function rename(p,db,now,limiter){
   // Nothing changed: either no times yet, or the last change was moments ago.
   if(!renamed.length&&await db.prepare('SELECT 1 FROM race_times WHERE player_id=? LIMIT 1').bind(player).first())
     return json(429,{error:'busy'})
+  // The courses the player has published show the new name as their author's.
+  await db.prepare('UPDATE community_courses SET author_name=? WHERE player_id=?').bind(named.name,player).run().catch(()=>{})
   return json(200,{name:named.name,rows:renamed.length})
 }
 
 // GET  /race/board   the day's and the all-time top times, how many names each holds
-//                    for one city's course (?route=<course key>, or ?city=<name>,
+//                    for one course (?route=<course key>, a city's or a published
+//                    course's, or ?city=<name> for a city's,
 //                    answered with the city's name and its course's title too),
 //                    and how many browsers have started a race and how many have
 //                    played, in any city
-// POST /race/start   a signed ticket for one run, asked for on Submit
+// POST /race/start   a signed ticket for one run, asked for on Submit, or as
+//                    a course not yet published is tried ({v, code})
 // POST /race/submit  a finished run and the name to show beside it
 // POST /race/name    a new name for this browser's times
 // Without a database every route answers 204 and the game keeps local bests.
@@ -313,8 +337,14 @@ export async function race(request,env,now=Date.now(),cache=globalThis.caches?.d
     if(pathname==='/race/board')return await read(request,db,now,cache)
     const p=await body(request)
     if(!p)return json(400,{error:'run'})
+    if(pathname==='/race/start'&&'code' in p){
+      const made=typeof p.code==='string'&&decode(p.code)
+      if(!made||refuse(made,made.city))return json(400,{error:'course'})
+      if(p.v!==1||Object.keys(p).length!==2)return json(400,{error:'run'})
+      return json(200,{token:await issue(db,now,made.code)})
+    }
     if(pathname==='/race/start'){
-      if(!courses.has(p.route))return json(400,{error:'version',route:kin(p.route)})
+      if(!await courseOf(db,p.route))return json(400,{error:'version',route:kin(p.route)})
       if(p.v!==1||Object.keys(p).length!==2)return json(400,{error:'run'})
       return json(200,{token:await issue(db,now,p.route)})
     }

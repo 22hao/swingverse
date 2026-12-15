@@ -203,9 +203,11 @@ body:has(>#open-full) .ink-live .chip {padding:7px 11px 7px 10px}
   .ink-live .dot {animation:none}
 }
 
-/* The city switcher: a pill with the city's name, at the top of the right
-   edge, over the count and the pause button. It opens to the two cities,
-   over them. Not in a frame: the full game has it. */
+/* The course list: a pill at the top of the right edge, over the count and
+   the pause button, with the course raced now, the city's name on its own
+   course, and Make a course to its left. It opens to every course: each
+   city's own, then the community's (courses/pick.js). Not in a frame: the
+   full game has it. */
 .ink-city {
   --top:env(safe-area-inset-top,0px);
   --right:env(safe-area-inset-right,0px);
@@ -214,8 +216,8 @@ body:has(>#open-full) .ink-live .chip {padding:7px 11px 7px 10px}
   top:calc(var(--top) + 12px);
   right:calc(var(--right) + 14px);
   display:flex;
-  flex-direction:column;
-  align-items:flex-end;
+  align-items:flex-start;
+  gap:6px;
   font:italic 800 17px/1 'Barlow Condensed',sans-serif;
   letter-spacing:.02em;
   text-transform:uppercase;
@@ -257,36 +259,76 @@ body:has(>#open-full) .ink-live .chip {padding:7px 11px 7px 10px}
   transition:background .15s;
 }
 .ink-city .chip svg {width:11px;height:8px;fill:#ffbd75;transition:transform .2s}
-.ink-city .open .chip svg {transform:rotate(180deg)}
-.ink-city .toggle:focus-visible .chip,.ink-city .menu button:focus-visible {outline:2px solid #ef6161;outline-offset:3px}
-@media (hover:hover) {.ink-city .toggle:hover .chip {background:rgba(21,19,42,.9)}}
-.ink-city .menu {
-  display:flex;
-  flex-direction:column;
-  min-width:100%;
-  margin-top:2px;
+.ink-city .toggle .name {max-width:min(240px,calc(100vw - 190px));overflow:hidden;text-overflow:ellipsis}
+.ink-city .toggle[aria-expanded="true"] .chip svg {transform:rotate(180deg)}
+.ink-city :is(.toggle,.make):focus-visible .chip {outline:2px solid #ef6161;outline-offset:3px}
+@media (hover:hover) {.ink-city :is(.toggle,.make):hover .chip {background:rgba(21,19,42,.9)}}
+.ink-city .make .chip {padding:8px 13px}
+.ink-city .make .short {display:none}
+/* The list hangs under the pills, out of their row, styled here with them,
+   before its rows arrive: no pill moves as it opens. */
+.ink-city .courses {
+  position:absolute;
+  top:calc(100% + 2px);
+  right:0;
+  width:min(360px,calc(100vw - 28px - var(--right)));
+  max-height:min(70vh,calc(100vh - var(--top) - 76px));
+  overflow-y:auto;
+  overscroll-behavior:contain;
   padding:5px;
   border-radius:14px;
-  background:rgba(21,19,42,.9);
+  background:rgba(21,19,42,.92);
   box-shadow:0 2px 10px rgba(0,0,0,.25);
+  font:500 15px/1.2 Barlow,sans-serif;
+  letter-spacing:0;
+  text-transform:none;
+  pointer-events:auto;
 }
-.ink-city .menu[hidden] {display:none}
-.ink-city .menu button {justify-content:space-between;gap:12px;padding:0 10px;border-radius:9px;white-space:nowrap}
-.ink-city .menu button[aria-checked="true"] {color:#ffbd75}
-.ink-city .menu button svg {width:14px;height:14px;fill:currentColor;visibility:hidden}
-.ink-city .menu button[aria-checked="true"] svg {visibility:visible}
-@media (hover:hover) {.ink-city .menu button:hover {background:rgba(255,243,220,.1)}}
+.ink-city .courses[hidden] {display:none}
+.ink-city .courses h3 {margin:8px 10px 4px;font:italic 800 14px/1 'Barlow Condensed',sans-serif;letter-spacing:.04em;
+  text-transform:uppercase;color:#c9b8a6}
+.ink-city .courses .row {
+  display:grid;
+  grid-template-columns:26px minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+  width:100%;
+  min-height:46px;
+  padding:4px 10px;
+  border-radius:9px;
+  text-align:left;
+}
+.ink-city .courses .row + .row {border-top:1px solid rgba(255,243,220,.08)}
+.ink-city .courses .rank {font:italic 800 17px/1 'Barlow Condensed',sans-serif;color:#c9b8a6;font-variant-numeric:tabular-nums}
+.ink-city .courses .what {display:flex;flex-direction:column;gap:2px;min-width:0}
+.ink-city .courses .what .name {overflow:hidden;text-overflow:ellipsis;white-space:pre;font-weight:600}
+.ink-city .courses .by {overflow:hidden;text-overflow:ellipsis;white-space:pre;font-size:13px;color:#c9b8a6}
+.ink-city .courses .done {font:italic 800 15px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;white-space:nowrap;
+  color:#c9b8a6;font-variant-numeric:tabular-nums}
+.ink-city .courses .row[aria-checked="true"] {background:rgba(255,189,117,.16)}
+.ink-city .courses .row[aria-checked="true"] :is(.name,.rank,.done) {color:#ffbd75}
+.ink-city .courses :is(.row,.act):focus-visible {outline:2px solid #ef6161;outline-offset:-2px}
+@media (hover:hover) {.ink-city .courses :is(.row,.act):hover {background:rgba(255,243,220,.1)}}
+.ink-city .courses .note {margin:6px 10px 8px;color:#e8dccb;font-size:14px}
+.ink-city .courses .act {justify-content:center;width:calc(100% - 10px);margin:2px 5px 6px;padding:0 12px;border-radius:9px;
+  background:rgba(255,243,220,.12);font:italic 800 16px/1 'Barlow Condensed',sans-serif;letter-spacing:.02em;text-transform:uppercase}
 body:has(.ink-controls.touch) .ink-city {font-size:15px}
 body:has(.ink-controls.touch) .ink-city .chip {padding:7px 10px 7px 11px}
 /* The pause button: under the count while it shows, else in its place. */
 body:has(.ink-live.on) .ink-controls .play .pause {top:calc(var(--top) + 104px)}
 /* A phone on its side has the action buttons under the count: the pause
    button goes below them, at the foot of the column, clear of the reach a
-   thumb on them is read with (input/cluster.js). Open, the two cities lie
-   in a row to the switcher's left, clear of the count and the jump button. */
+   thumb on them is read with (input/cluster.js). */
 @media (max-height:575px) and (min-width:420px) {
   body:has(.ink-controls.touch) .ink-controls .play .pause {top:auto;bottom:calc(var(--bottom) + 16px)}
-  body:has(.ink-controls.touch) .ink-city .menu {position:absolute;top:0;right:calc(100% + 6px);flex-direction:row;margin-top:0;min-width:0}
+}
+/* A phone: Make a course in short. Upright, it gives way to the race clock. */
+@media (max-width:600px),(max-height:575px) {
+  .ink-city .make .long {display:none}
+  .ink-city .make .short {display:inline}
+}
+@media (max-width:600px) {
+  body:has(.ink-route .watch:not([hidden])) .ink-city .make {display:none}
 }
 /* Shorter still, the buttons fill the column: the pause button keeps the
    top corner, the switcher beside it and the count under it. */
@@ -388,52 +430,87 @@ export function livePill({open, read = ask, page = document} = {}) {
 // HUD is up, in play and on the pause card, where the menu keeps it in
 // reach (main.js).
 const caret = '<svg viewBox="0 0 11 8" aria-hidden="true"><path d="M0 0h11L5.5 8z"/></svg>'
-const tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2.6 12.6 2.3-2.2 4.6 4.5L19.4 4l2.2 2.3L9.6 19.8z"/></svg>'
 
-export function citySwitch({current = mapName, choose = chooseMap} = {}) {
+// `courses`: {load() (the community's list, courses/pick.js, fetched the
+// first time the list opens), host (what the list chooses with: {current()
+// (the course raced now, {code, id}, or null on the city's own), main() (the
+// city's own course), race(course), make()})}. `choose`: off to the other
+// city, on its own course.
+export function citySwitch({current = mapName, choose = chooseMap, courses = null} = {}) {
   const here = cities.find(c=>c.name === current) ?? cities[0]
   const root = document.createElement('nav')
   root.className = 'ink-city'
-  root.setAttribute('aria-label','City')
-  root.innerHTML = `<button type="button" class="toggle" aria-haspopup="menu" aria-expanded="false">`+
+  root.setAttribute('aria-label','Courses')
+  root.innerHTML = (courses ? `<button type="button" class="make"><span class="chip">`+
+    `<span class="long">Make a course</span><span class="short">+ Course</span></span></button>` : '')+
+    `<button type="button" class="toggle" aria-haspopup="menu" aria-expanded="false">`+
     `<span class="chip"><span class="name"></span>${caret}</span></button>`+
-    `<div class="menu" role="menu" hidden>${cities.map(c=>
-      `<button type="button" role="menuitemradio" data-city="${c.name}" aria-checked="${c === here}"><span></span>${tick}</button>`).join('')}</div>`
-  root.querySelector('.name').textContent = here.label
-  for (const c of cities) root.querySelector(`[data-city="${c.name}"] span`).textContent = c.label
-  root.querySelector('.toggle').setAttribute('aria-label','City: '+here.label+', change city')
-  const toggle = root.querySelector('.toggle'), menu = root.querySelector('.menu')
-  let visible = false
+    `<div class="courses" role="menu" aria-label="Courses" hidden><h3>Main courses</h3>${cities.map(c=>
+      `<button type="button" class="row" role="menuitemradio" data-city="${c.name}" aria-checked="false">`+
+      `<span class="rank">★</span><span class="what"><span class="name"></span><span class="by">Default</span></span>`+
+      `<span class="done"></span></button>`).join('')}${courses ? '<div class="community"></div>' : ''}</div>`
+  for (const c of cities) root.querySelector(`[data-city="${c.name}"] .name`).textContent = c.label
+  const toggle = root.querySelector('.toggle'), label = toggle.querySelector('.name')
+  const list = root.querySelector('.courses'), community = root.querySelector('.community')
+  const make = root.querySelector('.make')
+  let visible = false, picker = null, titled = null
   document.body.append(root)
+  name(null)
 
+  // The pill's words: the course raced now, or the city's own.
+  function name(title) {
+    const text = title || here.label
+    if (text === titled) return
+    titled = text
+    label.textContent = text
+    toggle.setAttribute('aria-label','Course: '+text+', choose a course')
+  }
   function open(on, focus) {
-    menu.hidden = !on
-    root.classList.toggle('open',on)
-    toggle.setAttribute('aria-expanded',String(on))
-    if (on && focus) menu.querySelector('[aria-checked="true"]').focus()
+    list.hidden = !on
+    root.classList.toggle('open',!!on)
+    toggle.setAttribute('aria-expanded',String(!!on))
+    if (on) {
+      const now = courses?.host.current() ?? null
+      for (const row of list.querySelectorAll('[data-city]')) row.setAttribute('aria-checked',String(!now && row.dataset.city === here.name))
+      if (courses) {
+        picker ??= courses.load().then(m=>m.picker(community,courses.host,()=>open(false))).catch(()=>{ picker = null })
+        picker.then(p=>{ if (!list.hidden && p) p.open() })
+      }
+      if (focus) list.querySelector('[aria-checked="true"],button')?.focus()
+    }
     // The focus leaves, so Space jumps again.
     if (!on && root.contains(document.activeElement)) document.activeElement.blur()
   }
   toggle.addEventListener('click',e=>{
     e.preventDefault()
-    open(menu.hidden,e.detail === 0)
+    open(list.hidden,e.detail === 0)
     if (e.detail) toggle.blur()
   })
-  menu.addEventListener('click',e=>{
-    const pick = e.target.closest('[data-city]')
-    if (!pick) return
+  make?.addEventListener('click',e=>{
     e.preventDefault()
     open(false)
-    if (pick.dataset.city !== here.name) choose(pick.dataset.city)
+    if (e.detail) make.blur()
+    courses.host.make()
   })
-  // Escape closes the list and does not pause.
-  root.addEventListener('keydown',e=>{
-    if (e.key !== 'Escape' || menu.hidden) return
+  // A city's own course: here, from its start; the other city's, there.
+  list.addEventListener('click',e=>{
+    const row = e.target.closest('[data-city]')
+    if (!row) return
     e.preventDefault()
     open(false)
+    if (row.dataset.city !== here.name) choose(row.dataset.city)
+    else courses?.host.main()
   })
+  // Escape closes an open list, wherever the focus is, and does not pause
+  // nor reach anything else first.
+  addEventListener('keydown',e=>{
+    if (e.key !== 'Escape' || list.hidden) return
+    e.preventDefault()
+    e.stopPropagation()
+    open(false)
+  },{capture:true})
   // A tap or click anywhere else closes it.
-  addEventListener('pointerdown',e=>{ if (!menu.hidden && !root.contains(e.target)) open(false) },{capture:true})
+  addEventListener('pointerdown',e=>{ if (root.classList.contains('open') && !root.contains(e.target)) open(false) },{capture:true})
 
   function show(allowed) {
     const on = !!allowed
@@ -441,5 +518,5 @@ export function citySwitch({current = mapName, choose = chooseMap} = {}) {
     root.classList.toggle('on',visible = on)
     if (!on) open(false)
   }
-  return {show, open, node:root, get city() { return here.name }, end() { root.remove() }}
+  return {show, open, name, node:root, get city() { return here.name }, end() { root.remove() }}
 }

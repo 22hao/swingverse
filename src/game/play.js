@@ -25,7 +25,9 @@ export function play(ctx,asset,first){
   ctx.action=motor.action
   const lens=createLens(camera,motor,ctx)
   const fiber=createFiber(ctx)
-  const routes=createRoutes(ctx)
+  // The city's race, or a course a player made in its place (course below).
+  const own=createRoutes(ctx)
+  let routes=own
   const shade=canyon(ctx.towers??ctx.shapes,ctx.canyon)
   const standoff=onSigns(ctx)
   const state={paused:false,paint:true,night:false,summit:false}
@@ -129,7 +131,15 @@ export function play(ctx,asset,first){
     return next
   }
 
+  // Race a course a player made (courses/) in place of the city's, or with
+  // none the city's again. `race` and what the game reports stay the city's.
+  function course(other){
+    if((other||own)===routes)return
+    routes.draw(camera,{hide:true})
+    routes=other||own
+  }
+
   reset()
-  return {lens,get actor(){return actor},get playing(){return playing},swap,motor,step,render,reset,summit,state,listen,race:routes,web:fiber.dye,
-    get t(){return t},get challengeOn(){return routes.active},get finished(){return routes.finished}}
+  return {lens,get actor(){return actor},get playing(){return playing},swap,motor,step,render,reset,summit,state,listen,race:own,web:fiber.dye,
+    course,get t(){return t},get challengeOn(){return own.active},get finished(){return own.finished}}
 }

@@ -22,7 +22,7 @@ import {savedBest} from './game/routes.js'
 import {closet} from './game/closet.js'
 import {webs,swatch} from './game/fiber/webs.js'
 import {racePanel} from './game/routes/panel.js'
-import {island,remember} from './map.js'
+import {island,remember,linkedMap,mapName} from './map.js'
 import {livePill,citySwitch,hold} from './game/live.js'
 
 const canvas=document.getElementById('scene')
@@ -106,10 +106,15 @@ function realtime(ctx,game,wardrobe){
   // A finished run goes on the board from its results card.
   const board=leaderboard()
   let card=0,tabbed=false,prize=[]
+  // Courses players make (game/courses), once loaded, and the attempts at a
+  // published one, recorded as the city's are, under its key.
+  let courses=null,coming=null,courseRace=null,courseKey=null,courseAttempts=null
   const actions={
     sound,
     toggleNight(){state.night=!state.night;sync()},
     togglePause(){
+      // The course maker and a course's own cards hold the game until done.
+      if(courses?.holds)return
       state.paused=!state.paused
       // Opening the menu is a moment to look for a board that was out of reach.
       if(state.paused){stats?.idle();board.retry()}
@@ -118,6 +123,8 @@ function realtime(ctx,game,wardrobe){
       else{
         tabbed=false
         if(race.finished)race.roam()
+        // The same for a published course's run, which ends the course.
+        courses?.roam()
       }
       sync()
     },
@@ -137,7 +144,7 @@ function realtime(ctx,game,wardrobe){
       }else{
         tabbed=!state.paused
         if(tabbed)this.togglePause()
-        panel.board(race.finished?'results':'menu')
+        panel.board(race.finished||courses?.finished?'results':'menu')
       }
     },
     // T, a tap on the race's arrow or a click of the right stick turns the
@@ -145,7 +152,31 @@ function realtime(ctx,game,wardrobe){
     face(){if(!state.paused)game.lens.face()},
     // R always goes back to the summit. During a run or on its results
     // card that clears the race too, for a clean retry from the start.
-    reset(){heard();attempts?.restart();stats?.reset();game.summit();resume()}
+    // During a course a player made, its own start; in the maker, nothing.
+    reset(){
+      if(courses?.holds)return
+      if(courses?.racing)courseAttempts?.restart()
+      if(courses?.retry())return resume()
+      heard();attempts?.restart();stats?.reset();game.summit();resume()
+    },
+    // Make a course, from the pause menu (game/courses).
+    maker(){making().then(c=>{if(!c)return;resume();c.make()})},
+    // Out of a course from a link, into free roam where the player is.
+    leaveCourse(){courses?.leave()},
+    // On a course this browser published, its page: the link, and Delete.
+    ownCourse(){courses?.page()},
+    // The course list: this city's own race, from its start, out of the
+    // maker or any course; or a community course, raced as its link would
+    // be, in its own city.
+    mainCourse(){
+      const away=!!courses?.current
+      courses?.home()
+      if(away||race.roaming||race.finished||race.state==='idle')this.reset()
+    },
+    pickCourse(entry){
+      if(entry.city&&entry.city!==mapName){location.hash='c='+entry.code+'&p='+entry.id;return}
+      making().then(c=>{if(c?.choose(entry))resume()})
+    }
   }
   const ui=controls(canvas,actions)
   // The Character panel, offered to the pause menu: a person, an outfit or a
@@ -193,16 +224,57 @@ function realtime(ctx,game,wardrobe){
     if(!board.available)await board.retry()
     if(board.available&&!panel.showing)actions.leaderboard()
   }})
-  // Which city, and the way to the other. This one is the player's last.
-  // It stays in reach on the pause card: the menu keeps it above its
-  // backdrop, and Escape or B closes its list before they resume.
-  const switcher=citySwitch()
+  // The course list: each city's own course, which is the way to the other
+  // city (this one is the player's last), then the community's
+  // (courses/pick.js), and Make a course beside it. It stays in reach on
+  // the pause card: the menu keeps it above its backdrop, and Escape or B
+  // closes the list before they resume.
+  const switcher=citySwitch({courses:{load:()=>import('./game/courses/pick.js'),host:{
+    current:()=>courses?.current??null,main:()=>actions.mainCourse(),race:entry=>actions.pickCourse(entry),
+    make:()=>actions.maker()}}})
   ui.menu.keep(switcher.node,()=>{
     if(!switcher.node.classList.contains('open'))return false
     switcher.open(false)
     return true
   })
   if(!proof)remember()
+  // Courses players make: the maker, and a course a link brings, loaded the
+  // first time either is wanted and never before.
+  // Offline, it comes to nothing and is asked for again next time.
+  const making=()=>coming??=import('./game/courses/index.js').then(m=>courses??=m.courses({ctx,game,resume,
+    home:()=>actions.reset(),input:()=>ui.device,
+    bell(index,last){
+      sound.effect((bell,out)=>chime(bell,out,index,last))
+      ui.rumble?.(last?.55:.2,last?.85:.5,last?140:65)
+    },
+    // The city's race gives way: a run under way ends as a restart would,
+    // and `all` turns its course off until the next restart.
+    leave(all){
+      if(race.state==='run')attempts?.restart()
+      if(all||race.state==='run')race.roam()
+    },
+    // A published course races for its own board, on the city's results
+    // card and leaderboard, and its finish comes up as the city's does.
+    board(use){panel.use(use)},
+    finish(result){
+      state.paused=true
+      stats?.idle()
+      panel.results(result,[])
+      sync()
+    },
+    // Its race, and its key, for the attempts at it; none when it is done.
+    track(other,key){
+      courseAttempts?.restart()
+      courseRace=other
+      courseKey=key
+      if(other)courseAttempts??=raceAttempts(stats,{get elapsed(){return courseRace?.elapsed??0},get state(){return courseRace?.state??'idle'}},
+        ()=>({course:courseKey,physics:chosen.physics,input:ui.device,assist:assist.on&&ui.device==='touch',
+          tier:low?'low':'high',veteran:!!courseRace?.best}),looking)
+    },
+    heard(news){if(courseRace)courseAttempts?.heard(news)}})).catch(()=>coming=null)
+  if(linkedMap())making().then(c=>c?.arrived(location.hash))
+  // A course's link pasted over this page's address: load it.
+  addEventListener('hashchange',()=>{if(linkedMap())location.reload()})
 
   let prev=performance.now(),lastStep=prev,pending=0,refresh=false,resize=false,moved=false
   // A streamed city is arriving while it has tiles or layers on their way in.
@@ -260,11 +332,20 @@ function realtime(ctx,game,wardrobe){
     // The city's name shows in play and on the pause card, which draws no
     // frames, so it is asked here, before a paused frame returns.
     switcher.show(!ui.hide&&(!state.paused||ui.menu.card))
+    switcher.name(courses?.title)
     // A queued callback may predate a reset or resume.
     now=Math.max(now,prev)
     const elapsed=(now-prev)*.001
     prev=now
     if((state.paused||!elapsed)&&!refresh&&!resize)return
+    // The course maker, or the way to a course's start, draws the frame.
+    if(courses?.holds){
+      const again=resize||refresh
+      if(resize)fit()
+      refresh=false
+      courses.frame(elapsed,again)
+      return
+    }
     if(!state.paused)pending+=Math.min(elapsed,12*beat)
     // Rounded timestamps can alternate missed and double ticks at 60 Hz.
     // Within 1 ms of a tick, favour a regular cadence and carry the error.
@@ -295,6 +376,7 @@ function realtime(ctx,game,wardrobe){
       ui.feel?.(game.motor.action)
       stats?.step(input,ui.device,game.motor.action,game.challengeOn,game.finished,beat,clock)
       attempts?.step(!!(input.x||input.y||input.jump||input.grip||input.dive),beat)
+      if(courseRace)courseAttempts?.step(!!(input.x||input.y||input.jump||input.grip||input.dive),beat)
       pending-=beat
       n++
       if(sound.enabled)sound.update(game.listen())
@@ -307,6 +389,7 @@ function realtime(ctx,game,wardrobe){
       lastStep=now
     }
     heard()
+    courses?.heard()
     // The card comes up as the finish is crossed, once its flash has cleared.
     if(card&&!state.paused&&game.t>=card){
       card=0

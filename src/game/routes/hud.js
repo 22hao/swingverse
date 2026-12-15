@@ -272,7 +272,8 @@ export function hud(blocks,water,north) {
     const strip=controls?.querySelector('.play:not([hidden]) .cue:not([hidden])')
     const cue=strip && +getComputedStyle(strip).opacity>.05 ? strip.getBoundingClientRect() : null
     const pill=document.querySelector('.ink-live.on .chip'),live=pill&&getComputedStyle(pill).visibility==='visible'?pill.getBoundingClientRect():null
-    const city=document.querySelector('.ink-city.on .chip'),place=city&&getComputedStyle(city).visibility==='visible'?city.getBoundingClientRect():null
+    // The city's name and Course beside it, as one.
+    const city=document.querySelector('.ink-city.on'),place=city&&getComputedStyle(city).visibility==='visible'?city.getBoundingClientRect():null
     const near=[cue,live,place].filter(r=>r?.width)
     if (!thumbs && !near.length) { if (shift) tip.style.setProperty('--dy','0px'); shift=0; return }
     // The controls move only on a resize or under a thumb: measure them
@@ -394,5 +395,5 @@ export function hud(blocks,water,north) {
     text(caption,note(run))
     guide(camera,state==='run' ? course[mark] : null,run.motor)
   }
-  return {draw,hide(){root.hidden=true}}
+  return {draw,hide(){root.hidden=true},dispose(){root.remove()}}
 }

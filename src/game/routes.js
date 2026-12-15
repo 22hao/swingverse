@@ -5,6 +5,7 @@ import { spheres } from './routes/spheres.js'
 import { hud } from './routes/hud.js'
 import { footprints } from './routes/minimap.js'
 import { snapshot } from './routes/share.js'
+import { startOrb, inside as inOrb } from './courses/start.js'
 
 // Leave the course for this long, this far past the next checkpoint, and the run ends.
 const strayTime = 3.5, strayRoom = 170, quietTime = 80, fadeTime = 2.6
@@ -44,10 +45,12 @@ const keyOf = course => 'rook-race-'+course.version
 const none = () => ({reset(){},roam(){},step(){},draw(){},painted(){},poll(){},roaming:true,state:'idle',
   active:false,ready:false,mark:0,finished:false,result:null,frame:null,best:null,target:null})
 
-export function createRoutes(ctx) {
+// `own`: a course in the shape of course.js to race in place of the city's,
+// such as one a player made (courses/).
+export function createRoutes(ctx, own = chosen) {
   if (ctx.course === false) return none()
-  const { version, legs, rings:plan, facing, margin, start, north } = chosen
-  const key = keyOf(chosen)
+  const { version, legs, rings:plan, facing, margin, start, north } = own
+  const key = keyOf(own)
   const length = plan.length
   // Each checkpoint's point is what the pointer and the camera look at: a
   // ring's centre, the finish roof, or a column's axis at the player's height.
@@ -59,15 +62,16 @@ export function createRoutes(ctx) {
   })
   // Free roam after a finish: no course at all until a restart.
   // `hint`: the title card is up, from the page's load.
-  const run = {course,legs,state:'idle',hint:true,roaming:false}
+  const run = {course,legs,state:'idle',hint:own.titled !== false,roaming:false}
   // The city's footprints for the map, while its shapes are still here,
-  // and where its water is.
-  const blocks = footprints(ctx.towers ? around(ctx.towers,plan,start) : ctx.shapes), water = ctx.waterAt
+  // and where its water is. A city kept whole keeps them for a later course.
+  const blocks = ctx.towers ? footprints(around(ctx.towers,plan,start)) : (ctx.footprints ??= footprints(ctx.shapes))
+  const water = ctx.waterAt
   const last = new Vector3(), onward = {after:null,r:0}
   // The checkpoints are made now, hidden, so their programs build under the
   // loading screen with the city's rather than in the first frame of play.
   const marks = () => course[0].kind === 'sphere' ? spheres(ctx) : columns(ctx)
-  let trail = ctx.scene ? marks() : undefined, panel, best, moved = false, away = 0, shown = 0
+  let trail = ctx.scene ? marks() : undefined, panel, orb, best, moved = false, away = 0, shown = 0
   let result = null, frame = null, framed = false
   const news = []
 
@@ -90,9 +94,14 @@ export function createRoutes(ctx) {
     run.roaming = true
   }
 
-  // On the summit roof: within its edge and not dropped below it. Hopping
-  // or turning on the spot stays on it.
-  const onRoof = p=>Math.hypot(p.x-start.x,p.z-start.z) < start.r && p.y > start.y-8
+  // Inside the start: the clock waits while the player is, and runs from
+  // the moment they leave it, the same for the cities' courses and a
+  // player's. The cities' start on a summit roof: within its edge and not
+  // dropped below it, so hopping or turning on the spot stays on it. A
+  // player's course starts in an orb (courses/course.js): inside while the
+  // body's middle, a metre over its feet, is within the orb.
+  const inside = p=>start.orb ? inOrb(start,p)
+    : Math.hypot(p.x-start.x,p.z-start.z) < start.r && p.y > start.y-8
 
   // Where along this step, from 0 to 1, the body passed the checkpoint,
   // or -1. A ring is flown through: across its plane, inside its rim and a
@@ -172,9 +181,9 @@ export function createRoutes(ctx) {
     if (!moved) {
       last.copy(p)
       moved = true
-      // Arriving on the summit, by any way, makes ready a run: the first
-      // column lights and the clock waits for you to leave the roof.
-      if (onRoof(p)) {
+      // Arriving in the start, by any way, makes ready a run: the first
+      // checkpoint lights and the clock waits for you to leave it.
+      if (inside(p)) {
         best ??= savedBest(key,length)
         clear('ready')
         run.passed = t
@@ -182,7 +191,7 @@ export function createRoutes(ctx) {
       return
     }
     if (run.state === 'left' && t-run.left > fadeTime) clear()
-    if (run.state === 'ready' && !onRoof(p)) {
+    if (run.state === 'ready' && !inside(p)) {
       clear('run')
       run.passed = t
       news.push({type:'start'})
@@ -220,11 +229,18 @@ export function createRoutes(ctx) {
     if (hidden) {
       trail?.hide()
       panel?.hide()
+      orb?.show(null)
       return
     }
     trail ??= marks()
     panel ??= hud(blocks,water,north)
     trail.draw(camera,run)
+    // A player's start orb, in gold, from outside it (courses/start.js),
+    // once the body has been placed. The cities' summit roofs need no mark.
+    if (start.orb) {
+      orb ??= startOrb(ctx)
+      orb.show(moved ? start : null,last)
+    }
     // Paused, the map and the clock stay where they were under the card;
     // the title card and the pointer give way to it (routes/hud.js).
     panel.draw(camera,run)
@@ -245,7 +261,16 @@ export function createRoutes(ctx) {
   const poll = ()=>news.shift()
 
   reset()
-  return {reset,roam,step,draw,painted,poll,
+  // A course a player made is let go of when done with: its spheres and
+  // its panel leave the page.
+  function dispose() {
+    trail?.dispose?.()
+    panel?.dispose?.()
+    orb?.dispose()
+    trail = panel = orb = null
+  }
+
+  return {reset,roam,step,draw,painted,poll,dispose,
     get roaming(){return run.roaming},
     get titled(){return run.hint},
     get state(){return run.state},

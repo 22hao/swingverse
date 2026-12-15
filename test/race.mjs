@@ -13,6 +13,9 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { race as handler, recount } from '../worker/race.js'
+import { community } from '../worker/community.js'
+import { encode, decode, RADIUS } from '../src/game/courses/code.js'
+import { floors } from '../src/game/courses/course.js'
 import { attempts as attempt } from '../worker/attempts.js'
 import { rings, facing, version, legs, start, fastest } from '../src/game/routes/course.js'
 import { database } from './d1.mjs'
@@ -23,8 +26,9 @@ import { every, spoken } from '../src/game/live.js'
 
 const {values:{only,shots:keep,help}}=parseArgs({options:{only:{type:'string'},shots:{type:'boolean'},help:{type:'boolean'}}})
 if(help){
-  console.log(`Usage: node test/race.mjs [--only desktop,outage,local,touch,gamepad,quiet] [--shots]
+  console.log(`Usage: node test/race.mjs [--only desktop,outage,local,touch,gamepad,quiet,courses] [--shots]
 Checks the start, a missed checkpoint, leaving the course, the results card, the run sent at the finish, names,
+a course made, tried, published, raced and deleted (courses),
 the record of each attempt (strayed, restarted, finished, hidden and back),
 the leaderboard, a board out of reach and back, play without a database, touch
 layouts, a gamepad and the count of who is playing.
@@ -100,7 +104,7 @@ async function visit({env={},touch=false,size=[960,540],init,storage={},subscrib
       attempted.push({status:response.status,type:request.resourceType(),body:JSON.parse(body)})
       return route.fulfill({status:response.status})
     }
-    if(url.pathname.startsWith('/race/')||url.pathname==='/play'){
+    if(url.pathname.startsWith('/race/')||url.pathname.startsWith('/courses/')||url.pathname==='/play'){
       const body=request.postData()
       const headers={...request.headers()}
       if(body!=null)headers['content-length']=String(Buffer.byteLength(body))
@@ -110,7 +114,7 @@ async function visit({env={},touch=false,size=[960,540],init,storage={},subscrib
         calls.push({method:request.method(),path:url.pathname,status:0,body:body&&JSON.parse(body)})
         return route.abort('connectionrefused')
       }
-      const response=await handler(new Request(url,{method:request.method(),headers,body:body??undefined}),env,Date.now())
+      const response=await (url.pathname.startsWith('/courses/')?community:handler)(new Request(url,{method:request.method(),headers,body:body??undefined}),env,Date.now())
       calls.push({method:request.method(),path:url.pathname,status:response.status,body:body&&JSON.parse(body)})
       return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),
         body:Buffer.from(await response.arrayBuffer())})
@@ -1241,7 +1245,7 @@ async function liveDesktop(){
   assert.equal(await node.evaluate(e=>e.tagName),'BUTTON')
   assert.equal(await node.getAttribute('aria-label'),spoken(187))
   await shot('live-desktop-load')
-  const corner=await inView(chip,'Desktop count'),city=await inView(page.locator('.ink-city .chip'),'Desktop city')
+  const corner=await inView(chip,'Desktop count'),city=await inView(page.locator('.ink-city .toggle .chip'),'Desktop city')
   assert(city.y+city.height<=corner.y,'The count is not under the city')
   // On arrival the city's title card is up. Leaving the roof two seconds in
   // starts the clock, which needs the room: the pill folds as it comes up,
@@ -1323,7 +1327,7 @@ async function liveTouch(){
   // and in a frame, where the link to the full game holds the corner, the
   // count goes under the pause button, or beside it on the left in a short
   // frame (a phone on its side, or the X card's own size).
-  const city=page.locator('.ink-city .chip')
+  const city=page.locator('.ink-city .toggle .chip')
   const column=async (what,w,h)=>{
     if(h<=350&&w>=420)return under(what,false)
     const p=await pause.boundingBox(),c=await inView(chip,what),b=await node.boundingBox()
@@ -1418,8 +1422,249 @@ async function liveTouch(){
   log('Live count on a touch screen: between the city and the pause button, folds after four seconds, clear of the HUD upright, on its side and framed')
 }
 
+// A course of four orbs in a line off the summit, as the maker keeps one.
+const made=decode(encode({city:'sunset',start:{x:94,y:461,z:294},
+  orbs:Array.from({length:4},(_,i)=>({x:94-40-60*i,y:40,z:294-30*(i%3)}))}))
+const bench={start:made.start,orbs:made.orbs,orb:true}
+// The pills' boxes, every frame from now until the list's community part
+// has arrived and a few frames more: none may move as the list opens, the
+// first time most of all, while its script is still on its way.
+const steady=page=>page.evaluate(()=>new Promise(done=>{
+  const seen=[],pills=()=>[...document.querySelectorAll('.ink-city :is(.make,.toggle)')]
+    .map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round).join(',')}).join(' ')
+  let after=0,early=false
+  const step=()=>{
+    const open=!!document.querySelector('.ink-city .courses:not([hidden])')
+    const arrived=!!document.querySelector('.ink-city .community .act')
+    if(open&&!arrived)early=true
+    seen.push(pills())
+    if(arrived&&++after>5||seen.length>900)return done({moves:[...new Set(seen)],early,frames:seen.length})
+    requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}))
+// The list's script, held back a while the first time it is asked for.
+const slow=page=>page.route(/\/assets\/pick-[^/]+\.js$/,async route=>{
+  await new Promise(r=>setTimeout(r,1500))
+  return route.fallback()
+})
+
+async function courses(){
+  const {db,sql}=database()
+  const game=await visit({env:{PLAY:db},size:[1280,720],storage:{'swing-course-bench-sunset':JSON.stringify(bench)}})
+  const {page,calls,frames,shot,done}=game
+  const name=()=>page.locator('.ink-city .toggle .name').textContent()
+  const t=()=>page.evaluate(()=>study.draw({steps:0,blind:true}).t)
+  // Play goes on: nothing over the game, which steps by its own loop.
+  async function playing(what){
+    assert.equal(await page.locator('dialog[open]').count(),0,what+': a card is still up')
+    assert(await page.locator('.ink-maker').isHidden(),what+': still in the maker')
+    const before=await t()
+    await frames(20)
+    assert(await t()>before,what+': the game is held')
+  }
+  await page.locator('.ink-city.on .toggle').waitFor()
+  assert.equal(await name(),'Sunset City')
+  await shot('courses-desktop-pills')
+  // The first opening: the list's script held back, and no pill moves.
+  await slow(page)
+  const sampled=steady(page)
+  await page.locator('.ink-city .toggle').click()
+  const first=await sampled
+  assert(first.early,'The list arrived before it was seen open without its script')
+  assert.deepEqual(first.moves.length,1,'The pills moved as the list opened: '+first.moves.join(' | '))
+  const list=page.locator('.ink-city .courses')
+  // Each city's own course, this one marked, then the way to make one.
+  assert.deepEqual(await list.locator('[data-city]').evaluateAll(l=>l.map(b=>[b.querySelector('.name').textContent,b.getAttribute('aria-checked')])),
+    [['Manhattan','false'],['Sunset City','true']])
+  await list.getByText('None yet').waitFor()
+  await shot('courses-desktop-list')
+  await page.keyboard.press('Escape')
+  await list.waitFor({state:'hidden'})
+  assert.equal(await page.locator('dialog[open]').count(),0,'Escape on the list paused')
+
+  // Make a course: the maker, with the course on the bench. It is made in
+  // the city it was opened from, so the pill and its list step aside.
+  await page.locator('.ink-city .make').click()
+  await page.locator('.ink-maker').waitFor()
+  assert(await page.locator('.ink-city').isHidden(),'The city list shows in the maker')
+  // Publish waits for a finished test run: its tip says so, and so does a press.
+  const publish=page.locator('.ink-maker [data-act="share"]')
+  assert.equal((await publish.textContent()).trim(),'Publish')
+  assert.equal(await publish.getAttribute('data-tip'),'Finish a Try it run first')
+  await publish.hover()
+  assert.equal(await publish.evaluate(e=>getComputedStyle(e,'::after').content),'"Finish a Try it run first"')
+  await shot('courses-desktop-maker')
+  await publish.click()
+  await page.locator('.ink-maker .note.on',{hasText:'Finish a Try it run first'}).waitFor()
+  assert.equal(await page.locator('dialog[open]').count(),0)
+
+  // Try it: a ticket for this course as the run begins, then the run.
+  await page.locator('.ink-maker [data-act="try"]').click()
+  await page.locator('.ink-maker').waitFor({state:'hidden'})
+  for(let i=0;i<100&&!posts(calls,'/race/start').some(c=>c.body.code===made.code&&c.status===200);i++)await page.waitForTimeout(50)
+  assert(posts(calls,'/race/start').some(c=>c.body.code===made.code&&c.status===200),'No ticket asked for the test run')
+  await frames(3)
+  const {fastest}=floors(made)
+  // Off the start, the clock running, then each orb in turn, a leg's floor
+  // and more after the last, from outside it to its middle.
+  await page.evaluate(start=>{
+    study.draw({steps:1,blind:true,warp:[start.x+8,start.y-5,start.z+24],velocity:[0,0,0]})
+  },made.start)
+  await frames(2)
+  await page.evaluate(({orbs,ticks,away})=>{
+    orbs.forEach(({x,y,z},i)=>{
+      for(let k=0;k<ticks[i];k++)study.draw({steps:1,blind:true,warp:[x,y-1,z+away],velocity:[0,0,0]})
+      study.draw({steps:1,blind:true,warp:[x,y-1,z],velocity:[0,0,0]})
+    })
+    study.draw({steps:30,blind:true})
+  },{orbs:made.orbs,ticks:fastest.map(f=>Math.round((f/100+1.5)*60)),away:RADIUS+20})
+  const finish=page.locator('dialog.ink-course.finish[open]')
+  await finish.waitFor()
+  assert.match(await finish.locator('h2').textContent(),/^Cleared/)
+  assert.deepEqual(await finish.locator('footer button span').allTextContents(),['Publish','Try again','Back to editing'])
+  // Publish, closed unpublished: the finish again, not a held game.
+  const card=page.locator('dialog.ink-course.publish[open]')
+  await finish.locator('[data-act="publish"]').click()
+  await card.locator('form:not([hidden])').waitFor()
+  await card.locator('[data-act="close"]').click()
+  await finish.waitFor()
+  // Back to editing: Publish is open now.
+  await finish.locator('[data-act="edit"]').click()
+  await page.locator('.ink-maker').waitFor()
+  await page.waitForFunction(()=>!document.querySelector('.ink-maker [data-act="share"]').dataset.tip)
+  await publish.click()
+  await card.locator('form:not([hidden])').waitFor()
+  assert(await card.locator('.author').isVisible(),'No board name asked of a player with none')
+  assert.match(await card.locator('form .lead').textContent(),/first on its leaderboard/)
+  await shot('courses-desktop-publish')
+  await card.locator('input[name="name"]').fill('Summit Hop')
+  await card.locator('input[name="author"]').fill('Rook')
+  await card.locator('[data-act="publish"]').click()
+  await card.locator('[data-step="done"]:not([hidden])').waitFor()
+  assert.equal(await card.locator('h2 .title').textContent(),'Published')
+  const link=await card.locator('input.link').inputValue()
+  const [,id]=link.match(/#c=1s\.[\w-]+&p=([0-9a-z]{8})$/)
+  await shot('courses-desktop-published')
+  // On the list with its maker's time first on its board, in one go.
+  assert.deepEqual(sql.prepare('SELECT id,name,author_name,finishers,deleted FROM community_courses').all().map(r=>({...r})),
+    [{id,name:'Summit Hop',author_name:'Rook',finishers:1,deleted:0}])
+  assert.deepEqual(sql.prepare("SELECT name FROM race_times WHERE route=? AND board='all'").all('c-'+id).map(r=>r.name),['Rook'])
+  // The bench is cleared for the next course.
+  assert.equal(await page.evaluate(()=>localStorage.getItem('swing-course-bench-sunset')),null)
+  // Play course: out of the maker, racing the published course.
+  await card.locator('[data-act="play"]').click()
+  await playing('Play course')
+  assert.equal(await name(),'Summit Hop')
+  assert.match(await page.evaluate(()=>location.hash),new RegExp('&p='+id+'$'))
+  // Its author finds its page again on the pause card; closed, back to the city.
+  await page.keyboard.press('Escape')
+  await page.locator('[data-do="ownCourse"]').click()
+  await card.locator('[data-step="done"]:not([hidden])').waitFor()
+  await page.keyboard.press('Escape')
+  await playing('Closing the published page')
+  assert.equal(await name(),'Sunset City')
+  assert.equal(await page.evaluate(()=>location.hash),'')
+  // The list has it, with its author and city, finished once.
+  await page.locator('.ink-city .toggle').click()
+  const row=list.locator(`[data-course="${id}"]`)
+  await row.waitFor()
+  assert.deepEqual(await row.locator('.name,.by,.done').allTextContents(),['Summit Hop','Rook · Sunset City','1 finished'])
+  await row.click()
+  await playing('A course from the list')
+  assert.equal(await name(),'Summit Hop')
+  // Deleted, once asked: off the list, its board shut, back to the city.
+  await page.keyboard.press('Escape')
+  await page.locator('[data-do="ownCourse"]').click()
+  await card.locator('[data-act="delete"]').click()
+  await card.locator('[data-step="confirm"]:not([hidden])').waitFor()
+  await card.locator('[data-act="drop"]').click()
+  await card.waitFor({state:'hidden'})
+  await playing('Delete')
+  assert.equal(await name(),'Sunset City')
+  assert.deepEqual(sql.prepare('SELECT deleted FROM community_courses').all().map(r=>r.deleted),[1])
+  await page.locator('.ink-city .toggle').click()
+  await list.getByText('None yet').waitFor()
+  await page.keyboard.press('Escape')
+  // The next course starts afresh, and the maker's way out works.
+  await page.locator('.ink-city .make').click()
+  await page.locator('.ink-maker').waitFor()
+  assert.equal(await page.locator('.ink-maker .count').textContent(),'Set the start')
+  // Enter with nothing to try places, as E does: round the player's own
+  // middle, where they are. The next waits until they have flown on.
+  // The middle is a metre up the figure, along its lean as it hovers.
+  const body=await page.evaluate(()=>{const {position,quaternion}=study.game.actor.root
+    return position.clone().set(0,1,0).applyQuaternion(quaternion).add(position).toArray()})
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(()=>document.querySelector('.ink-maker .count').textContent==='0 / 30')
+  const {start}=JSON.parse(await page.evaluate(()=>localStorage.getItem('swing-course-bench-sunset')))
+  assert(['x','y','z'].every((k,i)=>Math.abs(start[k]-body[i])<.12),
+    `The start is not on the player: ${JSON.stringify(start)} from ${body}`)
+  await page.locator('.ink-maker .say:not(.wrong)',{hasText:'Fly on for orb 1'}).waitFor()
+  await shot('courses-desktop-placed')
+  await page.locator('.ink-maker [data-act="exit"]').click()
+  await playing('Leaving the maker')
+  await done()
+  log('Courses: one list, the maker tried then published, raced, its page again, deleted')
+  for(const size of [[390,844],[844,390]])await phone(size)
+}
+
+// A phone, upright and on its side: the pills, the list, the maker and
+// Publish, with a test run already finished on the bench.
+async function phone([w,h]){
+  const {db}=database()
+  const body=JSON.stringify({v:1,code:made.code})
+  const {token}=await (await handler(new Request('http://localhost/race/start',{method:'POST',body,
+    headers:{Origin:'http://localhost','Content-Type':'application/json','Content-Length':String(body.length)}}),{PLAY:db})).json()
+  const {fastest,fastestRun}=floors(made),weight=fastest.map(f=>f+50),whole=weight.reduce((x,y)=>x+y)
+  const time=Math.max(2000,fastestRun,whole)
+  let sum=0
+  const cleared={code:made.code,time,splits:weight.map(v=>Math.round(time*(sum+=v)/whole)),token,at:Date.now(),input:'touch',physics:'2.6'}
+  const game=await visit({env:{PLAY:db},touch:true,size:[w,h],storage:{'swing-course-bench-sunset':JSON.stringify({...bench,cleared})}})
+  const {page,shot,done,frames}=game
+  const at=`${w}x${h}`
+  await page.locator('.ink-city.on .toggle').waitFor()
+  // Make a course in short, clear of the count and the pause button.
+  assert.equal((await page.locator('.ink-city .make').innerText()).trim().toLowerCase(),'+ course')
+  const box=s=>page.locator(s).boundingBox()
+  const make=await box('.ink-city .make'),count=await box('.ink-live'),pause=await box('.ink-controls .play .pause')
+  const apart=(a,b)=>!a||!b||a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y
+  assert(apart(make,count)&&apart(make,pause),at+': Make a course overlaps the count or the pause button')
+  await pill.apart(game,at+' summit',['.ink-city .make .chip','.ink-city .toggle .chip'],[...pill.hud,...pill.thumbs])
+  await shot(`courses-${at}-pills`)
+  await slow(page)
+  const sampled=steady(page)
+  await page.locator('.ink-city .toggle').tap()
+  const first=await sampled
+  assert.deepEqual(first.moves.length,1,at+': the pills moved as the list opened: '+first.moves.join(' | '))
+  await shot(`courses-${at}-list`)
+  await page.locator('.ink-city .courses .act').tap()
+  await page.locator('.ink-maker').waitFor()
+  assert(await page.locator('.ink-city').isHidden(),at+': the city list shows in the maker')
+  await frames(3)
+  await shot(`courses-${at}-maker`)
+  await page.locator('.ink-maker [data-act="share"]').tap()
+  const card=page.locator('dialog.ink-course.publish[open]')
+  await card.locator('form:not([hidden])').waitFor()
+  await shot(`courses-${at}-publish`)
+  await card.locator('input[name="name"]').fill('Summit Hop')
+  await card.locator('input[name="author"]').fill('Rook')
+  await card.locator('[data-act="publish"]').tap()
+  await card.locator('[data-step="done"]:not([hidden])').waitFor()
+  await page.evaluate(()=>document.activeElement?.blur())
+  await shot(`courses-${at}-published`)
+  await card.locator('[data-act="home"]').tap()
+  await card.waitFor({state:'hidden'})
+  assert.equal(await page.locator('.ink-maker').isHidden(),true)
+  // The list the maker was opened from closed behind it.
+  await page.locator('.ink-city .toggle').waitFor()
+  assert(await page.locator('.ink-city .courses').isHidden(),at+': the list is still open after the maker')
+  await done()
+  log(`Courses on a ${at} phone: the pills, the list, the maker and Publish`)
+}
+
 // The count of who is playing goes with the desktop and touch runs.
-const all={desktop:async()=>{await desktop();await liveDesktop()},outage,local,touch:async()=>{await touch();await liveTouch()},gamepad,quiet}
+const all={desktop:async()=>{await desktop();await liveDesktop()},outage,local,touch:async()=>{await touch();await liveTouch()},gamepad,quiet,courses}
 try{
   for(const name of only?only.split(','):Object.keys(all))await all[name]()
   log('Race checks passed')

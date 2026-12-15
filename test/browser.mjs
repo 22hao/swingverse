@@ -180,7 +180,11 @@ const shared=assets.filter(path=>path.endsWith('.js')&&!own.includes(path)&&!fro
 // The island's view of its collision loads only with ?hits=1 in the address,
 // for development: no visit asks for it.
 const debug=assets.filter(path=>path.startsWith('/assets/hits-')&&path.endsWith('.js'))
-const later=path=>own.includes(path)||shared.includes(path)||debug.includes(path)
+// The course maker, and a course a link brings, load the first time either
+// is wanted, which no visit does; and so does the course list, the first
+// time Course is pressed.
+const making=assets.filter(path=>/^\/assets\/(courses|pick|net)-/.test(path))
+const later=path=>own.includes(path)||shared.includes(path)||debug.includes(path)||making.includes(path)
 // The scripts the Manhattan visit fetched: a city's own parts load only in
 // that city, so between them the two cities fetch the whole release.
 const fetched=new Set()
@@ -546,14 +550,28 @@ async function desktop(page,responses){
   // card's place, on the person playing, and Back returns to the entry.
   const entry=page.locator('dialog .actions .entry')
   assert.equal((await entry.textContent()).trim(),'Character')
-  // The city's name stays in reach on the pause card, above the backdrop,
-  // and gives way to any other card the dialog shows.
+  // The course list's pill stays in reach on the pause card, above the
+  // backdrop, and gives way to any other card the dialog shows.
   const city=page.locator('dialog .ink-city.on .toggle')
   await city.waitFor()
   assert.equal(await page.evaluate(()=>{
-    const r=document.querySelector('.ink-city .chip').getBoundingClientRect()
+    const r=document.querySelector('.ink-city .toggle .chip').getBoundingClientRect()
     return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.ink-city')?.className
   }),'ink-city on')
+  // It opens the list under it and no pill moves: each city's own course,
+  // this one's marked, and always the way to make one.
+  const pills=()=>page.locator('.ink-city :is(.make,.toggle)').evaluateAll(list=>list.map(e=>{
+    const r=e.getBoundingClientRect()
+    return [r.x,r.y,r.width].map(Math.round)
+  }))
+  const rest=await pills(),courses=page.locator('.ink-city .courses')
+  await city.click()
+  await courses.getByText('Make a course').waitFor()
+  assert.deepEqual(await pills(),rest)
+  assert.deepEqual(await courses.locator('[data-city]').evaluateAll(l=>l.map(b=>b.getAttribute('aria-checked'))),['false','true'])
+  await city.click()
+  await courses.waitFor({state:'hidden'})
+  assert.deepEqual(await pills(),rest)
   await entry.click()
   await page.locator('dialog article.panel .outfits').waitFor()
   await page.locator('.ink-city.on').waitFor({state:'detached'})

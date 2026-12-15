@@ -60,14 +60,34 @@ async function call(path,body) {
   }
 }
 
-export function leaderboard() {
-  const { version, physics } = course
+// The player on the boards, {id, name}, as this browser keeps it, or null.
+const valid = r=>r && uuid.test(r.id) && !check(r.name).error ? {id:r.id,name:check(r.name).name} : null
+export const player = ()=>valid(read(racerKey))
+// Every board keeps the player in memory. A change through one, or a first
+// name given before any run (publishing a course, courses/), counts here,
+// and the others read the player again.
+let changes = 0
+// A first name, taken as a first run's would be, under `id` if given.
+// Returns the player.
+export function named(name,id = crypto.randomUUID()) {
+  const known = player()
+  if (known) return known
+  const fresh = {id,name}
+  write(racerKey,fresh)
+  changes++
+  return fresh
+}
+
+// `subject`: the course this board is for, the city's unless another is
+// given (a published course's, courses/).
+export function leaderboard(subject = course) {
+  const { version, physics } = subject
   const mineKey = 'swing-race-'+version
   const other = route=>typeof route === 'string' && family(route) !== family(version)
   // undefined until the first answer, then 'on', 'none' (the site has no
   // board), 'down' (a board that cannot be reached right now) or 'stale'
   // (this page is older than the Worker).
-  let status, racer, mine, probing, timer = 0, latest = null
+  let status, racer, seen = 0, mine, probing, timer = 0, latest = null
   // The fastest finished run of this visit not yet on the board. `wanted`
   // holds the name once it has been sent: it is sent again by itself when
   // the board can be reached again.
@@ -76,11 +96,16 @@ export function leaderboard() {
   const emit = event=>{ for (const f of listeners) f(event) }
 
   const saved = ()=>{
-    if (racer === undefined) {
-      const r = read(racerKey)
-      racer = r && uuid.test(r.id) && !check(r.name).error ? {id:r.id,name:check(r.name).name} : null
+    if (racer === undefined || seen !== changes) {
+      seen = changes
+      racer = valid(read(racerKey))
     }
     return racer
+  }
+  const remember = next=>{
+    racer = next
+    write(racerKey,racer)
+    seen = ++changes
   }
   // This browser's own best entries, so its row can be shown without asking who it is.
   const own = ()=>{
@@ -162,8 +187,7 @@ export function leaderboard() {
       // A first name is kept for the next run whatever the board answers.
       // One already on the board changes when the board takes the new one.
       if (!own().day && !own().all) {
-        racer = {id,name}
-        write(racerKey,racer)
+        remember({id,name})
       }
       let reply
       for (let tries = 0; tries < 2; tries++) {
@@ -178,8 +202,7 @@ export function leaderboard() {
       }
       const {status:code,data} = reply
       if (code === 200 && data?.name) {
-        racer = {id,name:data.name}
-        write(racerKey,racer)
+        remember({id,name:data.name})
         const at = today()
         mine = {...own(),day:{time:data.best.day,date:data.day,rank:data.rank.day},
           all:{time:data.best.all,rank:data.rank.all,date:data.best.all === result.time ? at : own().all?.date || at}}
@@ -217,8 +240,7 @@ export function leaderboard() {
     if (!r) return {error:'name'}
     const {status:code,data} = await call('/race/name',{v:1,id:r.id,name})
     if (code === 200 && data?.name) {
-      racer = {id:r.id,name:data.name}
-      write(racerKey,racer)
+      remember({id:r.id,name:data.name})
       // A run still waiting for the board goes under the new name.
       if (held?.wanted) held.wanted = data.name
       return {name:data.name}

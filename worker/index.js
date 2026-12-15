@@ -5,6 +5,7 @@ import {attempts} from './attempts.js'
 import {vitals} from './vitals.js'
 import {race,recount} from './race.js'
 import {archive} from './history.js'
+import {community} from './community.js'
 
 // Scene blocks are only served to same-origin POSTs carrying an ephemeral
 // public key, encrypted per request. Each response is one bounded block.
@@ -104,6 +105,7 @@ export default {
     if(path==='/play/attempt')return attempts(request,env.PLAY)
     if(path==='/vitals')return vitals(request,env.PLAY)
     if(path.startsWith('/race/'))return race(request,env)
+    if(path.startsWith('/courses/'))return community(request,env)
     const move=moved(request,env.HOME)
     if(move)return move
     const response=await serve(request,env,url,path)

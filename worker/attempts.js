@@ -5,7 +5,7 @@
 // so attempts join to their play session. There are no positions, inputs or
 // network addresses here, and no read endpoint.
 import {digest} from './activity.js'
-import {courses} from './courses.js'
+import {courses,courseOf} from './courses.js'
 import {lookIn} from '../src/game/look.js'
 
 const uuid=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
@@ -20,20 +20,22 @@ export const ends=['finish','restart','strayed','timeout','idle','hidden']
 const keys=['version','attempt','session','player','revision','course','physics','input','assist','tier',
   'number','veteran','end','splits','elapsed_cs','breaks','missed']
 
-export function valid(p){
+// `course`: the one the attempt names, a city's or a published one's
+// (courses.js), looked up by the caller.
+export function valid(p,course=courses.get(p?.course)){
   if(!p||typeof p!=='object'||Array.isArray(p))return false
   const look=lookIn(p)
   if(!look||Object.keys(p).length!==keys.length+(look.person?3:0)||!keys.every(k=>k in p))return false
   if(p.version!==1||![p.attempt,p.session,p.player].every(validID)||
      new Set([p.attempt,p.session,p.player]).size!==3||
-     !within(p.revision,1000)||!p.revision||!courses.has(p.course)||
+     !within(p.revision,1000)||!p.revision||!course||course.version!==p.course||
      typeof p.physics!=='string'||!/^\d{1,3}(\.\d{1,3}){0,3}$/.test(p.physics)||
      !['keyboard','touch','gamepad'].includes(p.input)||!within(p.assist,1)||!['low','high'].includes(p.tier)||
      !within(p.number,10000)||!p.number||!within(p.veteran,1)||!ends.includes(p.end)||
      !within(p.breaks,1000)||!within(p.missed,10000)||!within(p.elapsed_cs,longest)||
      !Array.isArray(p.splits))return false
-  // The splits of the city's own course.
-  const {rings,fastest}=courses.get(p.course)
+  // The splits of the course's own checkpoints.
+  const {rings,fastest}=course
   if(p.splits.length>rings.length)return false
   // Each checkpoint in order, no faster than the course allows.
   let last=0
@@ -71,7 +73,9 @@ export async function attempts(request,db,now=Date.now()){
     request.headers.get('Content-Type')?.split(';')[0]!=='application/json'||
     !within(size,1024)||!size)return reply(404)
   const p=await request.json().catch(()=>null)
-  if(!valid(p))return reply(400)
+  // A published course's attempts are kept as the cities' are, under its key.
+  const course=await courseOf(db,p?.course).catch(()=>null)
+  if(!valid(p,course))return reply(400)
   try{
     const [attempt,session,player]=await Promise.all([digest(p.attempt),digest(p.session),digest(p.player)])
     const last=p.splits.at(-1)||0,finished=p.end==='finish',look=lookIn(p)
