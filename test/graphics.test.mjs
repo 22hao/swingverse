@@ -238,3 +238,112 @@ test('on the light tier the render scale waits for a streamed world; a desktop a
   assert(desk.resized>0)
   assert.equal(desk.asked,240)
 })
+
+test('with climb, Auto keeps the step it settled on and starts there next time; without, as before',()=>{
+  // A card that sets the frame (28 a second at full), nothing arriving:
+  // the governor sheds to its goal, holds, and the held step is kept.
+  const play=(g,seconds=60)=>{
+    const pace=g.pace(null,()=>{},()=>false)
+    pace.size(1280,720)
+    for(let t=0;t<seconds;){
+      const q=g.quality,dt=.008+.027*q.scale**2*[1,.88,.75,.65][q.level]
+      pace.frame(dt,5,t*1000)
+      t+=dt
+    }
+    return g.quality
+  }
+  // Each visit ends as a page closed, not killed (the crash guard).
+  const visit=(b,query)=>{const g=open(query,false,{city:'manhattan'});b.fire('pagehide');return g}
+  const b=browser()
+  const plain=play(visit(b,''))
+  assert.equal(b.saved()['swing-settled'],undefined,'nothing kept without climb')
+  assert.equal(visit(b,'').quality.scale,1)
+  assert.ok(plain.scale<1)
+
+  const c=browser()
+  const first=play(visit(c,'climb=kept'))
+  const k=JSON.parse(c.saved()['swing-settled'])['manhattan:high']
+  assert.deepEqual([k.level,k.scale,k.effort],[first.level,Math.round(first.scale*1000)/1000,0])
+  const again=visit(c,'climb=kept').quality
+  assert.deepEqual([again.level,again.scale,again.effort],[k.level,k.scale,k.effort])
+  // Another city, or Auto off, starts as before.
+  c.fire('pagehide')
+  assert.equal(open('climb=kept',false,{city:'sunset'}).quality.scale,1)
+  c.fire('pagehide')
+  assert.equal(visit(c,'climb=kept&quality=high').quality.scale,1)
+  assert.equal(visit(c,'').quality.scale,1)
+})
+
+// A first view that takes 40 ms to draw: far over a 50 fps budget. The
+// measure's result, or null where Auto does not choose its start.
+function view(g,w=390,h=844){
+  let t=0
+  const now=performance.now
+  performance.now=()=>t
+  try{return g.measure(()=>{t+=10},{readPixels:()=>{t+=40},RGBA:0,UNSIGNED_BYTE:0},w,h)}
+  finally{performance.now=now}
+}
+// Frames whose time follows the scale and level, as on a card that sets it.
+function play(g,seconds,arriving=()=>false){
+  const pace=g.pace(null,()=>{},arriving)
+  pace.size(390,844)
+  for(let t=0;t<seconds;){
+    const q=g.quality,dt=.008+.03*q.scale**2*[1,.88,.75,.65][q.level]
+    pace.frame(dt,5,t*1000)
+    t+=dt
+  }
+}
+
+test('Auto chooses its own start on a phone or tablet, an iPad that calls itself a Mac included',()=>{
+  for(const shape of [{coarse:true},{coarse:true,memory:undefined}]){
+    browser(shape)
+    const g=open('',false,{city:'manhattan'})
+    assert.equal(g.started,null)
+    const before=[g.quality.level,g.quality.scale]
+    assert.ok(view(g),'it measures')
+    assert.ok(g.quality.level>before[0]||g.quality.scale<before[1],'and starts lower')
+    assert.equal(g.started,'lower')
+  }
+})
+
+test('a desktop, a touch-screen laptop with a mouse, a chosen level and climb=off start as before',()=>{
+  const cases=[[{},''],[{coarse:false,memory:16},''],[{coarse:true},'quality=high'],[{coarse:true},'quality=low'],[{coarse:true},'climb=off']]
+  for(const [shape,query] of cases){
+    const b=browser(shape)
+    const plain=open(query,false,{city:'manhattan'})
+    const level=plain.quality.level,scale=plain.quality.scale
+    b.fire('pagehide')
+    const g=open(query,false,{city:'manhattan'})
+    assert.equal(view(g),null,query)
+    assert.deepEqual([g.quality.level,g.quality.scale],[level,scale],query)
+    assert.equal(g.started,null)
+    play(g,60)
+    assert.equal(b.saved()['swing-settled'],undefined,'nothing kept: '+query)
+  }
+  // A phone's measure that finds room leaves the top.
+  browser({coarse:true})
+  const fast=open('',false,{city:'manhattan'})
+  let t=0
+  const now=performance.now
+  performance.now=()=>t
+  try{fast.measure(()=>{t+=1},{readPixels:()=>{t+=2},RGBA:0,UNSIGNED_BYTE:0},390,844)}finally{performance.now=now}
+  assert.equal(fast.started,'top')
+  assert.equal(fast.quality.scale,1)
+})
+
+test('a phone keeps the step it settles on once the world has arrived, and starts there next time',()=>{
+  const b=browser({coarse:true})
+  const g=open('',false,{city:'manhattan'})
+  view(g)
+  // A world that keeps arriving keeps nothing: the start was never free to climb.
+  play(g,60,()=>true)
+  assert.equal(b.saved()['swing-settled'],undefined)
+  play(g,90)
+  const k=JSON.parse(b.saved()['swing-settled'])['manhattan:low']
+  assert.deepEqual([k.level,k.scale],[g.quality.level,Math.round(g.quality.scale*1000)/1000])
+  b.fire('pagehide')
+  const next=open('',false,{city:'manhattan'})
+  assert.equal(next.started,'kept')
+  assert.equal(view(next),null,'no measure over a kept step')
+  assert.deepEqual([next.quality.level,next.quality.scale],[k.level,k.scale])
+})

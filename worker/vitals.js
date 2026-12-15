@@ -10,7 +10,9 @@ const details={
   lost:/^(?:load|play)$/,
   error:/^[\da-f]{8} [\x20-\x7e]{1,80}$/,
   // A page's average frame rate over its first half minute of play, by city.
-  rate:/^(?:manhattan|sunset) (?:0|10|15|20|25|30|35|40|45|50|55)$/
+  rate:/^(?:manhattan|sunset) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
+  // The same rate, for a page whose Auto chose where to start, with how.
+  start:/^(?:manhattan|sunset) (?:kept|lower|top) (?:0|10|15|20|25|30|35|40|45|50|55)$/
 }
 // At most this many different error messages are kept per day. A flood of
 // invented messages cannot grow the table past it.

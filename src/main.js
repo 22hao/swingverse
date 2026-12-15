@@ -37,7 +37,7 @@ const live=proof&&params.has('live')
 let lost=false
 const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
 // In Manhattan a phone's High stays within the light tier's pixels and samples.
-const gfx=graphics(params,proof,{capPhoneHigh:island}),{low,quality}=gfx
+const gfx=graphics(params,proof,{capPhoneHigh:island,city:mapName}),{low,quality}=gfx
 const report=proof?null:vitals()
 
 function progress(value){
@@ -509,6 +509,8 @@ async function start(){
   }
   progress(.985);await later()
   game.render(0,proof)
+  if(!proof)gfx.measure(()=>game.render(0),ctx.renderer.getContext(),w,h)
+  report?.started(gfx.started)
   if(lost)return
   perf.span('first frames',mark)
   perf.span('ready')

@@ -111,8 +111,9 @@ export const arrival={quiet:1.5,most:10}
 // says whether a streamed world is still arriving (see arrival): no step is
 // judged while it does, and with waits the steps themselves wait for it. A
 // desktop that needs fewer pixels takes them at once; a phone, whose frames
-// the arrival itself slows, waits.
-export function createGovernor(quality,{goal=50,now=()=>performance.now(),arriving=null,waits=true}={}){
+// the arrival itself slows, waits. climbs: a step up need not wait for the
+// world either, on clear headroom (for a device that started low).
+export function createGovernor(quality,{goal=50,now=()=>performance.now(),arriving=null,waits=true,climbs=false}={}){
   // peak is the best rate this device has shown lately. A display capped at
   // 30 Hz, or a frame bound by something quality cannot change, lowers it, so
   // the governor settles for what is achievable instead of shedding forever.
@@ -266,8 +267,9 @@ export function createGovernor(quality,{goal=50,now=()=>performance.now(),arrivi
         due=null
         if(++good>3&&time>=hold){
           // Resolution and features come back once the world has arrived:
-          // the first good measure after that takes the step.
-          if(waiting&&!quality.effort)return false
+          // the first good measure after that takes the step. With climbs,
+          // six good windows in a row take it while the world still arrives.
+          if(waiting&&!quality.effort&&!(climbs&&good>5))return false
           good=0
           const moved=up()
           if(moved!==null){

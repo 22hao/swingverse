@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,stages,families,devices,times,rates,cities,rated} from '../src/vitals.js'
+import {tally,describe,family,stages,families,devices,times,rates,cities,rated,starts} from '../src/vitals.js'
 import {vitals} from '../worker/vitals.js'
 
 const origin='https://example.com'
@@ -175,7 +175,8 @@ test('the Worker refuses anything else',async()=>{
     page([['stage','page','extra']]),page(Array(7).fill(['stage','page'])),
     {...good,device:'watch'},{...good,gpu:'voodoo'},{...good,version:2},{...good,agent:'Mozilla'},
     page([['user','x']]),page('stage'),
-    page([['rate','manhattan 12']]),page([['rate','paris 30']]),page([['rate','sunset']]),page([['rate','sunset  30']]),page([['rate','30 sunset']])
+    page([['rate','manhattan 12']]),page([['rate','paris 30']]),page([['rate','sunset']]),page([['rate','sunset  30']]),page([['rate','30 sunset']]),
+    page([['start','manhattan kept']]),page([['start','manhattan low 30']]),page([['start','paris top 30']]),page([['start','sunset lower 12']])
   ]
   for(const body of bad)assert.equal((await vitals(post(body),db,now,1)).status,400,JSON.stringify(body))
   assert.equal((await vitals(post('{'),db,now,1)).status,400)
@@ -207,4 +208,20 @@ test('a flood of invented messages is capped, and old days are swept',async()=>{
   await vitals(post(page([['stage','page']])),db,now,.001)
   assert.equal(rows().some(r=>r.day==='2026-09-01'),false)
   assert.deepEqual([stages.length,families.length,devices.length,times.length,rates.length,cities.length],[6,11,3,6,11,2])
+})
+
+test('where Auto chose its start, the rate goes out again with how it started',async()=>{
+  const {db,rows}=memory()
+  for(const how of [...starts,'sideways',null]){
+    const sent=[]
+    const report=tally({send:d=>sent.push(d),device:'phone',city:'manhattan'})
+    report.started(how)
+    for(let i=0;i<16*(rated+1);i++)report.played(1/16)
+    const want=[[['rate','manhattan 15']]]
+    if(starts.includes(how))want.push([['start','manhattan '+how+' 15']])
+    assert.deepEqual(sent.map(d=>d.events),want,String(how))
+    for(const d of sent)assert.equal((await vitals(post(d),db,now,1)).status,204)
+  }
+  assert.deepEqual(rows().filter(r=>r.kind==='start').map(r=>[r.device,r.detail,r.n]),
+    [['phone','manhattan kept 15',1],['phone','manhattan lower 15',1],['phone','manhattan top 15',1]])
 })

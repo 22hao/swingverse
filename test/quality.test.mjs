@@ -15,11 +15,11 @@ import {createQuality,createGovernor,resolution,levels,efforts,arrival} from '..
 // a frame that nothing the governor does shortens (a compositor, another
 // tab), varying by up to `jitter` of itself from one second to the next.
 function device({cpu=3,fixed=3,fill=8,rate=60,noise=.02,tier='high',mode='auto',lowest=.6,share=0,busy=false,
-  streams,stream=0,told=streams!==undefined,waits=true,stall=null,other=0,jitter=0}){
+  streams,stream=0,told=streams!==undefined,waits=true,climbs=false,stall=null,other=0,jitter=0}){
   const quality=createQuality({tier,mode})
   let clock=0,seed=7,until=streams??0,frames=0,drift=1,second=0
   const arriving=told?()=>clock<until:undefined
-  const governor=createGovernor(quality,{now:()=>clock*1000,arriving,waits})
+  const governor=createGovernor(quality,{now:()=>clock*1000,arriving,waits,climbs})
   governor.fit(lowest)
   const random=()=>(seed=(seed*16807)%2147483647)/2147483647
   const log=[],stamps=[]
@@ -262,4 +262,22 @@ test('quality climbs back through stalls once the heavy stretch is over',()=>{
   d.run(120)
   assert.equal(d.quality.level,0)
   assert.equal(d.quality.scale,1)
+})
+
+test('a fast desktop started low climbs while the world still arrives, only when asked to',()=>{
+  const run=climbs=>{
+    const d=device({cpu:3,fixed:3,fill:6,streams:1e9,waits:false,climbs})
+    d.quality.setLevel(3)
+    d.quality.scale=.6
+    d.run(60)
+    return d
+  }
+  const held=run(false),climbed=run(true)
+  assert.equal(held.quality.level,3,'without climbs it waits for the world')
+  assert.equal(climbed.quality.level,0)
+  assert.equal(climbed.quality.scale,1)
+  // One step at a time: never two in under five seconds.
+  const steps=[]
+  for(let i=1;i<climbed.log.length;i++){const a=climbed.log[i-1],b=climbed.log[i];if(a.level!==b.level||a.scale!==b.scale)steps.push(b.t)}
+  for(let i=1;i<steps.length;i++)assert(steps[i]-steps[i-1]>=5,'steps '+steps.join())
 })

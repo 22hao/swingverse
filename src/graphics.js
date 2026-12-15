@@ -1,4 +1,5 @@
-import {createQuality,createGovernor,resolution,modes} from './quality.js'
+import {createQuality,createGovernor,resolution,modes,levels} from './quality.js'
+import {keep,kept,store,startFrom} from './start.js'
 import {createHud} from './hud.js'
 
 // The page's side of live quality: the saved Graphics choice, the lighter
@@ -50,7 +51,7 @@ function stepAfter(mark,now){
 
 // capPhoneHigh: on a touch device, High draws no more pixels and no more
 // samples than the light tier. Off by default.
-export function graphics(params,proof,{capPhoneHigh=false}={}){
+export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
   const now=Date.now()
   // A capture build never guards: its tools pick every setting themselves.
   const step=proof?0:stepAfter(stored(local,loadKey),now)
@@ -79,6 +80,22 @@ export function graphics(params,proof,{capPhoneHigh=false}={}){
     step>=2?{most:light.budget.most*guard.shrink,samples:light.samples}:
     capPhoneHigh&&coarse?{most:light.budget.most,samples:light.samples}:undefined
   const quality=createQuality({tier:low?'low':'high',mode,pin,hold,limit})
+  // Where Auto starts (start.js): on a phone or tablet from the step kept
+  // for this city, else from a measure of the first view; on a desktop as
+  // before. ?climb=on|kept asks for it anywhere, ?climb=off turns it off.
+  const asked=params.get('climb')
+  const wanted=['on','kept','off'].includes(asked)?asked:coarse?'on':'off'
+  const climb=!proof&&mode==='auto'&&!step&&wanted!=='off'?wanted:null
+  const place=city+':'+quality.tier
+  const known=climb?kept(local,place):null
+  // How this load's Auto started, for the frame-rate tally: the step kept,
+  // a measure that started lower, or one that left the top.
+  let started=known?'kept':null
+  if(known){
+    quality.setLevel(known.level)
+    quality.setEffort(known.effort)
+    quality.scale=known.scale
+  }
 
   // The mark for this load. A load already as light as step 1 counts as one,
   // so a kill there goes straight to step 2.
@@ -100,6 +117,8 @@ export function graphics(params,proof,{capPhoneHigh=false}={}){
 
   return {
     quality,low,recovering,step,
+    // 'kept', 'lower' or 'top' where Auto chose its own start, else null.
+    get started(){return started},
     // Drawing-buffer pixels per CSS pixel at full scale.
     nominal(w,h){return resolution(quality,w,h,devicePixelRatio).nominal},
     // The first frame is up: the load counts as safe once it has run on for
@@ -116,15 +135,61 @@ export function graphics(params,proof,{capPhoneHigh=false}={}){
       stored(local,modeKey,next==='auto'?null:next)
     },
     lost(){stored(session,lostKey,'1')},
+    // With climb=on and no step kept: time the first view's frames at full
+    // scale (render draws one), and start the scale and level from them
+    // (start.js).
+    measure(render,gl,w,h){
+      if(climb!=='on'||known)return null
+      const pixel=new Uint8Array(4),gpu=[],cpu=[]
+      const median=list=>(list.sort((a,b)=>a-b),(list[1]+list[2])/2)
+      render()
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+      for(let k=0;k<4;k++){
+        const a=performance.now()
+        render()
+        const b=performance.now()
+        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+        cpu.push(b-a)
+        gpu.push(performance.now()-b)
+      }
+      const ms=median(gpu),cpuMs=median(cpu)
+      const {lowest}=resolution(quality,w,h,devicePixelRatio)
+      const floorOf=l=>Math.max(lowest*.8,1-(1-lowest)*levels[l].floor)
+      const from=startFrom(ms,{cpuMs,level:quality.level,last:quality.range[1],floorOf})
+      started=from.level>quality.level||from.scale<1?'lower':'top'
+      quality.setLevel(from.level)
+      quality.scale=from.scale
+      return {ms,cpuMs,...from}
+    },
     // The frame loop's part. resized() is called whenever the buffers must
     // change size: a new scale, level or mode. arriving() says whether a
     // streamed world is still arriving: no step is judged while it does, and
     // on the light tier the render scale and the level wait for it too
     // (quality.js, arrival).
     pace(renderer,resized,arriving=null){
-      const governor=createGovernor(quality,{arriving,waits:low})
+      // A desktop that started low on climb=on climbs while the world arrives.
+      // The world's arrival as the governor last asked about it.
+      let late=false
+      const ask=arriving&&(()=>late=!!arriving())
+      const governor=createGovernor(quality,{arriving:ask,waits:low,climbs:climb==='on'&&!low})
       const hud=params.has('hud')?createHud(quality,renderer,governor):null
       quality.on(resized)
+      // With climb, a level and scale held for keep.settle seconds of play
+      // with the world arrived are kept for the next visit, at full
+      // main-thread effort: the governor sheds that again at once if it
+      // must, with nothing resized. Seconds while the world arrives, when
+      // no step is taken up, do not count, so a step started low is kept
+      // only once it had the chance to climb; a later settled step
+      // replaces it.
+      let held='',since=0,kept=''
+      const watch=seconds=>{
+        if(!climb)return
+        const now=`${quality.level}/${quality.scale.toFixed(3)}`
+        if(now!==held){held=now;since=0;return}
+        if(now===kept||late)return
+        since+=Math.min(seconds,.25)
+        if(since>=keep.settle){kept=now;store(local,place,{level:quality.level,scale:quality.scale,effort:0})}
+      }
       return {
         // The drawing-buffer size for a canvas of w by h CSS pixels.
         size(w,h){
@@ -139,6 +204,7 @@ export function graphics(params,proof,{capPhoneHigh=false}={}){
         // milliseconds spent on it, and the frame's timestamp.
         frame(seconds,cpu,now){
           if(governor.frame(seconds,cpu))resized()
+          watch(seconds)
           hud?.frame(seconds,now)
         }
       }

@@ -12,6 +12,9 @@ export const times=['5','10','20','40','80','more']
 export const rates=['0','10','15','20','25','30','35','40','45','50','55']
 export const cities=['manhattan','sunset']
 export const rated=30
+// Where Auto chose its own start (graphics.js): from the step kept in this
+// browser, from a measure that started lower, or one that left the top.
+export const starts=['kept','lower','top']
 
 export function family(gl){
   if(!gl)return 'none'
@@ -48,7 +51,7 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   const urgent=new Set(['frame','input','failed'])
   let gpu='none',queue=[],pending=false
   // Drawn frames of play and the seconds they took, until the rate is sent.
-  let frames=0,seconds=0,rate=cities.includes(city)
+  let frames=0,seconds=0,rate=cities.includes(city),start=null
   function flush(){
     pending=false
     const events=queue
@@ -77,6 +80,9 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       }
     },
     lost(){add('lost',reached.has('frame')?'play':'load',true)},
+    // How Auto started, if it chose: sent with the rate, in a request of
+    // its own after it, as the rate and that start together.
+    started(how){if(starts.includes(how))start=how},
     // Once per drawn frame of play: the seconds since the last one. A gap
     // of a second or more is a pause or a hidden page, not a frame. After
     // `rated` seconds of play the average rate goes out once, in a request
@@ -89,7 +95,9 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       rate=false
       const fps=frames/seconds
       const band=rates.findLast(edge=>fps>=Number(edge))
-      if(allowed())send({version:1,device,gpu,events:[['rate',city+' '+band]]})
+      if(!allowed())return
+      send({version:1,device,gpu,events:[['rate',city+' '+band]]})
+      if(start)send({version:1,device,gpu,events:[['start',city+' '+start+' '+band]]})
     },
     error(error){
       const detail=describe(error)
