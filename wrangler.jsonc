@@ -9,11 +9,20 @@
   // "routes": [{"pattern": "game.example.com", "custom_domain": true}],
   // Optional play counts and race leaderboard: create a D1 database with
   // `npx wrangler d1 create swing-play`, apply worker/play.sql,
-  // worker/vitals.sql and worker/race.sql, then uncomment this block with
-  // your database ID. Without it, /play answers 404 and the race keeps best
-  // times on the device.
+  // worker/vitals.sql, worker/race.sql, worker/attempts.sql and
+  // worker/history.sql, then uncomment this block with your database ID.
+  // Without it, /play answers 404 and the race keeps best times on the
+  // device.
   // "d1_databases": [
   //   {"binding": "PLAY", "database_name": "swing-play", "database_id": "<your-database-id>"}
+  // ],
+  // Optional, with the play counts: a bucket that raw play records older
+  // than 60 days move to, one gzip file of JSON lines per table and day,
+  // checked before they leave the database (worker/history.js). Create it
+  // with `npx wrangler r2 bucket create swing-history`, then uncomment this.
+  // Without it, every record stays in the database.
+  // "r2_buckets": [
+  //   {"binding": "ARCHIVE", "bucket_name": "swing-history"}
   // ],
   // With the race leaderboard, also uncomment this: every ten minutes it
   // recounts the players who have started a race, shown above the board.

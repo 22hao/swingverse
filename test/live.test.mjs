@@ -41,30 +41,42 @@ test('live: counts browsers in play in the last 75 seconds, once each',async()=>
   assert.deepEqual(await response.json(),{live:2,at:seconds})
 })
 
-test('live: one count per location every ten seconds, and never older than ten seconds',async()=>{
+test('live: one count every ten seconds for the whole game, one row read per location, and never older than ten seconds',async()=>{
   const {db:base,sql}=database()
   for(let i=0;i<150;i++)played(sql,'s'+i,'p'+i,i%60)
   const {db,seen}=counted(base),cache=edge()
+  const counts=()=>sql.prepare("SELECT COUNT(*) AS n FROM race_stats WHERE key='live'").get().n
   const first=await live(get(),db,now,cache)
   assert.deepEqual(await first.json(),{live:150,at:seconds})
   assert.equal(first.headers.get('Cache-Control'),'public, max-age='+fresh)
-  assert.equal(seen.n,1)
-  // More players arrive; within ten seconds everyone gets the shared answer,
-  // and a browser may keep it only for what is left of the ten.
+  // The stored answer, then the count that stores a new one.
+  assert.equal(seen.n,2)
+  assert.equal(counts(),1)
+  // More players arrive; within ten seconds everyone here gets the shared
+  // answer, and a browser may keep it only for what is left of the ten.
   for(let i=150;i<160;i++)played(sql,'s'+i,'p'+i,0)
   for(const later of [1,4,9]){
     const r=await live(get('/play/live?x='+later),db,now+later*1000,cache)
     assert.deepEqual(await r.json(),{live:150,at:seconds})
     assert.equal(r.headers.get('Cache-Control'),'public, max-age='+(fresh-later))
   }
-  assert.equal(seen.n,1,'The database is asked once in ten seconds')
+  assert.equal(seen.n,2,'The database is not asked again here in ten seconds')
+  // Another location within the ten seconds: one row read, no count, the
+  // same answer, for what is left of the ten.
+  const there=await live(get(),db,now+3000,edge())
+  assert.deepEqual(await there.json(),{live:150,at:seconds})
+  assert.equal(there.headers.get('Cache-Control'),'public, max-age='+(fresh-3))
+  assert.equal(seen.n,3)
   const fresher=await live(get(),db,now+fresh*1000,cache)
   assert.deepEqual(await fresher.json(),{live:160,at:seconds+fresh})
-  assert.equal(seen.n,2)
+  assert.equal(seen.n,5)
   // A stored answer from the future, as after a clock step, is not trusted.
-  const back=await live(get(),db,now,cache)
+  const back=await live(get(),db,now,edge())
   assert.deepEqual(await back.json(),{live:160,at:seconds})
-  assert.equal(seen.n,3)
+  assert.equal(counts(),1)
+  // Without race_stats, each location counts for itself, as before.
+  sql.exec('DROP TABLE race_stats')
+  assert.deepEqual(await (await live(get(),db,now,edge())).json(),{live:160,at:seconds})
 })
 
 test('live: reads only the last moments through the play_recent index, and works without it',async()=>{

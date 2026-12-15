@@ -353,7 +353,9 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     const giveX = Math.abs(backX) < .001 ? backX : backX*.3, giveY = Math.abs(backY) < .001 ? backY : backY*.3
     backX -= giveX
     backY -= giveY
-    const delta = { dx:dx+aimed-giveX, dy:dy+tilted-giveY, zoom }
+    // `pointer` is what the pointer itself moved since the last read: all
+    // of a frame's, read on its first tick (camera.js).
+    const delta = { dx:dx+aimed-giveX, dy:dy+tilted-giveY, zoom, pointer:{dx,dy} }
     if (captured()) delta.locked = true
     dx = dy = zoom = 0
     return delta

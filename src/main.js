@@ -275,6 +275,10 @@ function realtime(ctx,game,wardrobe){
     // Cap physics catch-up to avoid a spiral on slow devices. Apportion
     // the visible wall time across those ticks for actual playtime and FPS.
     const clock=Math.max(beat,Math.min(elapsed,3)/12)
+    // How many ticks this frame runs. The pointer is read once, on the
+    // first: the view draws what it read over all of them (camera.js).
+    let due=0
+    for(let left=pending;left+1e-8+(due<expected?slack:-slack)>=beat&&due<12;left-=beat)due++
     let n=0
     const began=perf.now()
     while(pending+1e-8+(n<expected?slack:-slack)>=beat&&n<12){
@@ -285,7 +289,9 @@ function realtime(ctx,game,wardrobe){
         moved=true
         report?.stage('input')
       }
-      game.step(input,ui.look(beat))
+      const look=ui.look(beat)
+      look.span=due-n
+      game.step(input,look)
       ui.feel?.(game.motor.action)
       stats?.step(input,ui.device,game.motor.action,game.challengeOn,game.finished,beat,clock)
       attempts?.step(!!(input.x||input.y||input.jump||input.grip||input.dive),beat)

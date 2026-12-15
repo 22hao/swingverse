@@ -4,6 +4,7 @@ import {live} from './live.js'
 import {attempts} from './attempts.js'
 import {vitals} from './vitals.js'
 import {race,recount} from './race.js'
+import {archive} from './history.js'
 
 // Scene blocks are only served to same-origin POSTs carrying an ephemeral
 // public key, encrypted per request. Each response is one bounded block.
@@ -116,10 +117,14 @@ export default {
     }
     return response
   },
-  // The leaderboard's counts of players, all of them and those who have
-  // started a race, recounted on the schedule in the Worker config
-  // (triggers.crons).
+  // On the schedule in the Worker config (triggers.crons): the totals kept
+  // up from what changed, among them the leaderboard's counts of players,
+  // all of them and those who have started a race, then, with an archive
+  // bound, the oldest day of raw records moved into it (history.js).
   async scheduled(controller,env,ctx){
-    ctx.waitUntil(recount(env.PLAY))
+    ctx.waitUntil(recount(env.PLAY).then(async counts=>{
+      if(counts)await archive(env.PLAY,env.ARCHIVE,Date.now())
+      return counts
+    }))
   }
 }

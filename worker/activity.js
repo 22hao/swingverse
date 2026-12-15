@@ -71,10 +71,6 @@ export async function activity(request,db,now=Date.now()){
       if(!/shares/.test(String(error?.message)))throw error
       await db.prepare(legacy).bind(...head,...metrics.filter(k=>k!=='shares').map(k=>p[k]),person,outfit,rope).run()
     }
-    // Prune in small indexed batches as players arrive. An empty site
-    // creates no recurring jobs, and no history beyond this window is read.
-    if(p.revision===1)await db.prepare(`DELETE FROM play_sessions WHERE session_id IN
-      (SELECT session_id FROM play_sessions WHERE day<? LIMIT 200)`).bind(date(now-89*day)).run()
     return reply(204)
   }catch{
     return reply(503)

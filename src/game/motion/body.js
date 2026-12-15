@@ -572,5 +572,9 @@ export function body(geo,waterAt=null,leaving=null) {
     return 0
   }
 
-  return {reset,move,below,clear,stackTop,separate,touchdown,hurdle,dismount}
+  // Where nothing else holds the body up, it stands on the street, except
+  // over water. The street is no solid of the city's: the view keeps above it.
+  const street = (x,z) => waterAt?.(x,z) ? -Infinity : STREET
+
+  return {reset,move,below,clear,stackTop,separate,touchdown,hurdle,dismount,street}
 }

@@ -2,6 +2,7 @@
 // random browser ID. No account, no network address and no path through the
 // city is stored, and nothing arrives here until a player presses Submit.
 import {loop,courses,cities,cityOf,kin} from './courses.js'
+import {fold} from './history.js'
 import {check,plain} from '../src/game/routes/names.js'
 
 // Each city's course keeps its own board under its own key. An unknown key
@@ -111,46 +112,52 @@ export function plausible(splits,{rings,fastest,fastestRun}=loop){
 // been through check(), which folds accents and leaves only ASCII letters,
 // digits, space, `_` and `-`, so SQLite's lower() and three replace() calls
 // give the same key as plain(). A name's row is its best visible time, the
-// earliest set first on a tie, under that row's spelling. Each row also
-// carries how many names the whole board holds, counted before the limit.
-const same="lower(replace(replace(replace(name,' ',''),'_',''),'-',''))"
-const board=(db,route,name,limit=rows)=>db.prepare(`SELECT name,time,at,COUNT(*) OVER () AS total FROM (SELECT name,time_cs AS time,set_at AS at,
-  ${same} AS who,ROW_NUMBER() OVER (PARTITION BY ${same} ORDER BY time_cs,set_at,player_id) AS n
-  FROM race_times WHERE route=? AND board=? AND hidden=0) WHERE n=1 ORDER BY time,at,who LIMIT ?`).bind(route,name,limit).all()
+// earliest set first on a tie, under that row's spelling. The database keeps
+// that row for each name on each board, and how many names each board holds,
+// as race_times changes (race_names and race_boards in race.sql), so a list
+// reads the rows it shows and its count, however long the board.
+const board=(db,route,name,limit=rows)=>db.prepare(`SELECT name,time_cs AS time,set_at AS at,
+  (SELECT names FROM race_boards WHERE route=?1 AND board=?2) AS total
+  FROM race_names WHERE route=?1 AND board=?2 ORDER BY time_cs,set_at,who LIMIT ?3`).bind(route,name,limit).all()
 // The names with a faster time. Count only as far as the board is worth
 // counting on a busy day.
-const ahead=(db,route,name,time)=>db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM race_times
-  WHERE route=? AND board=? AND hidden=0 AND time_cs<? GROUP BY ${same} LIMIT ?)`).bind(route,name,time,deep).first()
+const ahead=(db,route,name,time)=>db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM race_names
+  WHERE route=? AND board=? AND time_cs<? LIMIT ?)`).bind(route,name,time,deep).first()
 // Where a player's name stands after a run: the name's row is the best of
-// this browser's own row, shown or hidden, and the name's visible rows, and
+// this browser's own row, shown or hidden, and the name's visible row, and
 // its rank counts the names listed above it, so it is the row's place in
 // the list.
-const stands=(db,route,name,player,key)=>db.prepare(`WITH best AS (SELECT time_cs AS t,set_at AS s FROM race_times
-  WHERE route=? AND board=? AND (player_id=? OR hidden=0 AND ${same}=?) ORDER BY time_cs,set_at LIMIT 1)
-  SELECT t AS time,(SELECT COUNT(*) FROM (SELECT 1 FROM race_times WHERE route=? AND board=? AND hidden=0
-    AND ${same}<>? AND (time_cs<t OR time_cs=t AND (set_at<s OR set_at=s AND ${same}<?)) GROUP BY ${same} LIMIT ?)) AS n
-  FROM best`).bind(route,name,player,key,route,name,key,key,deep).first()
+const stands=(db,route,name,player,key)=>db.prepare(`WITH best AS (SELECT t,s FROM
+  (SELECT time_cs AS t,set_at AS s FROM race_times WHERE route=?1 AND board=?2 AND player_id=?3
+   UNION ALL SELECT time_cs,set_at FROM race_names WHERE route=?1 AND board=?2 AND who=?4) ORDER BY t,s LIMIT 1)
+  SELECT t AS time,(SELECT COUNT(*) FROM (SELECT 1 FROM race_names WHERE route=?1 AND board=?2
+    AND (time_cs,set_at,who)<(t,s,?4) LIMIT ?5)) AS n
+  FROM best`).bind(route,name,player,key,deep).first()
 const place=n=>n>=deep?null:n+1
-// Two counts from the play sessions, each browser once whatever its
-// sessions, by the hashed ID it keeps across them: how many browsers have
-// started a race (a session counts its race starts, whichever course they
-// were on) and how many have played at all, the number at the top of the
-// leaderboard. Each is one count for the whole game, sent with every city's
-// board. Counting reads every session, so it runs on a schedule (recount,
-// below), both counts in one pass, and a board read looks up the stored
-// numbers in one query. Nothing stored yet, or a database made before the
-// table, shows the board without them.
+// Two counts, each browser once whatever its sessions, by the hashed ID it
+// keeps across them: how many browsers have played at all, the number at the
+// top of the leaderboard, and how many have started a race (a session counts
+// its race starts, whichever course they were on). Each is one count for the
+// whole game, sent with every city's board. Play records are kept for good,
+// so the counts are kept up as they come, from only what changed (fold in
+// history.js), on a schedule (recount, below), and a board read looks up the
+// stored numbers in one query. Nothing stored yet, or a database made before
+// the table, shows the board without them.
 const whole=n=>Number.isSafeInteger(n)?n:null
 const counts=db=>db.prepare(`SELECT (SELECT value FROM race_stats WHERE key='racers') AS racers,
   (SELECT value FROM race_stats WHERE key='players') AS players`).first()
   .then(row=>({racers:whole(row?.racers),players:whole(row?.players)}),()=>({racers:null,players:null}))
 export async function recount(db,now=Date.now()){
   if(!db)return null
-  await db.prepare(`WITH seen AS MATERIALIZED (SELECT COUNT(DISTINCT CASE WHEN challenges>0 THEN player_id END) AS racers,
-      COUNT(DISTINCT player_id) AS players FROM play_sessions)
-    INSERT INTO race_stats (key,value,at)
-    SELECT 'racers',racers,?1 FROM seen UNION ALL SELECT 'players',players,?1 FROM seen WHERE true
-    ON CONFLICT(key) DO UPDATE SET value=excluded.value,at=excluded.at`).bind(Math.floor(now/1000)).run()
+  // A database made before history.sql stops here and keeps the numbers it
+  // has; one where it has not finished changes nothing.
+  if(await fold(db,now)){
+    // Never below the numbers stored before.
+    await db.prepare(`INSERT INTO race_stats (key,value,at)
+      SELECT t.key,MAX(t.value,COALESCE(r.value,0)),?1 FROM play_totals t LEFT JOIN race_stats r ON r.key=t.key
+      WHERE t.key IN ('players','racers')
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value,at=excluded.at`).bind(Math.floor(now/1000)).run()
+  }
   return counts(db)
 }
 
@@ -213,6 +220,21 @@ async function owns(db,player,name){
 // The stored form of a name, and the form with digits read as letters.
 const forms=name=>[plain(name),...['i','l'].map(one=>plain(name).replace(/\d/g,d=>d==='1'?one:'o_zeasgtbg'[d]))]
 
+// Puts a run on the day's board and the all-time board, each row keeping
+// its best time, and returns whether it is the browser's first finish on the
+// course: whether its rows read before the run (`old`, by board) held no
+// all-time row. Knowing costs no read of its own; the checks for a run sent
+// twice and for a burst rest on the same read.
+export async function save(db,[day,all],physics,old){
+  try{
+    await db.prepare(insert).bind(...day,physics,...all,physics).run()
+  }catch(error){
+    if(!/physics/.test(String(error?.message)))throw error
+    await db.prepare(legacy).bind(...day,...all).run()
+  }
+  return !old.all
+}
+
 async function submit(p,db,now,limiter){
   const course=courses.get(p?.route),route=p?.route
   if(!course)return json(400,{error:'version',route:kin(route)})
@@ -241,16 +263,11 @@ async function submit(p,db,now,limiter){
   if(mine.results.some(r=>seconds-r.changed_at<pause))return json(429,{error:'busy'})
   const hidden=+(shut||mine.results.some(r=>r.hidden))
   const row=name=>[route,name,player,named.name,time,JSON.stringify(p.splits),p.input,start.run,hidden,seconds,seconds]
-  const physics=physicsOf(p)
-  try{
-    await db.prepare(insert).bind(...row(today),physics,...row('all'),physics).run()
-  }catch(error){
-    if(!/physics/.test(String(error?.message)))throw error
-    await db.prepare(legacy).bind(...row(today),...row('all')).run()
-  }
-  // Clear a few old daily boards on a browser's first time of the day.
-  if(!old[today])await db.prepare(`DELETE FROM race_times WHERE board<? AND rowid IN
-    (SELECT rowid FROM race_times WHERE board<? LIMIT 200)`).bind(date(now-keep*day),date(now-keep*day)).run().catch(()=>{})
+  await save(db,[row(today),row('all')],physicsOf(p),old)
+  // Clear a few old daily boards, of any course, on a browser's first time
+  // of the day: the oldest rows, found through race_days.
+  if(!old[today])await db.prepare(`DELETE FROM race_times WHERE rowid IN
+    (SELECT rowid FROM race_times WHERE board<? LIMIT 200)`).bind(date(now-keep*day)).run().catch(()=>{})
   // The best and the rank are the name's, as the board shows it: under a
   // name another browser holds with a better time, that time and its place.
   const key=plain(named.name)
@@ -268,12 +285,14 @@ async function rename(p,db,now,limiter){
   const [bans,allowed]=await Promise.all([banned(db,...forms(named.name)),!named.reserved||owns(db,player,named.name)])
   if(!allowed||bans.results.length)return json(422,{error:'name',reason:'blocked'})
   const seconds=Math.floor(now/1000)
-  const result=await db.prepare('UPDATE race_times SET name=?,changed_at=? WHERE player_id=? AND changed_at<=?')
-    .bind(named.name,seconds,player,seconds-pause).run()
+  // The rows renamed are counted as the statement returns them: the
+  // database's own count of changes also counts what race_names changed.
+  const {results:renamed}=await db.prepare('UPDATE race_times SET name=?,changed_at=? WHERE player_id=? AND changed_at<=? RETURNING 1')
+    .bind(named.name,seconds,player,seconds-pause).all()
   // Nothing changed: either no times yet, or the last change was moments ago.
-  if(!result.meta.changes&&await db.prepare('SELECT 1 FROM race_times WHERE player_id=? LIMIT 1').bind(player).first())
+  if(!renamed.length&&await db.prepare('SELECT 1 FROM race_times WHERE player_id=? LIMIT 1').bind(player).first())
     return json(429,{error:'busy'})
-  return json(200,{name:named.name,rows:result.meta.changes})
+  return json(200,{name:named.name,rows:renamed.length})
 }
 
 // GET  /race/board   the day's and the all-time top times, how many names each holds

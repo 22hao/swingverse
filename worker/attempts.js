@@ -12,7 +12,6 @@ const uuid=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 const validID=id=>typeof id==='string'&&uuid.test(id)
 const within=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max
 const date=ms=>new Date(ms).toISOString().slice(0,10)
-const day=86400000
 // A run's own clock stops while the page is hidden or paused, and the race
 // calls a run off long before either bound.
 const longest=360000, stuck=60000
@@ -79,9 +78,6 @@ export async function attempts(request,db,now=Date.now()){
     await db.prepare(upsert).bind(attempt,session,player,date(now),Math.floor(now/1000),p.course,p.physics,p.input,
       p.assist,p.tier,p.number,p.veteran,p.end,p.splits.length,JSON.stringify(p.splits),finished?last:null,
       p.elapsed_cs,p.elapsed_cs-last,p.breaks,p.missed,p.revision,look.person,look.outfit,look.rope).run()
-    // Prune as play_sessions does: small indexed batches as players arrive.
-    if(p.revision===1)await db.prepare(`DELETE FROM race_attempts WHERE attempt_id IN
-      (SELECT attempt_id FROM race_attempts WHERE day<? LIMIT 200)`).bind(date(now-89*day)).run()
     return reply(204)
   }catch(error){
     // A database without the table yet: drop the record, quietly.

@@ -7,11 +7,35 @@
 // The count reads only the rows written in that window, through the
 // play_recent index on updated_at (worker/play.sql). A database made
 // before the index still answers, by reading every row. The answer is the
-// same for everyone, so each location shares one for ten seconds and the
-// database sees at most one count per location in that time, however many
-// are looking.
+// same for everyone: it is counted at most once every ten seconds for the
+// whole game and stored (race_stats, key 'live'), each location shares the
+// stored answer for what is left of its ten seconds, and the database sees
+// one row read per location in that time, however many are looking. A
+// database without race_stats counts for each location, as before.
 export const span=75, fresh=10
 const query='SELECT COUNT(DISTINCT player_id) AS n FROM play_sessions WHERE live=1 AND updated_at>?'
+const stored="SELECT value,at FROM race_stats WHERE key='live'"
+// Counts and stores, unless another request has stored a fresh answer
+// meanwhile (then nothing is returned). One stored in the future, as after
+// a clock step, is not trusted.
+const recount=`INSERT INTO race_stats (key,value,at) SELECT 'live',(${query}),?2 WHERE true
+  ON CONFLICT(key) DO UPDATE SET value=excluded.value,at=excluded.at WHERE race_stats.at<=?3 OR race_stats.at>?2
+  RETURNING value,at`
+const usable=(row,seconds)=>Number.isSafeInteger(row?.value)&&Number.isSafeInteger(row?.at)&&
+  seconds-row.at<fresh&&row.at<=seconds
+
+async function counted(db,seconds){
+  let row=await db.prepare(stored).first().catch(()=>undefined)
+  if(row===undefined){
+    // No race_stats: count here.
+    const n=await db.prepare(query).bind(seconds-span).first()
+    return {live:Number(n?.n)||0,at:seconds}
+  }
+  if(!usable(row,seconds)){
+    row=await db.prepare(recount).bind(seconds-span,seconds,seconds-fresh).first()??await db.prepare(stored).first()
+  }
+  return {live:Number(row?.value)||0,at:Math.min(row?.at??seconds,seconds)}
+}
 
 function json(status,body,age=0){
   return new Response(body===undefined?null:JSON.stringify(body),{status,headers:{
@@ -31,8 +55,7 @@ export async function live(request,db,now=Date.now(),cache=globalThis.caches?.de
   let answer=await cache?.match(key).then(hit=>hit?.json()).catch(()=>null)
   if(!Number.isSafeInteger(answer?.live)||!Number.isSafeInteger(answer?.at)||seconds-answer.at>=fresh||answer.at>seconds){
     try{
-      const row=await db.prepare(query).bind(seconds-span).first()
-      answer={live:Number(row?.n)||0,at:seconds}
+      answer=await counted(db,seconds)
     }catch{
       return json(503,{error:'busy'})
     }

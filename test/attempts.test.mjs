@@ -419,13 +419,13 @@ test('without its table the Worker drops attempts quietly; other failures answer
   sql.close()
 })
 
-test('attempts older than the play window are pruned as new ones arrive',async()=>{
+test('attempts are kept, however old, as new ones arrive',async()=>{
   const {post,rows,skip}=site()
   assert.equal(await post(record()),204)
   skip(88*86400000)
   assert.equal(await post(record()),204)
   assert.equal(rows().length,2)
-  skip(2*86400000)
+  skip(400*86400000)
   assert.equal(await post(record()),204)
-  assert.equal(rows().length,2)
+  assert.equal(rows().length,3)
 })

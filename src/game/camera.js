@@ -19,7 +19,25 @@ export function bearing(eye,point){
 // The orbit is a physical boom with a shoulder offset. Intent is kept
 // distinct from the rendered angle so a parapet doesn't steer a jump.
 export function createLens(camera,motor,ctx={}){
-  const clearancePass=clearance(camera,motor)
+  // The street is no solid of the city's, but the body stands on it wherever
+  // there is no water (motion/body.js). The view's probes meet it as they
+  // meet a roof: looking up from low, the boom draws in along the street and
+  // never passes under it.
+  const street=motor.street??(()=>-Infinity)
+  function cast(a,b,r=.2,lens=true,seconds=0){
+    const d=motor.cast(a,b,r,lens,seconds)
+    if(b.y>=a.y)return d
+    let level=street(b.x,b.z)
+    if(level===-Infinity)level=street(a.x,a.z)
+    // The centre of a probe stays its radius over the street, or, from a
+    // start already lower, no lower than it starts.
+    const low=min(a.y,level+r)
+    if(b.y>=low)return d
+    const t=(a.y-low)/(a.y-b.y)
+    if(street(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t)===-Infinity)return d
+    return min(d,t*a.distanceTo(b))
+  }
+  const clearancePass=clearance(camera,motor,cast)
   // The eye can travel a little beyond vertical to clear an overhang
   // without flipping the orbit or changing direction on the stick.
   const maxPitch=2.24
@@ -35,6 +53,9 @@ export function createLens(camera,motor,ctx={}){
   let way=0,scout=0
   // How far under the eye's level the mark was when last judged.
   let dip=0
+  // What the eye has still to draw of a look read all at once by a frame,
+  // and the ticks it has left to draw it in (see look).
+  let heldYaw=0,heldPitch=0,spread=1
   const scoutFrom=new Vector3(),scoutTo=new Vector3()
   const projected=new Vector3(),feet=new Vector3(),shoulder=new Vector3()
   const tail=new Vector3(),goal=new Vector3(),stop=new Vector3(),track=new Vector3()
@@ -67,6 +88,8 @@ export function createLens(camera,motor,ctx={}){
     facing=0
     leadRate=lens.lead=way=scout=0
     handRest=Infinity
+    heldYaw=heldPitch=0
+    spread=1
 
     lastYaw=yaw
     shield=0
@@ -75,7 +98,13 @@ export function createLens(camera,motor,ctx={}){
     update(0,{})
   }
 
-  function look({dx=0,dy=0,zoom:change=0,locked=false}={}){
+  // `pointer` is the part of the look the pointer made since the frame
+  // before, and `span` the ticks of the frame from this one on. A frame
+  // reads the pointer once, on its first tick, and a slow frame runs
+  // several ticks: the aim turns at once, but the eye draws the pointer's
+  // turn over the frame's ticks, as it would at one tick a frame. Keys and
+  // sticks turn the view a tick at a time already.
+  function look({dx=0,dy=0,zoom:change=0,locked=false,span,pointer}={}){
     captured=locked
     // A hand on the view ends a turn to the mark, wherever it has got to.
     // It takes the view from the lead as well, at once and for a while.
@@ -91,8 +120,14 @@ export function createLens(camera,motor,ctx={}){
       tip=heed=regard=0
       override=true
     }
+    const from=pitch
     yaw+=dx
     pitch=clamp(pitch+dy,lowest,highest)
+    if(pointer){
+      heldYaw+=pointer.dx
+      heldPitch+=clamp(from+pointer.dy,lowest,highest)-from
+    }
+    if(span)spread=span
     zoom=clamp(zoom+change,1.11,9.5)
     // The grapple immediately sees the player's aim.
     lens.yaw=yaw
@@ -113,6 +148,12 @@ export function createLens(camera,motor,ctx={}){
   function update(dt,input={},p=motor.position,mark,onward){
     const {velocity:v,action:a}=motor
     const instant=dt===0
+    if(instant)heldYaw=heldPitch=0
+    else {
+      heldYaw-=heldYaw/spread
+      heldPitch-=heldPitch/spread
+    }
+    spread=max(1,spread-1)
     const swim=a.mode==='swim'
     const aerial=a.mode!=='ground'&&a.mode!=='land'&&!swim
     const water=a.water??(ctx.crossing?-22.2:null)
@@ -215,7 +256,10 @@ export function createLens(camera,motor,ctx={}){
       const guide=(lens.assist?share(handRest)*behind(turn):smoothstep(yawRest,.56,1.45))*smoothstep(planar,5,15)
       yaw+=clamp(turn*1.85,-1.42,1.42)*guide*dt
     }
-    const cy=cos(yaw),sy=sin(yaw)
+    // The aim's own heading, and the one the eye draws this tick.
+    const cosAim=cos(yaw),sinAim=sin(yaw),aimForward=-v.z*cosAim-v.x*sinAim
+    const drawYaw=yaw-heldYaw
+    const cy=cos(drawYaw),sy=sin(drawYaw)
     const lateral=v.x*cy-v.z*sy
     const forward=-v.z*cy-v.x*sy
     if(aerial&&!captured){
@@ -231,7 +275,7 @@ export function createLens(camera,motor,ctx={}){
         const mx=mark.x-from.x,mz=mark.z-from.z,away=Math.hypot(mx,mz)
         // In the last moment before it, fly through on a steady view.
         if(away>.35*max(planar,20))dip=Math.atan2(from.y-mark.y,max(away,20))
-        const ahead=smoothstep(-(mx*sy+mz*cy)/max(away,.001),.2,.62)
+        const ahead=smoothstep(-(mx*sinAim+mz*cosAim)/max(away,.001),.2,.62)
         aim+=(frame(aim,dip,Math.tan(camera.fov*Math.PI/360))-aim)*lens.lead*ahead
       }
       const adjust=approach(pitch,aim,(3.9+1.45*load)*flight*smoothstep(pitchRest,.36,1.18),dt)
@@ -256,9 +300,9 @@ export function createLens(camera,motor,ctx={}){
     // Track the upward tangent after the low point, then let the city
     // settle back into view at the crest. This moves the eye only. A
     // vertical mouse adjustment immediately takes over at the same angle.
-    const lifting=aerial&&forward>4&&!a.wall&&!a.ascent&&
+    const lifting=aerial&&aimForward>4&&!a.wall&&!a.ascent&&
       (a.mode==='swing'&&a.tension>.12 || a.mode==='air'&&a.releaseRise>0)
-    const pull=lifting?smoothstep(v.y,1,26)*smoothstep(forward,4,22)*
+    const pull=lifting?smoothstep(v.y,1,26)*smoothstep(aimForward,4,22)*
       smoothstep(pitchRest,.17,.59)*(1-smoothstep(pitch,.59,.96)):0
     const climb=-.066-.27*smoothstep(v.y/max(18,planar),.16,.88)
     const relax=following&&!override?max(0,diveAim-pitch):0
@@ -322,7 +366,7 @@ export function createLens(camera,motor,ctx={}){
         bend=want
       }
       // A mark behind is the player's to turn to.
-      keen=smoothstep(-(mx*sy+mz*cy)/max(away,.001),.1,.55)*smoothstep(pitchRest,.36,1.18)
+      keen=smoothstep(-(mx*sinAim+mz*cosAim)/max(away,.001),.1,.55)*smoothstep(pitchRest,.36,1.18)
     }
     regard=instant?0:approach(regard,keen,keen>regard?6:3.5,dt)
     slack=approach(slack,0,3,dt)
@@ -342,10 +386,10 @@ export function createLens(camera,motor,ctx={}){
           // A wall in the way is not a ceiling.
           end.set(p.x,p.y+1.2,p.z)
           const run=end.distanceTo(feet)
-          if(motor.cast(end,feet,.2)<run-.001)break
+          if(cast(end,feet,.2)<run-.001)break
         }
         end.copy(feet);end.y+=7
-        const gap=motor.cast(feet,end,.2)
+        const gap=cast(feet,end,.2)
         if(gap<6.99)cover=min(cover,gap)
       }
     }
@@ -354,9 +398,10 @@ export function createLens(camera,motor,ctx={}){
       // The eye trails the figure out from under it.
       roofed=span/max(planar,10)+.12
     }else roofed-=dt
-    duck=instant?0:duck+clamp((roofed>0?min(0,roof-pitch-tip-heed):0)-duck,-3.2*dt,1.6*dt)
+    const drawPitch=pitch-heldPitch
+    duck=instant?0:duck+clamp((roofed>0?min(0,roof-drawPitch-tip-heed):0)-duck,-3.2*dt,1.6*dt)
     if(abs(duck)<1e-6)duck=0
-    const sight=pitch+tip+heed+duck
+    const sight=drawPitch+tip+heed+duck
     const close=1-smoothstep(zoom,1.3,3.85)
     const portrait=1-smoothstep(camera.aspect,.58,1.49)
     const sprint=smoothstep(planar,8,17.4)*(1-flight)*(swim?0:1)
@@ -409,7 +454,7 @@ export function createLens(camera,motor,ctx={}){
       chest.lerp(tail,hold*(.68-.25*flight-.16*drawIn+.32*closeArm))
       const distance=chest.distanceTo(shoulder)
       if(distance>.07){
-        const space=motor.cast(shoulder,chest,.195)
+        const space=cast(shoulder,chest,.195)
         if(space<distance)chest.lerp(shoulder,1-space/distance)
       }
     }
@@ -417,10 +462,10 @@ export function createLens(camera,motor,ctx={}){
     // Look just beyond the current spin, and along the velocity of the
     // runner. A camera approaching the edge of a column has to start moving
     // before its own centre encounters the column.
-    const rotating=instant?0:clamp(difference(yaw,lastYaw)/dt,-4,4)
+    const rotating=instant?0:clamp(difference(drawYaw,lastYaw)/dt,-4,4)
     panRate=approach(panRate,rotating,18,dt)
     const momentum=clamp(panRate*.75+.25*rotating,-4,4)
-    lastYaw=yaw
+    lastYaw=drawYaw
     const length=want-slide
     span=length
     // A low, nearly horizontal orbit at the waterline. Let the user look
@@ -450,7 +495,7 @@ export function createLens(camera,motor,ctx={}){
     if(room>0&&lead>0){
       function measure(sign){
         end.set(chest.x+cy*sign,chest.y,chest.z-sy*sign)
-        const span=motor.cast(chest,end,.214)+.214
+        const span=cast(chest,end,.214)+.214
         // A clear one-metre cast can come back a few ulps short as
         // the camera turns. Don't treat that noise as a wall.
         const clear=span>=1.214-1e-5
@@ -459,7 +504,7 @@ export function createLens(camera,motor,ctx={}){
         // the slant of the wall. Let the shoulder cross the centreline.
         corner.set(chest.x+sy,chest.y,chest.z+cy)
         end.set(corner.x+cy*sign,corner.y,corner.z-sy*sign)
-        const rear=motor.cast(corner,end,.105)+.105
+        const rear=cast(corner,end,.105)+.105
         // As we round the corner the boom still needs to edge past
         // the end of the wall, even after the runner is in the clear.
         if(clear)return rear>=1.105-1e-5?0:sign*max(0,1.12-rear+sign*lead)
@@ -478,7 +523,7 @@ export function createLens(camera,motor,ctx={}){
       end.set(origin.x+cos(azimuth)*side+sin(azimuth)*d,origin.y+sin(elevation)*length,
         origin.z-sin(azimuth)*side+cos(azimuth)*d)
       boom.subVectors(end,origin)
-      return motor.cast(origin,end,width,true,min(seconds,.21))
+      return cast(origin,end,width,true,min(seconds,.21))
     }
     function project(seconds){
       projected.copy(chest).addScaledVector(v,seconds)
@@ -488,13 +533,13 @@ export function createLens(camera,motor,ctx={}){
       if(a.mode==='vault')projected.y=chest.y+max(-.04,v.y*seconds)
       const distance=chest.distanceTo(projected)
       if(distance>.003){
-        let limit=motor.cast(chest,projected,.33,false)
+        let limit=cast(chest,projected,.33,false)
         // Probe only a descent. On a tram the roof travels with the feet,
         // so a low cast against its current height would stop too soon.
         if(v.y<0&&projected.y<chest.y-.02&&!a.support?.y){
           feet.copy(p);feet.y+=.37
           end.copy(projected);end.y-=pivot-.37
-          limit=min(limit,motor.cast(feet,end,.33,false))
+          limit=min(limit,cast(feet,end,.33,false))
         }
         if(limit<distance){
           const bottom=projected.y
@@ -504,7 +549,7 @@ export function createLens(camera,motor,ctx={}){
           if(a.mode==='air'&&v.y< -6&&forward< -.6*v.y&&length>5&&projected.y>bottom+.12){
             feet.copy(projected);feet.y-=pivot-.37
             end.copy(feet);end.y=bottom-pivot+.37
-            projected.y-=motor.cast(feet,end,.31,false)
+            projected.y-=cast(feet,end,.31,false)
           }
         }
       }
@@ -513,13 +558,13 @@ export function createLens(camera,motor,ctx={}){
     // A solid wall rises up into a pressure zone below about three metres.
     // Try an arc across its eaves before retracting into a close-up.
     const horizon=flight*.25+(1-flight)*.325
-    const direct=test(chest,yaw,sight)
+    const direct=test(chest,drawYaw,sight)
     // Passing traffic can cross a stationary view. Look slightly less
     // far ahead for it because the vehicle can turn at the corner.
     const moving=!instant&&(speed>.2||abs(momentum)>.11||p.y< -11)
     const traffic=horizon*.84
-    const next=moving?test(project(.5*horizon),yaw+momentum*.5*horizon,sight,.169,traffic*.5):direct
-    const far=moving?test(project(horizon),yaw+momentum*horizon,sight,.169,traffic):direct
+    const next=moving?test(project(.5*horizon),drawYaw+momentum*.5*horizon,sight,.169,traffic*.5):direct
+    const far=moving?test(project(horizon),drawYaw+momentum*horizon,sight,.169,traffic):direct
     let target=sight
     // A parked car needs a little more room to release the boom than
     // to raise it. Otherwise the eye can drop and have to retract again
@@ -562,18 +607,18 @@ export function createLens(camera,motor,ctx={}){
       }
       return range<1.52?best:sight
     }
-    const slope=clear(chest,yaw,direct)
+    const slope=clear(chest,drawYaw,direct)
     target=slope
     // A low ledge can pass under the sprung pivot as the runner
     // approaches. Ease over it before it masks the jacket.
     if(a.mode==='ground'&&planar<5&&arm<3){
       focus.copy(p);focus.y+=1.1
-      const low=test(focus,yaw,sight,.089)
-      if(low<1.12)target=max(target,min(.77,clear(focus,yaw,low)))
+      const low=test(focus,drawYaw,sight,.089)
+      if(low<1.12)target=max(target,min(.77,clear(focus,drawYaw,low)))
     }
     if(moving){
-      target=max(target,clear(project(horizon*.5),yaw+momentum*horizon*.5,next,traffic*.5)-.048,
-        clear(project(horizon),yaw+momentum*horizon,far,traffic)-.29)
+      target=max(target,clear(project(horizon*.5),drawYaw+momentum*horizon*.5,next,traffic*.5)-.048,
+        clear(project(horizon),drawYaw+momentum*horizon,far,traffic)-.29)
     }
     let edge=Infinity,near=Infinity
     // A planted foot can start down a steep roof while the shoulder
@@ -598,9 +643,9 @@ export function createLens(camera,motor,ctx={}){
         projected.set(p.x+v.x*seconds,p.y+.89+drop,p.z+v.z*seconds)
         feet.copy(p);feet.y+=.89
         const delta=projected.distanceTo(feet)
-        const space=motor.cast(feet,projected,.35,false)
+        const space=cast(feet,projected,.35,false)
         if(space+.001<delta)projected.lerp(feet,1-space/delta)
-        const direction=yaw+momentum*seconds
+        const direction=drawYaw+momentum*seconds
         const low=test(projected,direction,sight,.093,seconds)
         if(low>=min(length,1.51))continue
         const gain=test(projected,direction,1.12,.11,seconds)-low
@@ -614,7 +659,7 @@ export function createLens(camera,motor,ctx={}){
     // On foot the requested angle can still see past a low crossbeam.
     // Don't lift a clear sight line into a predicted obstruction.
     const passing=a.mode==='ground'&&direct>=length-.001&&target>sight
-    if((under||passing)&&sight>.85&&test(chest,yaw,Math.PI*.5)<1.45)target=sight
+    if((under||passing)&&sight>.85&&test(chest,drawYaw,Math.PI*.5)<1.45)target=sight
     // As the body passes a storefront awning, keep the eye from
     // rising onto the canvas just before the runner drops under it.
     const canopy=v.y<0&&a.mode==='air'?smoothstep(p.distanceTo(motor.position),.05,.8):0
@@ -642,7 +687,7 @@ export function createLens(camera,motor,ctx={}){
       for(let i=1;i<=11;i++){
         const seconds=i*span/11
         const dest=project(seconds)
-        const open=test(dest,yaw+momentum*seconds,angle,.237,seconds)
+        const open=test(dest,drawYaw+momentum*seconds,angle,.237,seconds)
         if(i<=2||i===3&&a.mode==='jump'&&v.y>12)near=min(near,open)
         if(open>=length)continue
         // The body can reach a wall before the predicted turn finishes.
@@ -663,13 +708,13 @@ export function createLens(camera,motor,ctx={}){
     const brick=a.ironwork ? a.wall : a.ironCast
     if(brick){
       end.copy(chest).addScaledVector(brick,length+.92)
-      anticipate=min(anticipate,motor.cast(chest,end,.22,false)-.72)
+      anticipate=min(anticipate,cast(chest,end,.22,false)-.72)
     }
     // The spacing of the probes can straddle a thin cable at speed.
     // Keep one tick of overlap so the arm needn't stop and start.
     const predicted=instant?anticipate:min(anticipate,previousProbe)
     previousProbe=anticipate
-    const safe=test(chest,yaw,angle)
+    const safe=test(chest,drawYaw,angle)
     const total=boom.length()
     // Reserve the tightest close-up for a confirmed contact.
     const limit=max(.03,min(max(1.55,predicted),safe+.001<total?safe-.018:safe))
@@ -703,14 +748,14 @@ export function createLens(camera,motor,ctx={}){
     // across the image plane, leaving the player's aim completely alone.
     // Check the whole sight line as well as the path of the lens itself.
     function clearView(point){
-      return motor.cast(chest,point,.13)+.001>=chest.distanceTo(point)&&
-        motor.cast(focus,point,.055)+.001>=focus.distanceTo(point)&&
-        motor.cast(located,point,.124)+.001>=located.distanceTo(point)
+      return cast(chest,point,.13)+.001>=chest.distanceTo(point)&&
+        cast(focus,point,.055)+.001>=focus.distanceTo(point)&&
+        cast(located,point,.124)+.001>=located.distanceTo(point)
     }
     function slideEye(){
       focus.copy(p);focus.y+=1.1
       if(arm<=safe+.001&&!nudge.lengthSq()&&
-          motor.cast(focus,goal,.066)+.001>=focus.distanceTo(goal))return true
+          cast(focus,goal,.066)+.001>=focus.distanceTo(goal))return true
       if(clearView(goal))return true
       right.set(cy,0,-sy)
       up.crossVectors(boom,right).normalize()
@@ -753,7 +798,7 @@ export function createLens(camera,motor,ctx={}){
       nudge.set(0,0,0)
       goal.copy(chest).addScaledVector(boom,arm/total)
       const gap=located.distanceTo(goal)
-      const clearance=motor.cast(located,goal,.14)
+      const clearance=cast(located,goal,.14)
       if(clearance+.001<gap){
         // A corner can sweep through the sight line long before it reaches
         // the camera. Walk the available axes of its face. This leaves the
@@ -762,14 +807,14 @@ export function createLens(camera,motor,ctx={}){
         prior.copy(boom).multiplyScalar(1/total)
         track.subVectors(chest,stop)
         corner.copy(stop).addScaledVector(prior,-min(max(0,-track.dot(prior)),.43))
-        const step=motor.cast(stop,corner,.134)
+        const step=cast(stop,corner,.134)
         stop.addScaledVector(prior,-step)
         for(const k of ['y','x','z']){
           corner.copy(stop)
           corner[k]=goal[k]
           let d=corner[k]-stop[k]
           if(abs(d)<.001)continue
-          const n=motor.cast(stop,corner,.131)
+          const n=cast(stop,corner,.131)
           stop[k]+=Math.sign(d)*max(0,n-.001)
         }
         track.subVectors(stop,chest)
@@ -777,7 +822,7 @@ export function createLens(camera,motor,ctx={}){
         perp.copy(track).addScaledVector(prior,-depth)
         const offset=perp.length()
         const target=min(.14*max(.8,depth),.79)
-        if(depth>.12&&offset<target && motor.cast(chest,stop,.07)>track.length()-.09){
+        if(depth>.12&&offset<target && cast(chest,stop,.07)>track.length()-.09){
           arm=depth
           goal.copy(stop)
         }else{
@@ -791,12 +836,12 @@ export function createLens(camera,motor,ctx={}){
       focus.copy(p);focus.y+=1.1
       track.subVectors(focus,chest)
       corner.copy(goal).addScaledVector(track,1.-smoothstep(arm,.42,1.25))
-      if(motor.cast(goal,corner,.116)+.001>=goal.distanceTo(corner))goal.copy(corner)
+      if(cast(goal,corner,.116)+.001>=goal.distanceTo(corner))goal.copy(corner)
     }
     clearancePass.place(p,goal,sy,cy,angle,length,arm,dt,surface,reframe,abs(rotating)<.01&&pitchRest>dt)
     const push=clamp(arm/max(.01,total),0,1)
     camera.position.copy(goal)
-    camera.position.y=max(surface,camera.position.y)
+    camera.position.y=max(surface,street(goal.x,goal.z)+.14,camera.position.y)
     let aim=0
     if(!instant&&aerial&&arm<3&&angle>.34){
       // Under a fire escape the boom may be looking down from a low
@@ -812,7 +857,7 @@ export function createLens(camera,motor,ctx={}){
     const reserve=4.35*dt
     reframe+=clamp(delta*dt,min(0,change-reserve),max(0,change+reserve))
     if(reframe<.0001)reframe=0
-    camera.rotation.set(-angle+reframe,yaw,roll,'YXZ')
+    camera.rotation.set(-angle+reframe,drawYaw,roll,'YXZ')
     const widen=smoothstep(1-push,.12,.88)*18
     const portraitLens=(1-smoothstep(zoom,1.16,2.97))*(1.-flight)*(1.-portrait)
     const framing=44+15*portrait+flight*7.4+quick*7.2+widen+11.3*rush+1.8*load-7.5*portraitLens+3.3*sprint

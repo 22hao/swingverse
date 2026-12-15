@@ -1134,6 +1134,10 @@ async function quiet(){
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   await page.keyboard.press('Space')
   await game.leave()
+  // The race's news reaches the attempt tracker as the game paints a frame,
+  // as it would for a player, and only while the page is on show: let one
+  // through before the page goes out of sight.
+  await game.frames(2)
   await game.rest(5)
   assert.equal(calls.filter(c=>c.method==='POST').length,0)
   assert.equal(attempted.length,0,'An attempt record sent during the run')
