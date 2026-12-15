@@ -596,7 +596,7 @@ export function racePanel({host,board,view,device,outfits}) {
   function navigate(step) {
     if (performance.now()-opened < 450) return
     const focus = document.activeElement
-    const visible = [...host.querySelectorAll('button,input:not([tabindex="-1"]),.list')].filter(b=>b.offsetParent && !b.disabled)
+    const visible = [...host.querySelectorAll('button,input:not([tabindex="-1"]),.list,a[data-pad]')].filter(b=>b.offsetParent && !b.disabled)
     if (focus === field || focus === renameField) {
       if (Math.abs(step) === 2) return spin(focus,step < 0 ? 1 : -1)
       if (step === 1 && caret < Math.min(longest-1,focus.value.length)) {

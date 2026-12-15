@@ -121,6 +121,8 @@ const style = `
 /* The city list open (live.js): the card steps aside until it closes. */
 .ink-route .hint > * {transition:opacity .25s}
 body:has(.ink-city.open) .ink-route .hint > * {opacity:0}
+/* Paused, the map and the clock stay, and these give way to the card. */
+body:has(.ink-controls dialog[open]) .ink-route :is(.hint,.tip) {visibility:hidden}
 @media(prefers-reduced-motion:reduce){
   .ink-route .hint {animation:none}
   .ink-route .hint.fading[hidden] {display:none!important}

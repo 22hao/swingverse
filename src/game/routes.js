@@ -213,7 +213,7 @@ export function createRoutes(ctx) {
       if (ring.kind === 'column' || ring.kind === 'low') ring.point.y = Math.min(ring.top-2,Math.max(ring.ground+2,p.y+1))
   }
 
-  function draw(camera,{paused,hide:hidden}={}) {
+  function draw(camera,{hide:hidden}={}) {
     if (hidden) {
       trail?.hide()
       panel?.hide()
@@ -222,7 +222,8 @@ export function createRoutes(ctx) {
     trail ??= course[0].kind === 'sphere' ? spheres(ctx) : columns(ctx)
     panel ??= hud(blocks,water,north)
     trail.draw(camera,run)
-    if (paused) return panel.hide()
+    // Paused, the map and the clock stay where they were under the card;
+    // the title card and the pointer give way to it (routes/hud.js).
     panel.draw(camera,run)
   }
 

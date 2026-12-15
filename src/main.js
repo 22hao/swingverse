@@ -23,7 +23,7 @@ import {closet} from './game/closet.js'
 import {webs,swatch} from './game/fiber/webs.js'
 import {racePanel} from './game/routes/panel.js'
 import {island,remember} from './map.js'
-import {livePill,citySwitch} from './game/live.js'
+import {livePill,citySwitch,hold} from './game/live.js'
 
 const canvas=document.getElementById('scene')
 const screen=document.getElementById('dawn')
@@ -432,6 +432,9 @@ async function start(){
     }
   }else{
     screen.classList.add('ready')
+    // "Made with RenderBoy" reads in full through loading, then folds to
+    // its logo as the count of players does (game/live.js).
+    setTimeout(()=>document.getElementById('made-with')?.classList.add('folded'),hold)
     realtime(ctx,game,wardrobe)
     gfx.ready()
   }

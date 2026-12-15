@@ -317,7 +317,9 @@ async function trial(page){
   }
   assert.notEqual(await page.locator('.ink-route time').textContent(),'0:00.00')
   await pause(page)
-  await page.locator('.ink-route').waitFor({state:'hidden'})
+  // Paused, the map and the clock stay under the card.
+  assert(await page.locator('.ink-route .watch').isVisible(),'The clock went with the pause')
+  assert(await page.locator('.ink-route canvas').isVisible(),'The map went with the pause')
   assert.equal(await option(page,'board').locator('kbd').textContent(),'Tab')
   assert.equal(await option(page,'reset').locator('span').textContent(),'Restart')
   // During a run R restarts it: back on the tower, the clock waiting for the ring.
@@ -470,11 +472,16 @@ async function visit(touch){
     assert.equal(await page.locator('#dawn-title').textContent(),'swingverse')
     assert.equal(await page.locator('#dawn').getAttribute('data-type'),'ready')
     assert.equal(await page.locator('#poster,#open-full').count(),0,'Poster or full-game link shown outside a frame')
-    assert.equal(await page.locator('a[href]:not(.credit a),img,.mark,.logo,.watermark').count(),0)
-    // The only links: the author's line in the pause menu and the race card,
-    // with the game's source beside it.
+    assert.equal(await page.locator('a[href]:not(.credit a,.renderboy),img,.mark,.watermark').count(),0)
+    assert.equal(await page.locator('svg.logo:not(.renderboy svg)').count(),0)
+    // "Made with RenderBoy" in the corner and on the pause menu and race
+    // card, each leaving for its page in a tab of its own, and the game's
+    // source beside it on the cards.
+    for(const [href,target,rel,text] of await page.locator('a.renderboy').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel,a.textContent])))
+      assert.deepEqual([href,target,rel,text],['https://renderboy.dev/?ref=swingverse','_blank','noopener','Made with RenderBoy'])
+    assert.equal(await page.locator('#made-with').count(),1)
     assert.deepEqual(await page.locator('.credit a').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel,a.textContent])),
-      [0,1].flatMap(()=>[['https://x.com/earthtojake','_blank','noopener','Made by @earthtojake'],
+      [0,1].flatMap(()=>[['https://renderboy.dev/?ref=swingverse','_blank','noopener','Made with RenderBoy'],
         ['https://github.com/earthtojake/swingverse','_blank','noopener','Code on GitHub']]))
     assert.doesNotMatch(await page.locator('body').innerText(),/\bundefined\b|\bNaN\b/)
     await page.locator('.ink-controls.'+(touch?'touch':'keys')).waitFor()

@@ -127,16 +127,20 @@ test('the menu lists no controls: they are on the strip at the start',()=>{
   assert.doesNotMatch(css,/\.ink-controls \.(guide|extra|more)\b/)
 })
 
-test('the credit ends the card: the author, and the game\'s source beside it',()=>{
+test('the credit ends the card: Made with RenderBoy, and the game\'s source beside it',()=>{
   const line = html.slice(html.indexOf('class="credit"'))
-  const links = [...line.matchAll(/<a ([^>]*)>([^<]+)<\/a>/g)].map(([,attrs,text])=>[attrs.match(/href="([^"]+)"/)[1],text,attrs])
+  const links = [...line.matchAll(/<a ([^>]*)>(.*?)<\/a>/g)].map(([,attrs,inner])=>[attrs.match(/href="([^"]+)"/)[1],inner.replace(/<[^>]+>/g,''),attrs])
   assert.deepEqual(links.map(([href,text])=>[href,text]),
-    [['https://x.com/earthtojake','Made by @earthtojake'],['https://github.com/earthtojake/swingverse','Code on GitHub']])
+    [['https://renderboy.dev/?ref=swingverse','Made with RenderBoy'],['https://github.com/earthtojake/swingverse','Code on GitHub']])
   // Each opens apart from the game, without a hold on it.
   for (const [,,attrs] of links) assert.match(attrs,/target="_blank" rel="noopener"/)
   // The mark between them is not read out.
   assert.match(line,/<span class="dot" aria-hidden="true">·<\/span>/)
-  // One line that wraps whole, and a finger's reach above and below each link.
-  assert.match(css,/\.ink-controls \.credit \{[^}]*display:flex;flex-wrap:wrap/)
-  assert.match(css,/\.ink-controls \.credit a \{[^}]*margin:-8px 0;padding:12px 8px/)
+  // A line each, stacked, at a size to read and a reach to tap; side by
+  // side, with no mark between, where the screen is short.
+  assert.match(css,/\.ink-controls \.credit \{[^}]*display:flex;flex-direction:column/)
+  assert.match(css,/\.ink-controls \.credit \{[^}]*font-size:16px/)
+  assert.match(css,/\.ink-controls \.credit a \{[^}]*padding:9px 10px/)
+  assert.match(css,/\.ink-controls \.credit \.dot \{display:none\}/)
+  assert.match(css,/  \.ink-controls \.credit \{flex-direction:row;gap:14px;margin-top:4px\}/)
 })
