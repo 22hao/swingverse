@@ -1,5 +1,6 @@
 import { StaticDrawUsage } from 'three'
 import { ensureBounds } from './bounds.js'
+import { isKept } from './keep.js'
 
 // These byte fields are painted once. Traffic, skeletons and pedestrians
 // keep their pose textures on the CPU and update them during play.
@@ -18,7 +19,7 @@ function afterUpload(texture) {
 }
 
 function discardArray() {
-  if (this.version === 0 && this.usage === StaticDrawUsage) this.array = null
+  if (this.version === 0 && this.usage === StaticDrawUsage && !isKept(this)) this.array = null
 }
 
 function staticBatch(mesh, shared) {
@@ -40,7 +41,7 @@ function staticBatch(mesh, shared) {
   }
   if (uv) attributes.push(uv)
   if (attributes.some(a => a.usage !== StaticDrawUsage || a.version || a.isInterleavedBufferAttribute ||
-      a.isInstancedBufferAttribute || shared.has(a) || Object.hasOwn(a, 'onUploadCallback'))) return
+      a.isInstancedBufferAttribute || shared.has(a) || Object.hasOwn(a, 'onUploadCallback') || isKept(a))) return
   // The renderer may request the sort centre after it has uploaded a mesh.
   ensureBounds(g)
   for (const a of attributes) a.onUpload(discardArray)
@@ -49,11 +50,13 @@ function staticBatch(mesh, shared) {
 
 // Register before the shadow bake, then separately for the new actor root.
 // Each source stays alive until its own first upload, including hidden LODs.
-// Editable atlases and meshes must set userData.dynamic or use DynamicDrawUsage.
+// Editable atlases and meshes must set userData.dynamic or use DynamicDrawUsage,
+// or keep their buffers (render/keep.js).
 // The scene has one renderer. Context loss requires rebuilding it on reload.
 // Returns the meshes whose vertex sources are now dropped on upload. With
-// textures: false, atlases wait for a later call.
-export function release(ctx, root = ctx.scene, {textures = true} = {}) {
+// textures: false, atlases wait for a later call; with meshes: false, only
+// the atlases are let go.
+export function release(ctx, root = ctx.scene, {textures = true, meshes: vertices = true} = {}) {
   const images = new Map(), meshes = [], seen = new Set(), shared = new Set()
   function register(texture, key) {
     if (!texture?.isTexture || texture.isRenderTargetTexture || texture.isDepthTexture) return
@@ -84,5 +87,5 @@ export function release(ctx, root = ctx.scene, {textures = true} = {}) {
     }
   })
   for (const texture of images.values()) if (texture) afterUpload(texture)
-  return meshes.filter(mesh => staticBatch(mesh, shared))
+  return vertices ? meshes.filter(mesh => staticBatch(mesh, shared)) : []
 }

@@ -430,7 +430,7 @@ test('the Worker recounts on its schedule, and does nothing without a database',
   assert.equal(await Promise.all(work).then(r=>r[0]),null)
 })
 
-test('the leaderboard\'s top line: every player, only when the server says',()=>{
+test('the leaderboard\'s top line: every player, in either city, only when the server says',()=>{
   assert.equal(everyone(107344),'107,344 total players')
   assert.equal(everyone(1234567),'1,234,567 total players')
   assert.equal(everyone(2),'2 total players')
@@ -831,18 +831,20 @@ test('the game shows the all-time board',async()=>{
   assert.equal(data.boards.all.rows[0].name,'Rook')
 })
 
-test('the leaderboard opens with the total over its tabs, and the results card gives the rank alone',async()=>{
+test('the leaderboard opens with the total over the city tabs, and the results card gives the rank alone',async()=>{
   const {readFileSync}=await import('node:fs')
   const panel=readFileSync(new URL('../src/game/routes/panel.js',import.meta.url),'utf8')
   const css=readFileSync(new URL('../src/game/routes/race.css',import.meta.url),'utf8')
-  // The total sits under the board's header, before the tabs and the board's
-  // own line, apart from both.
+  // The total sits under the board's header, before the city tabs, the
+  // board's tabs and its own line, apart from all of them.
   const board=panel.slice(panel.indexOf('<section class="board"'))
   const at=what=>board.indexOf(what)
   assert(at('</header>')<at('<p class="everyone" hidden></p>'))
-  assert(at('<p class="everyone" hidden></p>')<at("${tabs('full')}"))
-  assert(at("${tabs('full')}")<at('<div class="count" hidden></div>'))
-  assert.match(panel,/all\.textContent = everyone\(data\?\.players\)/)
+  assert(at('<p class="everyone" hidden></p>')<at('${places}'))
+  assert(at('${places}')<at("${tabs('full')}"))
+  assert(at("${tabs('full')}")<at('<span class="count" hidden></span>'))
+  // One count for the game: the players, whichever city's board told it.
+  assert.match(panel,/all\.textContent = everyone\(Number\.isSafeInteger\(data\?\.players\) \? data\.players : d\?\.players\)/)
   // Nothing beside the rank: no "Out of", in the markup, the code or the style.
   const results=panel.slice(panel.indexOf('<section class="results"'),panel.indexOf('<section class="board"'))
   assert.match(results,/<div class="standing" role="status"><span class="place"><\/span><span class="versus"><\/span><\/div>/)

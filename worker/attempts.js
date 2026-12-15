@@ -5,7 +5,7 @@
 // so attempts join to their play session. There are no positions, inputs or
 // network addresses here, and no read endpoint.
 import {digest} from './activity.js'
-import {version,rings,fastest} from '../src/game/routes/course.js'
+import {courses} from './courses.js'
 import {lookIn} from '../src/game/look.js'
 
 const uuid=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
@@ -27,12 +27,15 @@ export function valid(p){
   if(!look||Object.keys(p).length!==keys.length+(look.person?3:0)||!keys.every(k=>k in p))return false
   if(p.version!==1||![p.attempt,p.session,p.player].every(validID)||
      new Set([p.attempt,p.session,p.player]).size!==3||
-     !within(p.revision,1000)||!p.revision||p.course!==version||
+     !within(p.revision,1000)||!p.revision||!courses.has(p.course)||
      typeof p.physics!=='string'||!/^\d{1,3}(\.\d{1,3}){0,3}$/.test(p.physics)||
      !['keyboard','touch','gamepad'].includes(p.input)||!within(p.assist,1)||!['low','high'].includes(p.tier)||
      !within(p.number,10000)||!p.number||!within(p.veteran,1)||!ends.includes(p.end)||
      !within(p.breaks,1000)||!within(p.missed,10000)||!within(p.elapsed_cs,longest)||
-     !Array.isArray(p.splits)||p.splits.length>rings.length)return false
+     !Array.isArray(p.splits))return false
+  // The splits of the city's own course.
+  const {rings,fastest}=courses.get(p.course)
+  if(p.splits.length>rings.length)return false
   // Each checkpoint in order, no faster than the course allows.
   let last=0
   for(let i=0;i<p.splits.length;i++){

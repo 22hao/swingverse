@@ -16,6 +16,9 @@
 .ink-controls .race .offer {min-height:40px;padding:0 12px;color:var(--sheet);background:var(--ink);
   font:italic 800 18px/1 'Barlow Condensed',sans-serif;text-transform:uppercase}
 .ink-controls .race header {margin:0;padding-bottom:13px}
+/* The city and its course, under the card's title. */
+.ink-controls .race h2 .where {display:block;margin-top:5px;font:italic 800 16px/1 'Barlow Condensed',sans-serif;
+  letter-spacing:.02em;text-transform:uppercase;color:#73444b;white-space:nowrap}
 .ink-controls .race time,.ink-controls .race .time,.ink-controls .race .rank,.ink-controls .race .place {font-variant-numeric:tabular-nums}
 .ink-controls .race svg {width:18px;height:18px}
 .ink-controls .race button {min-height:44px}
@@ -179,10 +182,13 @@
 }
 .ink-controls .race .list:focus-visible,.ink-controls.controller .race .list:focus {outline:2px solid var(--pop);outline-offset:2px}
 .ink-controls .race .list li:first-child {border-top:0}
-/* How many have played, at the top above any tabs. */
+/* How many have played, in either city, at the top above the city tabs. */
 .ink-controls .race .everyone {margin:-2px 0 0;font:italic 800 18px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:var(--ink);font-variant-numeric:tabular-nums}
-/* How many names the board holds, above its rows. */
-.ink-controls .race .count {margin-top:-4px;font:italic 800 16px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:#73444b;font-variant-numeric:tabular-nums}
+/* The course, and how many names the board holds, above its rows. */
+.ink-controls .race .over {display:flex;gap:.45em;margin-top:-4px;font:italic 800 16px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:#73444b}
+.ink-controls .race .over:has(.course:empty):has(.count[hidden]) {display:none}
+.ink-controls .race .course:not(:empty)+.count:not([hidden])::before {content:'·';margin-right:.45em}
+.ink-controls .race .count {font:italic 800 16px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:#73444b;font-variant-numeric:tabular-nums}
 .ink-controls .race .state {padding:18px 6px;text-align:center;color:#73444b}
 .ink-controls .race .state:empty {display:none}
 .ink-controls .race .mine {display:grid;gap:3px}
@@ -288,7 +294,15 @@
   .ink-controls .race footer button {min-height:40px}
   .ink-controls .race button {min-height:32px}
   .ink-controls .race .list {min-height:40px}
-  .ink-controls .race section.board:not([hidden]) {gap:6px}
+  /* The leaderboard: the total, the city tabs, the course line and the
+     rows close up, so the name and Change fit under them. */
+  .ink-controls .race section.board:not([hidden]) {gap:4px}
+  .ink-controls .race .everyone {margin:0;font-size:15px}
+  .ink-controls .race .tabs button {min-height:28px;height:28px;font-size:17px}
+  .ink-controls .race :is(.over,.count) {margin-top:0;font-size:14px}
+  .ink-controls .race .list {min-height:22px}
+  .ink-controls .race .list li {padding:3px 6px}
+  .ink-controls .race .board>header {padding-bottom:4px;margin-bottom:0}
 }
 /* With Get Updates under the card, short frames give way in this order:
    the rows around the player (to three, then none), the small line under

@@ -12,8 +12,8 @@ import {haptics} from './game/input/haptics.js'
 import {study} from './study.js'
 import {playStats} from './game/stats.js'
 import {raceAttempts} from './game/attempts.js'
+import {course as chosen} from './game/routes/chosen.js'
 import {lookOf} from './game/look.js'
-import {version as course,physics} from './game/routes/course.js'
 import {perf} from './perf.js'
 import {graphics} from './graphics.js'
 import {vitals} from './vitals.js'
@@ -22,7 +22,8 @@ import {savedBest} from './game/routes.js'
 import {closet} from './game/closet.js'
 import {webs,swatch} from './game/fiber/webs.js'
 import {racePanel} from './game/routes/panel.js'
-import {livePill} from './game/live.js'
+import {island,remember} from './map.js'
+import {livePill,citySwitch} from './game/live.js'
 
 const canvas=document.getElementById('scene')
 const screen=document.getElementById('dawn')
@@ -35,7 +36,8 @@ const proof=__CAPTURE__&&params.has('proof')
 const live=proof&&params.has('live')
 let lost=false
 const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
-const gfx=graphics(params,proof),{low,quality}=gfx
+// In Manhattan a phone's High stays within the light tier's pixels and samples.
+const gfx=graphics(params,proof,{capPhoneHigh:island}),{low,quality}=gfx
 const report=proof?null:vitals()
 
 function progress(value){
@@ -99,7 +101,7 @@ function realtime(ctx,game,wardrobe){
   const stats=playStats(looking)
   const {state,race}=game
   // One record per race attempt, beside the play counts and under their switch.
-  const attempts=raceAttempts(stats,race,()=>({course,physics,input:ui.device,
+  const attempts=raceAttempts(stats,race,()=>({course:chosen.version,physics:chosen.physics,input:ui.device,
     assist:assist.on&&ui.device==='touch',tier:low?'low':'high',veteran:!!savedBest()}),looking)
   // A finished run goes on the board from its results card.
   const board=leaderboard()
@@ -191,6 +193,9 @@ function realtime(ctx,game,wardrobe){
     if(!board.available)await board.retry()
     if(board.available&&!panel.showing)actions.leaderboard()
   }})
+  // Which city, and the way to the other. This one is the player's last.
+  const switcher=citySwitch()
+  if(!proof)remember()
 
   let prev=performance.now(),lastStep=prev,pending=0,refresh=false,resize=false,moved=false
   const pace=gfx.pace(ctx.renderer,()=>{resize=true})
@@ -303,6 +308,7 @@ function realtime(ctx,game,wardrobe){
     const drawing=perf.now()
     game.render(n*beat,ui.hide)
     playing.show(!state.paused&&!ui.hide)
+    switcher.show(!state.paused&&!ui.hide)
     frame.render=perf.now()-drawing
     if(n){
       // The governor sees the wall time between drawn frames and how much
@@ -351,7 +357,9 @@ async function start(){
   progress(built+downloaded)
   mark=perf.span('stage',mark)
   await checkpoint()
-  await city(ctx,async n=>{
+  // The island is its own module, loaded only when chosen.
+  const build=island?(await import('./island/index.js')).island:city
+  await build(ctx,async n=>{
     built=.06+n*.60
     progress(built+downloaded)
     // The last checkpoint precedes source release and the shadow bake.
@@ -415,6 +423,7 @@ async function start(){
   }else{
     screen.classList.add('ready')
     realtime(ctx,game,wardrobe)
+    gfx.ready()
   }
 }
 

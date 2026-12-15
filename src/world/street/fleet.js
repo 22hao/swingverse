@@ -28,7 +28,7 @@ function respray(car,lead,beside) {
     car.paint=enamelAccent[(car.id*5+3*j)%enamelAccent.length]
   }
 }
-function separate(car,lead,beside) {
+export function separate(car,lead,beside) {
   const a=lead?.type,b=beside?.type
   const type=car.type
   if((type===a || type===b) && (type==='sedan'||type==='wagon'||type==='taxi')) {
@@ -41,7 +41,7 @@ function separate(car,lead,beside) {
   }
   respray(car,lead,beside)
 }
-const enamel = (type,r) => {
+export const enamel = (type,r) => {
   if (type === 'bus') return choose([0xeee2ca,0xd8d8e2,0xdedbd2],r)
   if (type === 'taxi') return choose([0xffae1a,0xf8bf23,0xec941c,0xfbc52f],r)
   if (type === 'van') return choose([0xd4c6bb,0xf4e4c5,0xb2bfcd,0x436879,0x9a3a45],r)
@@ -54,7 +54,7 @@ const dimensions = {
 // Reserve the full curve of the bus nose in traffic. The rider's support
 // ends a little sooner, just where the roof rolls into the windscreen.
 const envelope={...dimensions,bus:[2.42,3.13,11]}
-const halfLength=type=>envelope[type][2]/2
+export const halfLength=type=>envelope[type][2]/2
 // Hood height, cabin width and length, and the roof's offset from the
 // axles' midpoint. Parked vehicles can be climbed from the sidewalk.
 const cabins = {
@@ -169,38 +169,42 @@ function uptown(x,d,lane,crossings) {
 
 // With one queue assigned to each block there is no need to step a
 // simulation. The same timestamp always gives the same poses, even on seek.
+// The queues of a path's blocks first..end: a queue of one to four cars a
+// block, a bus every fourth block on a bus line.
+export function convoys(r,cars,path,busLine,first,end,light=false,sparse=false) {
+  const {near}=path
+  for (let n=first;n<end;n++) {
+    const count = sparse ? 1 : light && !near ? choose([1,1,2,2,2],r)
+      : near ? choose([2,2,3,3,3,4,4],r) : choose([1,2,2,3],r)
+    const bus = busLine && mod(n-path.pad,4)===(path.side?3:1)
+    const group={path,n,line:[],delay:.08+r()*1.24,
+      pace:7.41+.17*Math.sin(cars.length*1.218+path.stops[path.pad+1][1])-(bus?.11:0)}
+    path.groups.push(group)
+    let tail=.6+r()*.6
+    for (let i=0;i<count;i++) {
+      const type=bus && i===0 ? 'bus' :
+        choose(['sedan','taxi','sedan','wagon','van','taxi','sedan','wagon','sedan'],r)
+      const half=halfLength(type), offset=tail+half
+      if (offset+half>29.5) break
+      const car={type,paint:enamel(type,r),offset,id:cars.length,near,curve:path.curvature??0,
+        lag:.041*offset+.09*Math.sin(cars.length*3.39)}
+      // The short delivery trucks take the roomier van slots. Keep a
+      // little more clearance to the windscreen of the car behind.
+      if(type==='van' && i===0 && (path.side||path.turn>0||path.curvature<-.1) && (cars.length*11)%19<11) {
+        car.type='truck'
+        car.paint=haulColors[(cars.length*37)%haulColors.length]
+      }
+      cars.push(car);group.line.push(car)
+      tail=offset+half+1.35+r()*1.24
+    }
+  }
+}
+
 export function traffic(borough=false) {
   const {avenues,crossings}=grid(borough)
   const r=rng(72641), paths=[], cars=[]
   const xPad=(avenues.length-10)/2, zPad=crossings.length-10
-  function route(path,busLine,first,end,light=false,sparse=false) {
-    const {near}=path
-    for (let n=first;n<end;n++) {
-      const count = sparse ? 1 : light && !near ? choose([1,1,2,2,2],r)
-        : near ? choose([2,2,3,3,3,4,4],r) : choose([1,2,2,3],r)
-      const bus = busLine && mod(n-path.pad,4)===(path.side?3:1)
-      const group={path,n,line:[],delay:.08+r()*1.24,
-        pace:7.41+.17*Math.sin(cars.length*1.218+path.stops[path.pad+1][1])-(bus?.11:0)}
-      path.groups.push(group)
-      let tail=.6+r()*.6
-      for (let i=0;i<count;i++) {
-        const type=bus && i===0 ? 'bus' :
-          choose(['sedan','taxi','sedan','wagon','van','taxi','sedan','wagon','sedan'],r)
-        const half=halfLength(type), offset=tail+half
-        if (offset+half>29.5) break
-        const car={type,paint:enamel(type,r),offset,id:cars.length,near,curve:path.curvature??0,
-          lag:.041*offset+.09*Math.sin(cars.length*3.39)}
-        // The short delivery trucks take the roomier van slots. Keep a
-        // little more clearance to the windscreen of the car behind.
-        if(type==='van' && i===0 && (path.side||path.turn>0||path.curvature<-.1) && (cars.length*11)%19<11) {
-          car.type='truck'
-          car.paint=haulColors[(cars.length*37)%haulColors.length]
-        }
-        cars.push(car);group.line.push(car)
-        tail=offset+half+1.35+r()*1.24
-      }
-    }
-  }
+  const route=(...pass)=>convoys(r,cars,...pass)
   // Address the core groups first. Their IDs and liveries stay constant
   // as the avenue pairs continue past the original grid in both directions.
   const extra=[], outer=[], inland=[]
@@ -269,7 +273,13 @@ export function traffic(borough=false) {
       for(let j=0;j<line.length;j++) separate(line[j],line[j-1],parallel?.[j])
     }
   }
-  function positions(out,time,meters,speed,motion,around,radius=120,active) {
+  return {cars,positions:drive(paths)}
+}
+
+// The poses of the queues on these paths at a time: each queue takes a
+// signal cycle a block, from one stop to the next.
+export function drive(paths) {
+  return function positions(out,time,meters,speed,motion,around,radius=120,active) {
     if(active) active.length=0
     const step=Math.floor(time/30), elapsed=time-step*30
     for (const path of paths) {
@@ -322,7 +332,6 @@ export function traffic(borough=false) {
       }
     }
   }
-  return {cars,positions}
 }
 
 // The moving and parked fleet share models. Only the white paint mask gets
@@ -463,7 +472,8 @@ function cityTraffic(borough,island) {
 
 export function fleet(ctx,edges,lights) {
   const island=ctx.crossing ? ctx.islandTraffic : null
-  const {cars,positions}=cityTraffic(ctx.borough,island)
+  // A map with its own streets brings its own traffic in place of the grid's.
+  const {cars,positions,parked:kerbside}=ctx.mapTraffic??cityTraffic(ctx.borough,island)
   const custom=island?.models??{}, sizes={...envelope},profiles={...cabins}
   for(const [type,spec] of Object.entries(custom)){
     sizes[type]=spec.size
@@ -483,7 +493,7 @@ export function fleet(ctx,edges,lights) {
   // loading-dock trucks included, so every other car keeps its number.
   const kerbs=rng(914)
   const areas=parked(ctx,edges.filter(e=>!e.mills),cars,kerbs)
-  if(island?.parked) for(const car of island.parked) {
+  for(const car of island?.parked??kerbside??[]) {
     const {x,z,dx,dz,type}=car,start=cars.length
     cars.push(car)
     areas.add({x,z,start,end:start+1})

@@ -1,8 +1,12 @@
 // The race leaderboard. A board row holds a typed name, a time and a hashed
 // random browser ID. No account, no network address and no path through the
 // city is stored, and nothing arrives here until a player presses Submit.
-import {version,rings,fastest,fastestRun} from '../src/game/routes/course.js'
+import {loop,courses,cities,cityOf,kin} from './courses.js'
 import {check,plain} from '../src/game/routes/names.js'
+
+// Each city's course keeps its own board under its own key. An unknown key
+// is answered with its newer key, or the summit loop's (courses.js).
+const {version}=loop
 
 const uuid=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 const day=86400000
@@ -65,20 +69,20 @@ async function signer(db){
   return async text=>hex(await crypto.subtle.sign('HMAC',key,encoder.encode(text))).slice(0,32)
 }
 
-async function issue(db,now){
+async function issue(db,now,route=version){
   const sign=await signer(db)
   const nonce=hex(crypto.getRandomValues(new Uint8Array(8)))
   const body=now.toString(36)+'.'+nonce
-  return body+'.'+await sign(version+'|'+body)
+  return body+'.'+await sign(route+'|'+body)
 }
 
 // Returns when the ticket was issued and the run it names, or nothing.
-async function begun(db,token){
+async function begun(db,token,route=version){
   if(typeof token!=='string'||token.length>80)return
   const [time,nonce,mark]=token.split('.')
   if(!/^[\da-z]{8,9}$/.test(time||'')||!/^[\da-f]{16}$/.test(nonce||'')||!/^[\da-f]{32}$/.test(mark||''))return
   const sign=await signer(db)
-  const expected=await sign(version+'|'+time+'.'+nonce)
+  const expected=await sign(route+'|'+time+'.'+nonce)
   // Compare every character whatever the first difference.
   let wrong=0
   for(let i=0;i<32;i++)wrong|=expected.charCodeAt(i)^mark.charCodeAt(i)
@@ -91,7 +95,7 @@ async function begun(db,token){
 // the game keeps it, and a slow device's clock falls behind the wall clock,
 // so a long wait on the summit, a slow phone or a run sent long after it
 // ended all pass. Only a run no one could fly is turned away.
-export function plausible(splits){
+export function plausible(splits,{rings,fastest,fastestRun}=loop){
   if(!Array.isArray(splits)||splits.length!==rings.length)return false
   let last=0
   for(let i=0;i<splits.length;i++){
@@ -110,31 +114,32 @@ export function plausible(splits){
 // earliest set first on a tie, under that row's spelling. Each row also
 // carries how many names the whole board holds, counted before the limit.
 const same="lower(replace(replace(replace(name,' ',''),'_',''),'-',''))"
-const board=(db,name,limit=rows)=>db.prepare(`SELECT name,time,at,COUNT(*) OVER () AS total FROM (SELECT name,time_cs AS time,set_at AS at,
+const board=(db,route,name,limit=rows)=>db.prepare(`SELECT name,time,at,COUNT(*) OVER () AS total FROM (SELECT name,time_cs AS time,set_at AS at,
   ${same} AS who,ROW_NUMBER() OVER (PARTITION BY ${same} ORDER BY time_cs,set_at,player_id) AS n
-  FROM race_times WHERE route=? AND board=? AND hidden=0) WHERE n=1 ORDER BY time,at,who LIMIT ?`).bind(version,name,limit).all()
+  FROM race_times WHERE route=? AND board=? AND hidden=0) WHERE n=1 ORDER BY time,at,who LIMIT ?`).bind(route,name,limit).all()
 // The names with a faster time. Count only as far as the board is worth
 // counting on a busy day.
-const ahead=(db,name,time)=>db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM race_times
-  WHERE route=? AND board=? AND hidden=0 AND time_cs<? GROUP BY ${same} LIMIT ?)`).bind(version,name,time,deep).first()
+const ahead=(db,route,name,time)=>db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM race_times
+  WHERE route=? AND board=? AND hidden=0 AND time_cs<? GROUP BY ${same} LIMIT ?)`).bind(route,name,time,deep).first()
 // Where a player's name stands after a run: the name's row is the best of
 // this browser's own row, shown or hidden, and the name's visible rows, and
 // its rank counts the names listed above it, so it is the row's place in
 // the list.
-const stands=(db,name,player,key)=>db.prepare(`WITH best AS (SELECT time_cs AS t,set_at AS s FROM race_times
+const stands=(db,route,name,player,key)=>db.prepare(`WITH best AS (SELECT time_cs AS t,set_at AS s FROM race_times
   WHERE route=? AND board=? AND (player_id=? OR hidden=0 AND ${same}=?) ORDER BY time_cs,set_at LIMIT 1)
   SELECT t AS time,(SELECT COUNT(*) FROM (SELECT 1 FROM race_times WHERE route=? AND board=? AND hidden=0
     AND ${same}<>? AND (time_cs<t OR time_cs=t AND (set_at<s OR set_at=s AND ${same}<?)) GROUP BY ${same} LIMIT ?)) AS n
-  FROM best`).bind(version,name,player,key,version,name,key,key,deep).first()
+  FROM best`).bind(route,name,player,key,route,name,key,key,deep).first()
 const place=n=>n>=deep?null:n+1
 // Two counts from the play sessions, each browser once whatever its
 // sessions, by the hashed ID it keeps across them: how many browsers have
-// started a race (a session counts its race starts) and how many have
-// played at all, the number at the top of the leaderboard. Counting reads
-// every session, so it runs on a schedule (recount, below), both counts in
-// one pass, and a board read looks up the stored numbers in one query.
-// Nothing stored yet, or a database made before the table, shows the board
-// without them.
+// started a race (a session counts its race starts, whichever course they
+// were on) and how many have played at all, the number at the top of the
+// leaderboard. Each is one count for the whole game, sent with every city's
+// board. Counting reads every session, so it runs on a schedule (recount,
+// below), both counts in one pass, and a board read looks up the stored
+// numbers in one query. Nothing stored yet, or a database made before the
+// table, shows the board without them.
 const whole=n=>Number.isSafeInteger(n)?n:null
 const counts=db=>db.prepare(`SELECT (SELECT value FROM race_stats WHERE key='racers') AS racers,
   (SELECT value FROM race_stats WHERE key='players') AS players`).first()
@@ -151,17 +156,21 @@ export async function recount(db,now=Date.now()){
 
 async function read(request,db,now,cache){
   const url=new URL(request.url)
-  if(url.searchParams.get('route')!==version)return json(400,{error:'version',route:version})
+  // A city's board is asked for by its course's key, or by the city's name
+  // (the other city's tab, from a page that has only its own course).
+  const named=url.searchParams.has('city')?cities.get(url.searchParams.get('city')):null
+  const route=named?named.version:url.searchParams.get('route')
+  if(!courses.has(route))return json(400,{error:'version',route:kin(route)})
   const mine=(url.searchParams.get('mine')||'').split(',').map(Number)
   const asked=url.searchParams.has('mine')
   if(asked&&(mine.length!==2||!mine.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=slowest)))return json(400)
   // The lists are the same for everyone. A few seconds of shared cache
   // keeps a busy day off the database however many people are looking.
   const today=date(now)
-  const key=new Request(url.origin+url.pathname+'?route='+version+'&day='+today)
+  const key=new Request(url.origin+url.pathname+'?route='+route+'&day='+today)
   let lists=await cache?.match(key).then(hit=>hit?.json()).catch(()=>null)
   if(!lists?.day||!lists?.all||!lists?.totals){
-    const [daily,all,stored]=await Promise.all([board(db,today),board(db,'all'),counts(db)])
+    const [daily,all,stored]=await Promise.all([board(db,route,today),board(db,route,'all'),counts(db)])
     const list=r=>r.results.map(({name,time,at})=>({name,time,date:date(at*1000)}))
     lists={day:list(daily),all:list(all),totals:{day:daily.results[0]?.total??0,all:all.results[0]?.total??0},...stored}
     await cache?.put(key,json(200,lists,'public, max-age=10')).catch(()=>{})
@@ -171,10 +180,10 @@ async function read(request,db,now,cache){
   const standing=async(list,name,time)=>{
     if(!time)return null
     if(list.length<rows||time<=list.at(-1).time)return list.filter(r=>r.time<time).length+1
-    return place((await ahead(db,name,time)).n)
+    return place((await ahead(db,route,name,time)).n)
   }
   const [dayRank,allRank]=asked?await Promise.all([standing(lists.day,today,mine[0]),standing(lists.all,'all',mine[1])]):[null,null]
-  return json(200,{route:version,day:today,deep,
+  return json(200,{route,...named?{city:cityOf(named),title:named.title}:{},day:today,deep,
     ...Number.isSafeInteger(lists.racers)?{racers:lists.racers}:{},
     ...Number.isSafeInteger(lists.players)?{players:lists.players}:{},
     boards:{day:{rows:lists.day,rank:dayRank,total:lists.totals.day},all:{rows:lists.all,rank:allRank,total:lists.totals.all}}},
@@ -205,23 +214,24 @@ async function owns(db,player,name){
 const forms=name=>[plain(name),...['i','l'].map(one=>plain(name).replace(/\d/g,d=>d==='1'?one:'o_zeasgtbg'[d]))]
 
 async function submit(p,db,now,limiter){
-  if(p?.route!==version)return json(400,{error:'version',route:version})
+  const course=courses.get(p?.route),route=p?.route
+  if(!course)return json(400,{error:'version',route:kin(route)})
   // A page loaded before runs recorded their physics sends none.
   if(p?.v!==1||typeof p.id!=='string'||!uuid.test(p.id)||
     !['keyboard','touch','gamepad'].includes(p.input)||Object.keys(p).length!==7+('physics' in p))return json(400,{error:'run'})
   const named=check(p.name)
   if(named.error)return json(422,{error:'name',reason:named.error})
-  if(!plausible(p.splits))return json(400,{error:'run'})
+  if(!plausible(p.splits,course))return json(400,{error:'run'})
   // A ticket from another deployment, a restarted test server or two hours
   // ago: the game asks for a new one and sends the run again.
-  const start=await begun(db,p.token)
+  const start=await begun(db,p.token,route)
   if(!start||now<start.at||now-start.at>tokenLife)return json(400,{error:'token'})
   const player=await digest(p.id)
   if(limiter&&!(await limiter.limit({key:player})).success)return json(429,{error:'busy'})
   const today=date(now),time=p.splits.at(-1),seconds=Math.floor(now/1000)
   const [bans,mine,allowed]=await Promise.all([banned(db,player,...forms(named.name)),
     db.prepare(`SELECT board,time_cs,run,hidden,changed_at FROM race_times WHERE route=? AND player_id=? AND board IN (?,'all')`)
-      .bind(version,player,today).all(),
+      .bind(route,player,today).all(),
     !named.reserved||owns(db,player,named.name)])
   const shut=bans.results.some(b=>b.entry===player)
   if(!allowed||bans.results.some(b=>b.entry!==player))return json(422,{error:'name',reason:'blocked'})
@@ -230,7 +240,7 @@ async function submit(p,db,now,limiter){
   if(mine.results.some(r=>r.run===start.run))return json(409,{error:'sent'})
   if(mine.results.some(r=>seconds-r.changed_at<pause))return json(429,{error:'busy'})
   const hidden=+(shut||mine.results.some(r=>r.hidden))
-  const row=name=>[version,name,player,named.name,time,JSON.stringify(p.splits),p.input,start.run,hidden,seconds,seconds]
+  const row=name=>[route,name,player,named.name,time,JSON.stringify(p.splits),p.input,start.run,hidden,seconds,seconds]
   const physics=physicsOf(p)
   try{
     await db.prepare(insert).bind(...row(today),physics,...row('all'),physics).run()
@@ -244,7 +254,7 @@ async function submit(p,db,now,limiter){
   // The best and the rank are the name's, as the board shows it: under a
   // name another browser holds with a better time, that time and its place.
   const key=plain(named.name)
-  const [daily,ever]=await Promise.all([stands(db,today,player,key),stands(db,'all',player,key)])
+  const [daily,ever]=await Promise.all([stands(db,route,today,player,key),stands(db,route,'all',player,key)])
   const best={day:daily?.time??Math.min(time,old[today]?.time_cs??Infinity),all:ever?.time??Math.min(time,old.all?.time_cs??Infinity)}
   return json(200,{name:named.name,day:today,best,rank:{day:place(daily?.n??0),all:place(ever?.n??0)}})
 }
@@ -266,8 +276,11 @@ async function rename(p,db,now,limiter){
   return json(200,{name:named.name,rows:result.meta.changes})
 }
 
-// GET  /race/board   the day's and the all-time top times, how many names each holds,
-//                    how many browsers have started a race and how many have played
+// GET  /race/board   the day's and the all-time top times, how many names each holds
+//                    for one city's course (?route=<course key>, or ?city=<name>,
+//                    answered with the city's name and its course's title too),
+//                    and how many browsers have started a race and how many have
+//                    played, in any city
 // POST /race/start   a signed ticket for one run, asked for on Submit
 // POST /race/submit  a finished run and the name to show beside it
 // POST /race/name    a new name for this browser's times
@@ -282,9 +295,9 @@ export async function race(request,env,now=Date.now(),cache=globalThis.caches?.d
     const p=await body(request)
     if(!p)return json(400,{error:'run'})
     if(pathname==='/race/start'){
-      if(p.route!==version)return json(400,{error:'version',route:version})
+      if(!courses.has(p.route))return json(400,{error:'version',route:kin(p.route)})
       if(p.v!==1||Object.keys(p).length!==2)return json(400,{error:'run'})
-      return json(200,{token:await issue(db,now)})
+      return json(200,{token:await issue(db,now,p.route)})
     }
     if(pathname==='/race/submit')return await submit(p,db,now,env.RACE_LIMIT)
     if(pathname==='/race/name')return await rename(p,db,now,env.RACE_LIMIT)

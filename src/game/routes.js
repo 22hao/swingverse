@@ -1,16 +1,15 @@
 import { Vector3 } from 'three'
-import { version, legs, rings as plan, facing, margin, start } from './routes/course.js'
+import { course as chosen } from './routes/chosen.js'
 import { columns } from './routes/columns.js'
 import { spheres } from './routes/spheres.js'
 import { hud } from './routes/hud.js'
 import { footprints } from './routes/minimap.js'
 import { snapshot } from './routes/share.js'
 
-const key = 'rook-race-'+version
-const hintKey = 'rook-race-hint'
-const length = plan.length
 // Leave the course for this long, this far past the next checkpoint, and the run ends.
 const strayTime = 3.5, strayRoom = 170, quietTime = 80, fadeTime = 2.6
+// Seconds of play the title card stays, unless the player moves first.
+export const titleTime = 4.5
 
 function stored(name) {
   try { return localStorage.getItem(name) } catch { return null }
@@ -19,7 +18,9 @@ function store(name,value) {
   try { localStorage.setItem(name,value) } catch { /* Private browsing: this page only. */ }
 }
 
-export function savedBest() {
+// The best splits this browser keeps for the course the page raced, or null.
+// With no key, the course of the city the page builds.
+export function savedBest(key = keyOf(chosen), length = chosen.rings.length) {
   try {
     const splits = JSON.parse(stored(key))
     if (Array.isArray(splits) && splits.length === length &&
@@ -28,7 +29,26 @@ export function savedBest() {
   return null
 }
 
+// A city too big to keep whole (the island) holds only its towers for the
+// map: those near the course, so the map's plan stays small.
+function around(towers=[],plan,start) {
+  const room = 600
+  let x0 = start.x, x1 = start.x, z0 = start.z, z1 = start.z
+  for (const [x,,z] of plan) { x0 = Math.min(x0,x); x1 = Math.max(x1,x); z0 = Math.min(z0,z); z1 = Math.max(z1,z) }
+  return towers.filter(s=>s.x > x0-room && s.x < x1+room && s.z > z0-room && s.z < z1+room)
+}
+
+const keyOf = course => 'rook-race-'+course.version
+
+// A city without a course: free roam only, and nothing drawn.
+const none = () => ({reset(){},roam(){},step(){},draw(){},painted(){},poll(){},roaming:true,state:'idle',
+  active:false,ready:false,mark:0,finished:false,result:null,frame:null,best:null,target:null})
+
 export function createRoutes(ctx) {
+  if (ctx.course === false) return none()
+  const { version, legs, rings:plan, facing, margin, start } = chosen
+  const key = keyOf(chosen)
+  const length = plan.length
   // Each checkpoint's point is what the pointer and the camera look at: a
   // ring's centre, the finish roof, or a column's axis at the player's height.
   const course = plan.map(([x,y,z,r,kind='column',top=Infinity],i)=>{
@@ -38,12 +58,13 @@ export function createRoutes(ctx) {
       span:i ? Math.hypot(x-plan[i-1][0],z-plan[i-1][2]) : Math.hypot(x-start.x,z-start.z)}
   })
   // Free roam after a finish: no course at all until a restart.
-  const run = {course,legs,state:'idle',hint:false,roaming:false}
+  // `hint`: the title card is up, from the page's load.
+  const run = {course,legs,state:'idle',hint:true,roaming:false}
   // The city's footprints for the map, while its shapes are still here,
   // and where its water is.
-  const blocks = footprints(ctx.shapes), water = ctx.waterAt
+  const blocks = footprints(ctx.towers ? around(ctx.towers,plan,start) : ctx.shapes), water = ctx.waterAt
   const last = new Vector3(), onward = {after:null,r:0}
-  let trail, panel, best, moved = false, away = 0, hinted, shown = 0
+  let trail, panel, best, moved = false, away = 0, shown = 0
   let result = null, frame = null, framed = false
   const news = []
 
@@ -142,6 +163,8 @@ export function createRoutes(ctx) {
     const p = motor.position
     run.t = t
     run.motor = motor
+    // The first move of the page's play takes the title card away.
+    if (run.hint && input && (input.x || input.y || input.jump || input.grip || input.dive)) run.hint = false
     if (run.roaming) return last.copy(p)
     if (!moved) {
       last.copy(p)
@@ -149,7 +172,7 @@ export function createRoutes(ctx) {
       // Arriving on the summit, by any way, makes ready a run: the first
       // column lights and the clock waits for you to leave the roof.
       if (onRoof(p)) {
-        best ??= savedBest()
+        best ??= savedBest(key,length)
         clear('ready')
         run.passed = t
       }
@@ -159,8 +182,6 @@ export function createRoutes(ctx) {
     if (run.state === 'ready' && !onRoof(p)) {
       clear('run')
       run.passed = t
-      if (!hinted) store(hintKey,'1')
-      hinted = true
       news.push({type:'start'})
     }
     if (run.state === 'run') {
@@ -202,22 +223,19 @@ export function createRoutes(ctx) {
     panel ??= hud(blocks,water)
     trail.draw(camera,run)
     if (paused) return panel.hide()
-    // One line, once, for a player who has never started a run.
-    hinted ??= !!stored(hintKey)
-    run.hint = !hinted && run.state === 'ready' && shown < 14
     panel.draw(camera,run)
   }
 
   // After each painted frame. Keep the picture of the finish for the share
-  // card, and time the first-visit line while it is up.
+  // card, and time the title card while it is up.
   function painted(dt,canvas) {
     if (run.state === 'done' && !framed && run.t-run.passed > .2) {
       framed = true
       try { frame = snapshot(canvas,frame) } catch { frame = null }
     }
-    if (!run.hint) return
-    shown += dt
-    if (shown >= 14) { hinted = true; store(hintKey,'1') }
+    // The title card: the city's name and the line under it, on every load,
+    // for a few seconds of play or until the first move.
+    if (run.hint && (shown += dt) >= titleTime) run.hint = false
   }
 
   const poll = ()=>news.shift()
@@ -225,6 +243,7 @@ export function createRoutes(ctx) {
   reset()
   return {reset,roam,step,draw,painted,poll,
     get roaming(){return run.roaming},
+    get titled(){return run.hint},
     get state(){return run.state},
     get active(){return run.state === 'run' || run.state === 'done'},
     get ready(){return run.state === 'ready'},
@@ -234,7 +253,7 @@ export function createRoutes(ctx) {
     get finished(){return run.state === 'done'},
     get result(){return result},
     get frame(){return framed ? frame : null},
-    get best(){return best ??= savedBest()},
+    get best(){return best ??= savedBest(key,length)},
     // The point on the next column's axis at the player's height, while a
     // run is on. The same vector every frame; read only.
     get target(){return (run.state === 'run' || run.state === 'ready') && course[run.mark] ? course[run.mark].point : null},

@@ -4,11 +4,11 @@ import {crossingAir,wires as ink} from './bridge/wires.js'
 import {station} from './tram/station.js'
 import {stationPassengers} from './tram/stationPassengers.js'
 import {pylon} from './tram/pylon.js'
-import {car,progress,trams} from './tram/cars.js'
+import {motion} from './tram/cars.js'
 import {cabin} from './tram/cabin.js'
-import {world,chords,wires,cableSolids,diameter,towers,stations,yaw} from './tram/route.js'
+import {route} from './tram/route.js'
 
-function tower(ctx,cord,{s,y},index,terminal){
+function tower(ctx,cord,{s,y},index,terminal,{world,yaw}){
   const [x,,z]=world(0,0,s)
   const turn=yaw+(terminal&&index?Math.PI:0)
   const c=Math.cos(turn),q=Math.sin(turn)
@@ -38,7 +38,7 @@ function tower(ctx,cord,{s,y},index,terminal){
   })
 }
 
-function rails(ctx,cord){
+function rails(ctx,cord,{wires,chords,world,diameter,cableSolids}){
   const cable=new Batch()
   const jacket={kind:'iron',color:0x443547}
   for(const u of wires){
@@ -52,7 +52,7 @@ function rails(ctx,cord){
   cableSolids(ctx)
 }
 
-function rollingStock(ctx,index){
+function rollingStock(ctx,index,{yaw},car){
   function pair(far){
     const hull=new Batch()
     // Pitch only the truck about the pin above the hanger.
@@ -83,15 +83,18 @@ function rollingStock(ctx,index){
   }
 }
 
-export function tram(ctx){
+// line: a map's own route (tram/route.js line), in place of the city's.
+export function tram(ctx,line=route){
+  const {car,progress,trams}=motion(line)
   const cord=ink(ctx,new Matrix4())
   for(let k=0;k<2;k++){
-    tower(ctx,cord,stations[k],k,true)
-    tower(ctx,cord,towers[k],k,false)
+    tower(ctx,cord,line.stations[k],k,true,line)
+    tower(ctx,cord,line.towers[k],k,false,line)
   }
-  rails(ctx,cord)
+  for(let k=2;k<line.towers.length;k++)tower(ctx,cord,line.towers[k],k,false,line)
+  rails(ctx,cord,line)
   cord.draw()
-  const cars=[rollingStock(ctx,0),rollingStock(ctx,1)]
+  const cars=[rollingStock(ctx,0,line,car),rollingStock(ctx,1,line,car)]
   ctx.tick((time,dt,camera)=>{
     const s=progress(time)
     for(const show of cars)show(s,camera.position)

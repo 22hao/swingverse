@@ -2,11 +2,10 @@
 // database behind the Worker the board reports itself absent and the race
 // keeps to local best times. A finished run is sent from its results card,
 // under the player's name; nothing about a player is sent before.
-import { version, physics } from './course.js'
+import { course } from './chosen.js'
 import { check } from './names.js'
 
 const racerKey = 'swing-racer'
-const mineKey = 'swing-race-'+version
 const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 const today = ()=>new Date().toISOString().slice(0,10)
 // The boards the game shows, of the two the server keeps: 'day', today's,
@@ -19,9 +18,9 @@ export const shown = ['all']
 // server does not say.
 export const counted = (total,rows)=>!Number.isSafeInteger(total) || total < 1 ? '' :
   total > rows ? 'Top '+rows : total.toLocaleString('en-US')+(total === 1 ? ' player' : ' players')
-// The line at the top of the leaderboard, above any tabs: "17,573 total
-// players", every browser that has played, when the server says
-// (`players`, one count for the whole game).
+// The line at the top of the leaderboard, over the city tabs: "17,573 total
+// players", every browser that has played, in either city, when the server
+// says (`players`, one count for the whole game).
 export const everyone = players=>!Number.isSafeInteger(players) || players < 1 ? '' :
   players.toLocaleString('en-US')+(players === 1 ? ' total player' : ' total players')
 // While the board is out of reach, look again this often; sooner while a
@@ -35,6 +34,9 @@ function write(key,value) {
   try { localStorage.setItem(key,JSON.stringify(value)) } catch { /* This page only. */ }
 }
 
+// A server that answers for another course altogether (not a newer key of
+// this one) keeps no board for this one.
+const family = route=>String(route).replace(/-\d.*$/,'')
 // This browser's best time on the boards, in hundredths, or null. Only read.
 export function ownBest() {
   const m = read(mineKey)
@@ -59,6 +61,9 @@ async function call(path,body) {
 }
 
 export function leaderboard() {
+  const { version, physics } = course
+  const mineKey = 'swing-race-'+version
+  const other = route=>typeof route === 'string' && family(route) !== family(version)
   // undefined until the first answer, then 'on', 'none' (the site has no
   // board), 'down' (a board that cannot be reached right now) or 'stale'
   // (this page is older than the Worker).
@@ -98,7 +103,7 @@ export function leaderboard() {
   function learn(code,data) {
     if (code === 200 && data?.boards) latest = data
     return become(code === 200 && data?.boards ? 'on' : code === 204 ? 'none' :
-      data?.error === 'version' ? 'stale' : 'down')
+      data?.error === 'version' ? other(data.route) ? 'none' : 'stale' : 'down')
   }
 
   // Look again later while the board is out of reach, or a run waits to go.
@@ -221,7 +226,14 @@ export function leaderboard() {
     return {error:data?.error || 'offline',reason:data?.reason}
   }
 
-  return {probe,retry,load,keep,submit:send,rename,
+  // Another city's board, to read: asked for by the city's name, so this
+  // page needs nothing of that city's course. The answer, or null.
+  async function elsewhere(city) {
+    const {status:code,data} = await call('/race/board?city='+encodeURIComponent(city))
+    return code === 200 && data?.boards ? data : null
+  }
+
+  return {probe,retry,load,keep,submit:send,rename,elsewhere,
     on(f){ listeners.add(f); return ()=>listeners.delete(f) },
     // Offered unless the site has said it has no board.
     get available(){return !!status && status !== 'none'},

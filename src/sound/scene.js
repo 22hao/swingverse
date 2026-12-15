@@ -231,6 +231,8 @@ function roseRoom(time,x,y,z,place) {
 
 // submit(id, sample, seconds into sample, playback rate, loop, L, R).
 // Coordinates follow the orbit camera, looking down -Z at zero yaw.
+// placed: whether the cues placed on this map's own shore, river, rail
+// and bridge play (false on a map they do not belong to).
 export function createScene() {
   let previous = -Infinity, step = 0, steps = [], hits = []
   let lastMode, lastHand, lastAge, lastMark, cast = 0, lift = 0, drums = 0
@@ -242,7 +244,7 @@ export function createScene() {
   const disturbed = new Map()
   return function cue({ t,scoreTime,x,y=0,z,yaw=0,foot=0,speed=0,wind=.5,
     mode='ground',age=0,impact=0,vy=0,hand=0,tension=0,mark=0,borough=false,
-    crossing=false,stroke=0,immersion=0,splash=0,splashAge=Infinity,act=null,peak=0 }, submit) {
+    crossing=false,stroke=0,immersion=0,splash=0,splashAge=Infinity,act=null,peak=0,placed=true }, submit) {
     const cos = Math.cos(yaw), sin = Math.sin(yaw)
     const swim = mode==='swim'
     const submerged = crossing ? clamp((immersion-.81)*1.66) : 0
@@ -272,8 +274,8 @@ export function createScene() {
     const edge = Math.min(Math.abs(streetX-x),Math.abs(streetZ-z))
     const air = .73 + .43*near(edge,16)
     const high = clamp((y-33)/274)
-    const offshore=crossing?clamp(Math.min(-135-z,z+662)/93):0
-    const bridge=near((x+z+252)*.707,21)
+    const offshore=crossing&&placed?clamp(Math.min(-135-z,z+662)/93):0
+    const bridge=placed?near((x+z+252)*.707,21):0
     const city = air*near(19+y,36)*(1-offshore*(.87-.67*bridge))
     pan('sideA','cityA',t,.177*city,-.71+.15*sin,1,true)
     pan('sideB','cityB',t,.159*city,.68+.15*sin,1,true)
@@ -324,8 +326,8 @@ export function createScene() {
         place('perch'+i,'wings',elapsed*rate,sx,sy+elapsed*2,sz,4,.183,rate)
     }
 
-    const rumble = rail(t,x,y,z,place,borough)
-    if (crossing) waterfront(ships,t,x,y,z,immersion,pan,place)
+    const rumble = placed ? rail(t,x,y,z,place,borough) : 0
+    if (crossing && placed) waterfront(ships,t,x,y,z,immersion,pan,place)
 
     // Small variations follow actual animation contacts. Keep a footfall
     // at the point of contact while the listener moves away from it.

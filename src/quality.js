@@ -27,12 +27,14 @@ export const efforts=[1,.8,.62]
 
 // Pixels drawn per frame: the most a tier asks for, and the least that
 // still keeps the linework, street signs and the rope legible.
-const budgets={high:{most:3110400,least:695000},low:{most:1100000,least:430000}}
+export const budgets={high:{most:3110400,least:695000},low:{most:1100000,least:430000}}
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 
-// pin and hold fix the level and the effort, for measurements.
-export function createQuality({tier='high',mode='auto',pin,hold}={}){
+// pin and hold fix the level and the effort, for measurements. limit, when
+// given, caps what any mode may spend: most, the pixels drawn per frame, and
+// samples, the scene buffer's multisample count. Without it nothing is capped.
+export function createQuality({tier='high',mode='auto',pin,hold,limit}={}){
   const listeners=new Set()
   // Auto keeps a phone-class device on the two cheapest levels: its shaders
   // and shadow maps were already built for them at load.
@@ -40,13 +42,17 @@ export function createQuality({tier='high',mode='auto',pin,hold}={}){
   // High asks for everything, and a pinned level is a measurement.
   const held=hold>=0&&hold<efforts.length
   const lightest=()=>held?hold:pin>=0&&pin<levels.length||mode==='high'?0:efforts.length-1
+  const capped=level=>limit?.samples>=0?{...levels[level],samples:Math.min(levels[level].samples,limit.samples)}:levels[level]
   const quality={
-    tier,mode,level:range()[0],scale:1,effort:0,...levels[range()[0]],
+    tier,mode,level:range()[0],scale:1,effort:0,...capped(range()[0]),
     // Called with the quality object after a level or mode change, never for
     // a resolution change alone.
     on(fn){listeners.add(fn);return()=>listeners.delete(fn)},
     get range(){return range()},
-    get budget(){return budgets[mode==='auto'?tier:mode]},
+    get budget(){
+      const budget=budgets[mode==='auto'?tier:mode]
+      return limit?.most<budget.most?{most:limit.most,least:Math.min(budget.least,limit.most)}:budget
+    },
     setLevel(level){
       const [low,high]=range()
       level=clamp(level,low,high)
@@ -71,7 +77,7 @@ export function createQuality({tier='high',mode='auto',pin,hold}={}){
   }
   function apply(level,effort){
     const f=efforts[effort]
-    Object.assign(quality,levels[level],{level,effort,detail:levels[level].detail*f,crowd:levels[level].crowd*f})
+    Object.assign(quality,capped(level),{level,effort,detail:levels[level].detail*f,crowd:levels[level].crowd*f})
     for(const fn of listeners)fn(quality)
   }
   if(held)apply(quality.level,hold)

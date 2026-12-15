@@ -1,3 +1,5 @@
+import { cities, mapName, chooseMap } from '../map.js'
+
 // How many are playing right now, in a small pill in the top-right corner:
 // a red dot, the number and "playing". It asks the Worker every thirty seconds
 // while the tab is on show, and shows only from 100 players up and only
@@ -88,12 +90,11 @@ const style = `
   --top:env(safe-area-inset-top,0px);
   --right:env(safe-area-inset-right,0px);
   position:fixed;
-  /* Over the controls: on a desktop the pause button waits unseen in this
-     corner for a mouse (controls.css), and the pill, which leads to the
-     same menu, takes the click. */
+  /* Down the right edge: the city on top, this count under it and the pause
+     button under both (controls.css), lowest and so nearest a thumb. */
   z-index:3;
-  top:calc(var(--top) + 14px);
-  right:calc(var(--right) + 16px);
+  top:calc(var(--top) + 58px);
+  right:calc(var(--right) + 14px);
   display:flex;
   align-items:center;
   justify-content:flex-end;
@@ -161,10 +162,9 @@ const style = `
   transition:max-width .6s ease,margin-left .6s ease,opacity .45s ease;
 }
 .ink-live.folded .word {max-width:0!important;margin-left:0;opacity:0}
-/* A touch screen: under the pause button, right-aligned with it, a little
-   smaller, and below the race clock's row. The button is 44px tall for a
-   thumb; the pill sits in it. */
-body:has(.ink-controls.touch) .ink-live {top:calc(var(--top) + 62px);right:calc(var(--right) + 14px);font-size:15px}
+/* A touch screen: a little smaller. The button is 44px tall for a thumb;
+   the pill sits in it. */
+body:has(.ink-controls.touch) .ink-live {font-size:15px}
 body:has(.ink-controls.touch) .ink-live .chip {padding:7px 11px 7px 10px}
 body:has(.ink-controls.touch) .ink-live .dot {margin-right:7px}
 /* In a frame the link to the full game holds the corner and the pause button
@@ -201,6 +201,106 @@ body:has(>#open-full) .ink-live .chip {padding:7px 11px 7px 10px}
 @media (prefers-reduced-motion:reduce) {
   .ink-live,.ink-live.on,.ink-live .word,.ink-live .n b {transition:none}
   .ink-live .dot {animation:none}
+}
+
+/* The city switcher: a pill with the city's name, at the top of the right
+   edge, over the count and the pause button. It opens to the two cities,
+   over them. Not in a frame: the full game has it. */
+.ink-city {
+  --top:env(safe-area-inset-top,0px);
+  --right:env(safe-area-inset-right,0px);
+  position:fixed;
+  z-index:4;
+  top:calc(var(--top) + 12px);
+  right:calc(var(--right) + 14px);
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  font:italic 800 17px/1 'Barlow Condensed',sans-serif;
+  letter-spacing:.02em;
+  text-transform:uppercase;
+  color:#fff3dc;
+  user-select:none;
+  -webkit-user-select:none;
+  opacity:0;
+  visibility:hidden;
+  transition:opacity .45s ease,visibility 0s .45s;
+}
+.ink-city.on {opacity:1;visibility:visible;transition:opacity .45s ease}
+.ink-city button {
+  display:flex;
+  align-items:center;
+  min-height:44px;
+  margin:0;
+  padding:0;
+  border:0;
+  background:none;
+  color:inherit;
+  font:inherit;
+  letter-spacing:inherit;
+  text-transform:inherit;
+  cursor:pointer;
+  pointer-events:auto;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+.ink-city button:focus {outline:none}
+.ink-city .chip {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:8px 11px 8px 13px;
+  border-radius:999px;
+  background:rgba(21,19,42,.72);
+  box-shadow:0 2px 10px rgba(0,0,0,.25);
+  white-space:nowrap;
+  transition:background .15s;
+}
+.ink-city .chip svg {width:11px;height:8px;fill:#ffbd75;transition:transform .2s}
+.ink-city .open .chip svg {transform:rotate(180deg)}
+.ink-city .toggle:focus-visible .chip,.ink-city .menu button:focus-visible {outline:2px solid #ef6161;outline-offset:3px}
+@media (hover:hover) {.ink-city .toggle:hover .chip {background:rgba(21,19,42,.9)}}
+.ink-city .menu {
+  display:flex;
+  flex-direction:column;
+  min-width:100%;
+  margin-top:2px;
+  padding:5px;
+  border-radius:14px;
+  background:rgba(21,19,42,.9);
+  box-shadow:0 2px 10px rgba(0,0,0,.25);
+}
+.ink-city .menu[hidden] {display:none}
+.ink-city .menu button {justify-content:space-between;gap:12px;padding:0 10px;border-radius:9px;white-space:nowrap}
+.ink-city .menu button[aria-checked="true"] {color:#ffbd75}
+.ink-city .menu button svg {width:14px;height:14px;fill:currentColor;visibility:hidden}
+.ink-city .menu button[aria-checked="true"] svg {visibility:visible}
+@media (hover:hover) {.ink-city .menu button:hover {background:rgba(255,243,220,.1)}}
+body:has(.ink-controls.touch) .ink-city {font-size:15px}
+body:has(.ink-controls.touch) .ink-city .chip {padding:7px 10px 7px 11px}
+/* The pause button: under the count while it shows, else in its place. */
+body:has(.ink-live.on) .ink-controls .play .pause {top:calc(var(--top) + 104px)}
+/* A phone on its side has the action buttons under the count: the pause
+   button goes below them, at the foot of the column, clear of the reach a
+   thumb on them is read with (input/cluster.js). Open, the two cities lie
+   in a row to the switcher's left, clear of the count and the jump button. */
+@media (max-height:575px) and (min-width:420px) {
+  body:has(.ink-controls.touch) .ink-controls .play .pause {top:auto;bottom:calc(var(--bottom) + 16px)}
+  body:has(.ink-controls.touch) .ink-city .menu {position:absolute;top:0;right:calc(100% + 6px);flex-direction:row;margin-top:0;min-width:0}
+}
+/* Shorter still, the buttons fill the column: the pause button keeps the
+   top corner, the switcher beside it and the count under it. */
+@media (max-height:350px) and (min-width:420px) {
+  body:has(.ink-controls.touch) .ink-controls .play .pause {top:calc(var(--top) + 12px);bottom:auto}
+  body:has(.ink-controls.touch) .ink-city {right:calc(var(--right) + 68px)}
+}
+/* A narrow screen: the race clock reaches it, and it gives way during a run. */
+@media (max-width:380px) {
+  body:has(.ink-route .watch:not([hidden])) .ink-city {opacity:0;visibility:hidden}
+}
+body:has(>#open-full) .ink-city {display:none}
+@media (prefers-reduced-motion:reduce) {
+  .ink-city,.ink-city.on,.ink-city .chip,.ink-city .chip svg {transition:none}
 }
 `
 
@@ -280,4 +380,65 @@ export function livePill({open, read = ask, page = document} = {}) {
     get count() { return count },
     get folded() { return folding.folded },
     end() { asking.end(); root.remove(); sheet.remove() }}
+}
+
+// The city switcher (styled above): the city's name, which opens to the
+// two cities. Choosing the other one loads it, which ends a run under way;
+// the choice is kept as the player's last city. `show(allowed)` as for the
+// count: while the HUD is up and play is not paused.
+const caret = '<svg viewBox="0 0 11 8" aria-hidden="true"><path d="M0 0h11L5.5 8z"/></svg>'
+const tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2.6 12.6 2.3-2.2 4.6 4.5L19.4 4l2.2 2.3L9.6 19.8z"/></svg>'
+
+export function citySwitch({current = mapName, choose = chooseMap} = {}) {
+  const here = cities.find(c=>c.name === current) ?? cities[0]
+  const root = document.createElement('nav')
+  root.className = 'ink-city'
+  root.setAttribute('aria-label','City')
+  root.innerHTML = `<button type="button" class="toggle" aria-haspopup="menu" aria-expanded="false">`+
+    `<span class="chip"><span class="name"></span>${caret}</span></button>`+
+    `<div class="menu" role="menu" hidden>${cities.map(c=>
+      `<button type="button" role="menuitemradio" data-city="${c.name}" aria-checked="${c === here}"><span></span>${tick}</button>`).join('')}</div>`
+  root.querySelector('.name').textContent = here.label
+  for (const c of cities) root.querySelector(`[data-city="${c.name}"] span`).textContent = c.label
+  root.querySelector('.toggle').setAttribute('aria-label','City: '+here.label+', change city')
+  const toggle = root.querySelector('.toggle'), menu = root.querySelector('.menu')
+  let visible = false
+  document.body.append(root)
+
+  function open(on, focus) {
+    menu.hidden = !on
+    root.classList.toggle('open',on)
+    toggle.setAttribute('aria-expanded',String(on))
+    if (on && focus) menu.querySelector('[aria-checked="true"]').focus()
+    // The focus leaves, so Space jumps again.
+    if (!on && root.contains(document.activeElement)) document.activeElement.blur()
+  }
+  toggle.addEventListener('click',e=>{
+    e.preventDefault()
+    open(menu.hidden,e.detail === 0)
+    if (e.detail) toggle.blur()
+  })
+  menu.addEventListener('click',e=>{
+    const pick = e.target.closest('[data-city]')
+    if (!pick) return
+    e.preventDefault()
+    open(false)
+    if (pick.dataset.city !== here.name) choose(pick.dataset.city)
+  })
+  // Escape closes the list and does not pause.
+  root.addEventListener('keydown',e=>{
+    if (e.key !== 'Escape' || menu.hidden) return
+    e.preventDefault()
+    open(false)
+  })
+  // A tap or click anywhere else closes it.
+  addEventListener('pointerdown',e=>{ if (!menu.hidden && !root.contains(e.target)) open(false) },{capture:true})
+
+  function show(allowed) {
+    const on = !!allowed
+    if (on === visible) return
+    root.classList.toggle('on',visible = on)
+    if (!on) open(false)
+  }
+  return {show, open, node:root, get city() { return here.name }, end() { root.remove() }}
 }

@@ -1,4 +1,5 @@
 import { Box3, Frustum, Matrix4, Vector3 } from 'three'
+import { keep } from '../../render/keep.js'
 
 // Keep the original triangle order, including the depth-sorted cable drawing.
 // Positions are read once, before the shadow bake can release them.
@@ -30,6 +31,8 @@ function parts(geometry,wire) {
 // the complete buffer for the initial sun maps. Cull on camera ticks only.
 export function watch(ctx,mesh) {
   const g=mesh.geometry, index=g.index
+  // The index is written again as the camera turns: it keeps its array.
+  keep(index)
   const wire=!!(g.attributes.spec&&g.attributes.other)
   const chunks=parts(g,wire), out=index.array, source=out.slice()
   const clip=new Matrix4(), frustum=new Frustum()

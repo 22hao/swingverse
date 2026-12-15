@@ -55,18 +55,24 @@ export const assetTypes={js:'text/javascript',css:'text/css',woff2:'font/woff2',
 // main page must never refuse it. Nothing else may be framed.
 export const embedders="'self' https://x.com https://twitter.com https://*.x.com https://*.twitter.com"
 
+const islandFiles=new Set(['/island/index.json','/island/plan.json'])
+
 async function serve(request,env,url,path){
   const entry=path==='/'||path==='/index.html'
   if(/^\/scene\/[0-9a-f]{16}-\d+$/.test(path))return scene(request,env,url)
   const kind=/^\/assets\/[\w-]+\.(\w+)$/.exec(path)?.[1]
   const asset=Object.hasOwn(assetTypes,kind??'')
-  const file=Object.hasOwn(fixed,path)?fixed[path]:null
-  if(!(entry||asset||file)||!['GET','HEAD'].includes(request.method))return new Response(null,{status:404})
+  // The island map's tiles: content-named, under an index and a street plan
+  // read afresh.
+  const tile=/^\/island\/[\w-]+\.bin$/.test(path)
+  const file=Object.hasOwn(fixed,path)?fixed[path]:islandFiles.has(path)?[path,'application/json','no-cache']:null
+  if(!(entry||asset||tile||file)||!['GET','HEAD'].includes(request.method))return new Response(null,{status:404})
   const source=await env.ASSETS.fetch(file?new Request(new URL(file[0],url),request):request)
   const response=new Response(source.body,source)
   if(source.ok){
     // Hashed names never change.
-    response.headers.set('Cache-Control',asset?'public,max-age=31536000,immutable':file?file[2]:'no-cache')
+    response.headers.set('Cache-Control',asset||tile?'public,max-age=31536000,immutable':file?file[2]:'no-cache')
+    if(tile)response.headers.set('Content-Type','application/octet-stream')
     if(file||asset)response.headers.set('Content-Type',file?file[1]:assetTypes[kind])
   }
   return response

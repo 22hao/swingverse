@@ -34,9 +34,11 @@ import {Group} from 'three'
 import {offscreen,warm,workshop} from './world/offload.js'
 import {apply} from './world/workshop.js'
 import {builders} from './world/offloaded.js'
+import {island} from './map.js'
 
-// Start the district workers while the page boots.
-warm(Object.keys(builders))
+// Start the district workers while the page boots, unless the page builds
+// the island instead.
+if(!island)warm(Object.keys(builders))
 
 // Build the skyline in layers. Yield between districts on small machines
 // so the loader stays responsive while we make the procedural atlases.

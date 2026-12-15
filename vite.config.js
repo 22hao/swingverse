@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { framed, fullGame } from './src/card.js'
@@ -222,6 +222,12 @@ export default defineConfig(({command,mode})=>{
         writeFileSync(out+'/share.jpg',card)
         writeFileSync(out+'/index.html',bootstrap(readFileSync(out+'/index.html','utf8'),version))
         await icons(out)
+      }
+    },{
+      // The island map's tiles, made by tools/island from open city data.
+      name:'island',
+      writeBundle({dir:out}){
+        if(existsSync('data/island/index.json'))cpSync('data/island',out+'/island',{recursive:true,filter:src=>!src.endsWith('.md')&&!src.endsWith('centreline.json')})
       }
     },{
       name:'scene-blocks',

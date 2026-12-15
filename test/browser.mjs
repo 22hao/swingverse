@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import worker from '../worker/index.js'
+import { start as island } from '../src/game/routes/manhattan.js'
 
 const {values:{edge,local,minimal,touch,help},positionals}=parseArgs({allowPositionals:true,options:{
   edge:{type:'boolean'},local:{type:'boolean'},minimal:{type:'boolean'},touch:{type:'boolean'},help:{type:'boolean'}
@@ -171,11 +172,17 @@ const own=assets.filter(path=>people.some(id=>path.startsWith('/assets/'+id+'-')
 const front=readFileSync(join(build,'index.html'),'utf8')
 const shared=assets.filter(path=>path.endsWith('.js')&&!own.includes(path)&&!front.includes(path)&&
   own.some(f=>readFileSync(join(build,f),'utf8').includes(path.slice('/assets/'.length))))
-const later=path=>own.includes(path)||shared.includes(path)
+// The island's view of its collision loads only with ?hits=1 in the address,
+// for development: no visit asks for it.
+const debug=assets.filter(path=>path.startsWith('/assets/hits-')&&path.endsWith('.js'))
+const later=path=>own.includes(path)||shared.includes(path)||debug.includes(path)
+// The scripts the Manhattan visit fetched: a city's own parts load only in
+// that city, so between them the two cities fetch the whole release.
+const fetched=new Set()
 
 async function checkAssets(responses){
   for(const path of assets.filter(p=>/\.(js|css)$/.test(p)&&!later(p))){
-    assert(responses.some(r=>pathOf(r)===path),'Missing release asset '+path)
+    assert(responses.some(r=>pathOf(r)===path)||fetched.has(path),'Missing release asset '+path)
   }
   for(const res of responses.filter(r=>pathOf(r).startsWith('/assets/'))){
     assert(assets.includes(pathOf(res)),'Wrong release asset '+pathOf(res))
@@ -429,6 +436,10 @@ async function visit(touch){
     return route.abort()
   })
   try{
+    // These checks were made for Sunset City. A first visit opens Manhattan,
+    // and the address never names the city, so ask for Sunset City the way
+    // the game keeps it: as this browser's last city.
+    await page.addInitScript(()=>{if(!localStorage.getItem('swing-map'))localStorage.setItem('swing-map','sunset')})
     await page.addInitScript(observe)
     const main=await page.goto(root.href)
     assert(main.ok())
@@ -455,7 +466,7 @@ async function visit(touch){
         ['https://github.com/earthtojake/swingverse','_blank','noopener','Code on GitHub']]))
     assert.doesNotMatch(await page.locator('body').innerText(),/\bundefined\b|\bNaN\b/)
     await page.locator('.ink-controls.'+(touch?'touch':'keys')).waitFor()
-    const script=assets.find(p=>p.endsWith('.js'))
+    const script=assets.find(p=>p.endsWith('.js')&&front.includes(p))
     log(mode,'ready',first.length,'scene blocks',script)
     await checkDelivery(page,main,responses)
     await page.locator('#dawn').waitFor({state:'hidden'})
@@ -745,6 +756,49 @@ async function mobile(page){
   log('Touch orbit, pinch, rotation and race controls passed')
 }
 
+// A first visit opens Manhattan on its summit and keeps it as the browser's
+// city; the next visit opens it again from that. Runs before the Sunset City
+// visits, whose release check counts what it fetched.
+async function manhattan(){
+  const page=await browser.newPage({viewport:{width:720,height:450},serviceWorkers:'block'})
+  page.setDefaultTimeout(120000)
+  const errors=[]
+  const fail=problem=>{errors.push(problem);console.error(problem)}
+  page.on('pageerror',e=>fail(e.stack||e.message))
+  page.on('console',m=>{
+    if(m.type()==='error'||/WebGL: (?:INVALID|CONTEXT_LOST)|Could not load sound/i.test(m.text()))fail(m.text())
+  })
+  page.on('requestfailed',r=>fail(pathOf(r)+' '+r.failure()?.errorText))
+  page.on('response',r=>{if(r.status()>=400)fail(r.status()+' '+pathOf(r));else fetched.add(pathOf(r))})
+  page.on('crash',()=>fail('Browser tab crashed'))
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url())
+    if(url.origin===root.origin||edge&&isBeacon(url))return route.continue()
+    fail('Unexpected external request to '+url.origin)
+    return route.abort()
+  })
+  await page.addInitScript(observe)
+  try{
+    for(const visit of ['first','stored']){
+      assert.equal(await page.evaluate(()=>localStorage.getItem('swing-map')).catch(()=>null),visit==='first'?null:'manhattan')
+      assert((await page.goto(root.href)).ok())
+      await page.waitForFunction(()=>document.querySelector('#dawn.ready,#dawn.error'))
+      assert.deepEqual(errors,[])
+      assert.equal(await page.locator('#dawn-message').textContent(),'')
+      await page.locator('#dawn').waitFor({state:'hidden'})
+      const summit=await eye(page)
+      assert(summit[1]>island.y-1&&Math.hypot(summit[0]-island.x,summit[2]-island.z)<9,
+        'Expected the '+visit+' view on Manhattan\'s summit, got '+summit)
+      assert.equal(await page.evaluate(()=>localStorage.getItem('swing-map')),'manhattan')
+    }
+    await screen(page,'manhattan')
+    assert.deepEqual(errors,[])
+    log('Manhattan first and stored visits passed')
+  }finally{
+    await page.close()
+  }
+}
+
 let server
 try{
   if(local){
@@ -753,6 +807,7 @@ try{
     root.port=server.address().port
   }
   await checkShare()
+  await manhattan()
   if(!touch)await visit(false)
   if(!minimal)await visit(true)
 }finally{

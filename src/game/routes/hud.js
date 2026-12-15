@@ -1,4 +1,5 @@
 import { minimap } from './minimap.js'
+import { cityName } from '../../map.js'
 import { Vector3 } from 'three'
 
 const style = `
@@ -85,21 +86,50 @@ const style = `
 .ink-route .split.behind {background:#ff8f7c}
 .ink-route .hint {
   position:absolute;
-  top:calc(var(--top) + 4.5%);
+  top:calc(var(--top) + 20vh);
   left:50%;
-  transform:translateX(-50%) rotate(-1deg);
-  padding:7px 18px 9px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  max-width:calc(100% - 24px);
   white-space:nowrap;
   font:italic 800 21px/1 'Barlow Condensed',sans-serif;
   letter-spacing:.02em;
   text-transform:uppercase;
+  transform:translateX(-50%) rotate(-1deg);
+  animation:ink-hint .5s ease both;
+}
+/* The title card: the city's name, large, and the line under it. */
+.ink-route .hint .city {
+  padding:10px 28px 12px;
+  font-size:clamp(40px,7.5vmin,66px);
+  color:var(--paper);
+  background:#161328e8;
+  clip-path:polygon(2% 3%,91% 0,84% 2%,100% 1%,97% 87%,98% 83%,97% 95%,52% 100%,0 95%,1% 52%,0 60%);
+}
+.ink-route .hint .line {
+  margin-top:-3px;
+  padding:7px 18px 9px;
   color:var(--ink);
   background:var(--light);
   clip-path:polygon(1% 8%,100% 0,99% 57%,100% 45%,99% 93%,12% 100%,15% 97%,0 100%);
-  animation:ink-hint .5s ease both;
 }
+/* Gone, it fades for a moment. */
+.ink-route .hint.fading[hidden] {display:flex!important;animation:ink-hint-out .6s ease both}
 @keyframes ink-hint {from {opacity:0;transform:translateX(-50%) translateY(8px) rotate(-1deg)}}
-@media(prefers-reduced-motion:reduce){.ink-route .hint {animation:none}}
+@keyframes ink-hint-out {to {opacity:0}}
+/* The city list open (live.js): the card steps aside until it closes. */
+.ink-route .hint > * {transition:opacity .25s}
+body:has(.ink-city.open) .ink-route .hint > * {opacity:0}
+@media(prefers-reduced-motion:reduce){
+  .ink-route .hint {animation:none}
+  .ink-route .hint.fading[hidden] {display:none!important}
+  .ink-route .hint > * {transition:none}
+}
+/* A large screen: a quarter larger, growing up from its foot. */
+@media(min-width:1280px) and (min-height:640px){
+  .ink-route .hint {scale:1.25;transform-origin:0 100%}
+}
 .ink-route .tip {
   --l:29px;--r:29px;--b:42px;--t:22px;
   position:absolute;
@@ -147,10 +177,16 @@ const style = `
   .ink-route .watch {transform-origin:top left;transform:scale(.9)}
   .ink-route .hint {font-size:18px}
 }
-/* On a touch screen the first-visit line and the notices under it start
-   below the top row: the map, the pause button and, under it, the count of
-   who is playing (live.js). */
-body:has(.ink-controls.touch) .ink-route .hint {top:calc(var(--top) + 112px)}
+/* A phone held upright: the card goes below the top row, the map, the
+   pause button and the city and count under it (live.js). */
+@media(max-aspect-ratio:3/4){
+  .ink-route .hint {top:calc(var(--top) + max(20vh,168px))}
+}
+/* A short screen (a phone on its side): up in the top row, between the map
+   and the corner, to stay above the player's head. */
+@media(max-height:480px) and (min-aspect-ratio:3/2){
+  .ink-route .hint {top:calc(var(--top) + 14px)}
+}
 @media(max-width:720px) {
   body:has(.ink-route:not([hidden])) .ink-controls.touch :is(.cue,output) {
     top:calc(150px + var(--top));
@@ -174,7 +210,7 @@ const markup = `<style>${style}</style>
     <span class="split" hidden></span>
     <span class="note" role="status"></span>
   </div>
-  <div class="hint" hidden>Hit every checkpoint</div>
+  <div class="hint" role="status" hidden><span class="city"></span><span class="line">Hit every checkpoint</span></div>
   <div class="tip" aria-hidden="true">
     <svg class="arrow pulse" viewBox="0 0 32 28">
       <path fill="#47d8c7" stroke="#161328" stroke-width="3" stroke-linejoin="round" d="M2 2L31 14L2 26L9 14Z"/>
@@ -213,6 +249,9 @@ export function hud(blocks,water) {
   const get = s=>root.querySelector(s)
   const watch=get('.watch'),leg=get('.leg'),total=get('.total'),timer=get('time'),caption=get('.note')
   const split=get('.split'),hint=get('.hint')
+  get('.hint .city').textContent=cityName()
+  const calm=matchMedia('(prefers-reduced-motion: reduce)')
+  let fade=0
   const tip=get('.tip'),arrow=get('.tip .arrow'),range=get('.range')
   const ghost=get('.quill').cloneNode(true)
   tip.insertBefore(ghost,range)
@@ -231,7 +270,8 @@ export function hud(blocks,water) {
     const strip=controls?.querySelector('.play:not([hidden]) .cue:not([hidden])')
     const cue=strip && +getComputedStyle(strip).opacity>.05 ? strip.getBoundingClientRect() : null
     const pill=document.querySelector('.ink-live.on .chip'),live=pill&&getComputedStyle(pill).visibility==='visible'?pill.getBoundingClientRect():null
-    const near=[cue,live].filter(r=>r?.width)
+    const city=document.querySelector('.ink-city.on .chip'),place=city&&getComputedStyle(city).visibility==='visible'?city.getBoundingClientRect():null
+    const near=[cue,live,place].filter(r=>r?.width)
     if (!thumbs && !near.length) { if (shift) tip.style.setProperty('--dy','0px'); shift=0; return }
     // The controls move only on a resize or under a thumb: measure them
     // about once a second, leaving out a stick that follows the thumb.
@@ -317,7 +357,13 @@ export function hud(blocks,water) {
     const {state,mark,elapsed,course,best,legs,splits,t,passed}=run
     const racing=state==='run' || state==='done' || state==='left'
     watch.hidden=!racing
-    hint.hidden=!run.hint
+    // The card goes at once, for whatever reads it, and fades out on screen.
+    if (hint.hidden!==!run.hint) {
+      hint.hidden=!run.hint
+      clearTimeout(fade)
+      hint.classList.toggle('fading',!run.hint && !calm.matches)
+      if (!run.hint) fade=setTimeout(()=>hint.classList.remove('fading'),650)
+    }
     if (state==='ready') arrival=passed
     // The map during a race, and in free roam the city alone, with no
     // marks of the course. None on the results.

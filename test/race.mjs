@@ -18,6 +18,8 @@ import { rings, facing, version, legs, start, fastest } from '../src/game/routes
 import { database } from './d1.mjs'
 import { live as playing } from '../worker/live.js'
 import { fullGame } from '../src/card.js'
+import { REACH } from '../src/game/input/cluster.js'
+import { every } from '../src/game/live.js'
 
 const {values:{only,help}}=parseArgs({options:{only:{type:'string'},help:{type:'boolean'}}})
 if(help){
@@ -279,7 +281,9 @@ async function desktop(){
   assert.deepEqual([(await peek()).race,(await peek()).mark],['run',0])
   await hud('.watch').waitFor()
   await shows('.total',new RegExp('^0 / '+rings.length+'$'))
-  assert(await hud('.hint').isHidden())
+  // The title card goes with the first move, and fades out.
+  assert(await page.evaluate(()=>document.querySelector('.ink-route .hint').hidden))
+  await hud('.hint').waitFor({state:'hidden'})
   await rest(.5)
   await page.waitForFunction(()=>document.querySelector('.ink-route time').textContent!=='0:00.00')
   // Nothing about the run is sent while it is flown.
@@ -366,7 +370,9 @@ async function desktop(){
   assert.equal(calls.filter(c=>c.method==='POST').length,0)
   await run()
   await page.waitForFunction(()=>document.querySelector('dialog').open)
-  assert.equal(await card('h2').first().textContent(),'Finish')
+  // The heading, and under it in small type the city and its course.
+  assert.equal(await card('h2').first().evaluate(h=>h.firstChild.textContent),'Finish')
+  assert.equal(await card('h2 .where').first().textContent(),'Sunset City  ·  Summit Run')
   const clock=await card('.clock time').textContent()
   assert.match(clock,/^\d:[0-5]\d\.\d\d$/)
   assert.equal(await card('.versus').textContent(),'First finish')
@@ -478,22 +484,23 @@ async function desktop(){
   assert(await card('.board .everyone').isHidden(),'A total showed with none stored')
   assert.equal(await card('.rename b').textContent(),'Rook One')
   // One board, all time: no tabs, and the list takes the focus.
-  assert.equal(await card('.board .tabs').count(),0)
+  assert.equal(await card('.board .tabs:not(.cities)').count(),0)
+  assert.equal(await card('.board .cities [aria-selected="true"]').textContent(),'Sunset City')
   assert.equal(await card('.list').getAttribute('role'),'region')
   assert(await card('.list').evaluate(e=>e===document.activeElement),'The list should hold the focus')
   await shot('board')
-  // Every player, raced or not, at the top over the board's line, once the
-  // Worker has counted them. The board's own line still counts only its
-  // names.
+  // Every player, raced or not, in either city, at the top over the city
+  // tabs, once the Worker has counted them. The board's own line still
+  // counts only its names.
   await raced(db,sql,17573,2771)
   await card('.back').click()
   await card('.trophy').click()
   await page.waitForFunction(()=>document.querySelector('article.race .board .everyone').textContent==='20,344 total players')
   assert.equal(await card('.board .count').textContent(),'5 players')
   assert(await card('.board .everyone').evaluate(e=>{
-    const head=document.querySelector('article.race .board>header'),count=document.querySelector('article.race .board .count')
-    return e.previousElementSibling===head&&e.getBoundingClientRect().bottom<=count.getBoundingClientRect().top
-  }),'The total is not at the top of the board')
+    const tabs=document.querySelector('article.race .board .tabs.cities')
+    return !!(e.compareDocumentPosition(tabs)&Node.DOCUMENT_POSITION_FOLLOWING)&&e.getBoundingClientRect().bottom<=tabs.getBoundingClientRect().top
+  }),'The total is not over the city tabs')
   assert.equal(await card('.board .everyone').evaluate(e=>getComputedStyle(e).textTransform),'uppercase')
   assert.doesNotMatch(await card('.board').innerText(),/\bof [\d,]+/i)
   await shot('board-racers')
@@ -940,6 +947,11 @@ async function touch(){
     await card('.trophy').tap()
     await card('.board li.own').first().waitFor()
     for(const q of ['.back','.rename .change'])await inView(card(q),`${at} board ${q}`)
+    // Change takes a tap where it shows: nothing over it, and not cut off by the card.
+    assert(await card('.rename .change').evaluate(b=>{
+      const r=b.getBoundingClientRect(),c=b.closest('article').getBoundingClientRect()
+      return r.top>=c.top-.5&&r.bottom<=c.bottom+.5&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.change')===b
+    }),`${at} board: Change cannot be tapped`)
     await card('.back').tap()
   }
   await page.setViewportSize({width:844,height:390})
@@ -1150,15 +1162,18 @@ async function quiet(){
 }
 
 // The count of who is playing: from 100 up, in full for a few seconds then
-// folded, opening the leaderboard, and clear of the rest of the HUD: the
-// top-right corner of a desktop, under the pause button on a touch screen,
-// with and without the link a frame such as the X card puts in the corner.
+// folded, opening the leaderboard, and clear of the rest of the HUD: under
+// the city switcher at the right edge, over the pause button, with and
+// without the link a frame such as the X card puts in the corner.
+// The game asks for the count `every` 30 seconds: a change to what the
+// server says shows at the next ask, up to that long after.
+const asking=every+15000
 const pill={
-  // Waits out the fade in or out, however slow the frames.
+  // Waits out the next ask and the fade in or out, however slow the frames.
   settled:(page,on)=>page.waitForFunction(on=>{
     const node=document.querySelector('.ink-live'),style=node&&getComputedStyle(node)
     return node?.classList.contains('on')===on&&(on?style.visibility==='visible'&&style.opacity==='1':style.visibility==='hidden')
-  },on,{timeout:30000}),
+  },on,{timeout:asking}),
   // Holds the pill in full or folded, for a layout check, once the game has
   // folded it for good (it never touches the class again).
   async hold(page,full){
@@ -1204,6 +1219,7 @@ const watchPill=()=>{
     if(!seen.folded&&q('.ink-live.folded'))seen.folded=t
     if(seen.hint&&!seen.hintGone&&!q('.ink-route .hint:not([hidden])'))seen.hintGone=t
     if(!seen.hint&&q('.ink-route .hint:not([hidden])'))seen.hint=t
+    if(!seen.clock&&q('.ink-route .watch:not([hidden])'))seen.clock=t
     if(q('.ink-live .n b.out'))seen.rolled=true
   }).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden']})
 }
@@ -1224,20 +1240,24 @@ async function liveDesktop(){
   assert.equal(await node.evaluate(e=>e.tagName),'BUTTON')
   assert.equal(await node.getAttribute('aria-label'),'187 playing now, open leaderboard')
   await shot('live-desktop-load')
-  const corner=await inView(chip,'Desktop count')
-  assert(corner.x+corner.width>1280-30&&corner.y<30,'The count is not in the corner: '+JSON.stringify(corner))
-  // A first visit: the first-visit line is up. Leaving the roof two seconds
-  // in takes it away, and the pill folds with it, before its four seconds.
+  const corner=await inView(chip,'Desktop count'),city=await inView(page.locator('.ink-city .chip'),'Desktop city')
+  assert(corner.x+corner.width>1280-30&&corner.y<80,'The count is not at the right edge: '+JSON.stringify(corner))
+  assert(city.y+city.height<=corner.y&&Math.abs(city.x+city.width-corner.x-corner.width)<=1.5,'The count is not under the city')
+  // On arrival the city's title card is up. Leaving the roof two seconds in
+  // starts the clock, which needs the room: the pill folds as it comes up,
+  // before its four seconds (the card itself stays a few seconds of play).
   await page.locator('.ink-route .hint').waitFor()
   await page.waitForFunction(()=>performance.now()-seen.on>2000)
   // (The still above can take its four seconds on a slow machine: then the
   // fold is the timer's, and must not have come early.)
   const early=await page.evaluate(()=>!seen.folded)
   await leave()
-  await page.waitForFunction(()=>seen.folded&&seen.hintGone,null,{timeout:60000})
-  const {on,folded,hintGone}=await page.evaluate(()=>window.seen)
+  await page.waitForFunction(()=>seen.folded&&seen.clock,null,{timeout:60000})
+  const {on,folded,clock}=await page.evaluate(()=>window.seen)
   assert(folded-on>=2000,'Folded within two seconds')
-  if(early)assert(Math.abs(folded-hintGone)<100,`Folded ${Math.round(folded-hintGone)} ms from the first-visit line going`)
+  // Leaving can itself take a while: when the four seconds ran out before the
+  // clock came up, the fold is the timer's.
+  if(early&&clock<folded+100)assert(Math.abs(folded-clock)<100,`Folded ${Math.round(folded-clock)} ms from the clock coming up`)
   else assert(folded-on>=3900,`Folded ${Math.round(folded-on)} ms after showing`)
   await page.waitForFunction(()=>document.querySelector('.ink-live .word').getBoundingClientRect().width===0)
   // Folded to the dot and the number: the chip is no wider than they are
@@ -1249,7 +1269,7 @@ async function liveDesktop(){
   await rest(.3)
   await page.locator('.ink-route .watch').waitFor()
   env.live=203
-  await page.waitForFunction(()=>document.querySelector('.ink-live .n b:not(.out)')?.textContent==='203',null,{timeout:30000})
+  await page.waitForFunction(()=>document.querySelector('.ink-live .n b:not(.out)')?.textContent==='203',null,{timeout:asking})
   assert.equal(await page.evaluate(()=>window.seen.rolled),true,'The number changed without rolling')
   assert.equal(await node.getAttribute('aria-label'),'203 playing now, open leaderboard')
   for(const [w,h] of [[1280,720],[1150,700],[960,540],[520,640],[361,640],[340,600]]){
@@ -1298,11 +1318,12 @@ async function liveDesktop(){
   // The Worker's own count, on play counts with no one live: none shown.
   env.live=undefined
   const asked=asks.length
-  await page.waitForTimeout(11000)
-  assert(asks.slice(asked).some(c=>c.status===200))
+  for(const until=Date.now()+asking;!asks.slice(asked).some(c=>c.status===200)&&Date.now()<until;)await page.waitForTimeout(250)
+  assert(asks.slice(asked).some(c=>c.status===200),'No count asked for')
+  await game.frames(3)
   assert(await node.isHidden())
   await game.done()
-  log('Live count on a desktop: in the corner, folds with the first-visit line, rolls, opens the board, from 100 up')
+  log('Live count on a desktop: in the corner, folds as the clock comes up, rolls, opens the board, from 100 up')
 }
 
 async function liveTouch(){
@@ -1322,8 +1343,35 @@ async function liveTouch(){
   assert(!hintGone,'The first-visit line went before the fold')
   await page.waitForFunction(()=>document.querySelector('.ink-live .word').getBoundingClientRect().width===0)
   await shot('live-touch-folded')
-  // Under the pause button; in a short frame (a phone on its side, or the X
-  // card's own size), beside it on the left, where the jump button is not.
+  // The city, the count and the pause button down the right edge, each
+  // under the last and right-aligned. On a phone on its side the action
+  // buttons are under the count: the pause button goes to the foot of the
+  // column, clear of the reach a thumb on them is read with. Shorter still,
+  // and in a frame, where the link to the full game holds the corner, the
+  // count goes under the pause button, or beside it on the left in a short
+  // frame (a phone on its side, or the X card's own size).
+  const city=page.locator('.ink-city .chip')
+  const column=async (what,w,h)=>{
+    if(h<=350&&w>=420)return under(what,false)
+    const p=await pause.boundingBox(),c=await inView(chip,what),b=await node.boundingBox()
+    assert(b.height>=44,`${what}: a ${b.height}px target`)
+    assert(p.width>=44&&p.height>=44,`${what}: a ${p.width}x${p.height}px pause button`)
+    if(await city.isVisible()){
+      const t=await inView(city,what+' city')
+      assert(t.y+t.height<=c.y,`${what}: the count is not under the city`)
+      assert(Math.abs(t.x+t.width-(c.x+c.width))<=1.5,`${what}: the count is not right-aligned with the city`)
+    }
+    assert(p.y>=b.y+b.height-1,`${what}: the pause button is not under the count`)
+    assert(Math.abs(c.x+c.width-(p.x+p.width))<=1.5,`${what}: the pause button is not right-aligned with the count`)
+    if(h<=575&&w>=420){
+      assert(p.y+p.height>h*.75,`${what}: the pause button is not at the foot of the column`)
+      for(const hold of await page.locator('.ink-controls [data-hold]').all()){
+        const r=await hold.boundingBox(),x=r.x+r.width/2,y=r.y+r.height/2
+        const dx=Math.max(p.x-x,0,x-p.x-p.width),dy=Math.max(p.y-y,0,y-p.y-p.height)
+        assert(Math.hypot(dx,dy)-r.width/2>=REACH,`${what}: the pause button is in reach of a thumb on ${await hold.getAttribute('data-hold')}`)
+      }
+    }else assert(p.y-(b.y+b.height)<16,`${what}: the pause button is far from the count`)
+  }
   const under=async (what,beside)=>{
     const p=await pause.boundingBox(),c=await inView(chip,what),b=await node.boundingBox()
     assert(b.height>=44,`${what}: a ${b.height}px target`)
@@ -1348,7 +1396,8 @@ async function liveTouch(){
       for(const full of [true,false]){
         const what=`${w}x${h}${framed?' framed':''} summit ${full?'full':'folded'}`
         await pill.hold(page,full)
-        await under(what,framed&&(h<=575&&w>=420||h<=300))
+        if(framed)await under(what,h<=575&&w>=420||h<=300)
+        else await column(what,w,h)
         await pill.apart(game,what,['.ink-live .chip','.ink-live'],[...pill.hud,...pill.thumbs])
         await pill.apart(game,what,pill.intro,pill.top)
         if(!framed&&full&&(w===390||w===320))await shot(`live-touch-${w}-summit`)
@@ -1384,14 +1433,15 @@ async function liveTouch(){
         continue
       }
       assert(await node.evaluate(e=>getComputedStyle(e).visibility==='visible'),what+': hidden during a run')
-      await under(what,framed&&h<=575&&w>=420)
+      if(framed)await under(what,h<=575&&w>=420)
+      else await column(what,w,h)
       await pill.apart(game,what,['.ink-live .chip','.ink-live'],[...pill.hud,...pill.thumbs])
       if(!framed&&w===390)await shot('live-touch-run')
       if(!framed&&w===844)await shot('live-touch-landscape')
     }
   }
   await game.done()
-  log('Live count on a touch screen: under the pause button, folds after four seconds, clear of the HUD at every size, framed or not')
+  log('Live count on a touch screen: between the city and the pause button, folds after four seconds, clear of the HUD at every size, framed or not')
 }
 
 // The count of who is playing goes with the desktop and touch runs.

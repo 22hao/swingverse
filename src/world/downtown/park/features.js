@@ -265,7 +265,7 @@ function boats(park) {
 }
 
 // An octagonal bandstand with a copper ogee roof.
-function stand(park) {
+export function stand(park) {
   const {x,z,r} = bandstand
   const s = park.at(x,z,'band')
   const base = stone(0xb39a88), copper = zinc(0x4c8a80), post = iron(0xe9dcc6)

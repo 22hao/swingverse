@@ -22,12 +22,20 @@ function selector(master,cuts,direction,y) {
   const index=master.index.clone().setUsage(DynamicDrawUsage)
   g.setIndex(index)
   const state=new Uint8Array(count)
-  function cull(x,z,bounds,frustum,p) {
+  // ux, uz: the train's heading on a map's turned line.
+  function cull(x,z,bounds,frustum,p,ux=1,uz=0) {
     let dirty=false
     for(let i=0;i<count;i++) {
       const centre=x+direction*pitch*((count-1)*.5-i)
-      bounds.min.set(centre-9.43,y-.01,z-1.635)
-      bounds.max.set(centre+9.43,y+3.64,z+1.635)
+      if(uz) {
+        const along=direction*pitch*((count-1)*.5-i)*ux, side=direction*pitch*((count-1)*.5-i)*uz
+        const hx=9.43*Math.abs(ux)+1.635*Math.abs(uz), hz=1.635*Math.abs(ux)+9.43*Math.abs(uz)
+        bounds.min.set(x+along-hx,y-.01,z+side-hz)
+        bounds.max.set(x+along+hx,y+3.64,z+side+hz)
+      } else {
+        bounds.min.set(centre-9.43,y-.01,z-1.635)
+        bounds.max.set(centre+9.43,y+3.64,z+1.635)
+      }
       const level=!frustum.intersectsBox(bounds)?0:bounds.distanceToPoint(p)<57?2:1
       if(state[i]!==level) {
         dirty=true

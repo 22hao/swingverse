@@ -135,8 +135,10 @@
 }
 .ink-controls .rim {position:absolute;inset:0;width:100%;height:100%;z-index:-1}
 .ink-controls .play button svg:last-child {width:53%;height:53%}
+/* Under the city switcher, at the right edge (live.js puts it under the
+   count too). On a desktop it waits there unseen for a mouse. */
 .ink-controls .play .pause {
-  top:calc(var(--top) + 12px);
+  top:calc(var(--top) + 58px);
   right:calc(var(--right) + 14px);
   width:46px;
   height:46px;

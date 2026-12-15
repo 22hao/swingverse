@@ -52,12 +52,29 @@ export function film(ctx){
   const rays=new T.WebGLRenderTarget(1,1,{depthBuffer:false,count:2})
   const lens={...u,depths:value(hdr.depthTexture),nearZ:value(camera.near),farZ:value(camera.far),
     invProj:value(camera.projectionMatrixInverse),world:value(camera.matrixWorld)}
-  const scatter=new T.ShaderMaterial({vertexShader:quad,defines:{SOLAR_SHAFT_TAPS:low?7:14,LIGHT_SAMPLES:low?5:10},
+  const scatter=new T.ShaderMaterial({vertexShader:quad,defines:{SOLAR_SHAFT_TAPS:low?7:14,LIGHT_SAMPLES:low?5:10,
+    LIGHT_ORIGIN:'vec2(12.,84.)','PLAN(q)':'.5+(q)*(1./5600.)'},
     fragmentShader:dust.replace('/* shadows */',()=>shadowCode),
     depthTest:false,depthWrite:false,uniforms:{...lens,streetLight:streetLight()}})
   const blit=new T.ShaderMaterial({vertexShader:quad,fragmentShader:filter,depthTest:false,depthWrite:false,
     uniforms:{source:value(null),footprint:value(new T.Vector2()),seed:value(false)}})
   ctx.rain=value(null)
+  // The light volume sits at a fixed centre unless a world moves it
+  // (render/radiance.js): then its centre is read from this uniform.
+  ctx.lightOrigin=origin=>{
+    scatter.uniforms.lightOrigin=origin
+    Object.assign(scatter.defines,{MOVING_LIGHT:1,LIGHT_ORIGIN:'lightOrigin'})
+    scatter.needsUpdate=true
+  }
+  // A world can bring its own plan of coloured light over its streets
+  // (render/scatter.js), a texture of size metres centred on centre.
+  ctx.lightPlan=(texture,centre,size)=>{
+    scatter.uniforms.streetLight={value:texture}
+    scatter.uniforms.planCentre={value:new T.Vector2(centre[0],centre[1])}
+    scatter.uniforms.planScale={value:new T.Vector2(1/size[0],1/size[1])}
+    Object.assign(scatter.defines,{OWN_PLAN:1,'PLAN(q)':'.5+((q)-planCentre)*planScale'})
+    scatter.needsUpdate=true
+  }
   const gestureLayer=gesture(ctx,hdr,quad)
   const climbing=wallShade()
   const surface=frag.replace('/* actor */',()=>edgeActor).replace('/* water */',()=>wet)
@@ -158,6 +175,7 @@ export function film(ctx){
       read=level
     }
     lens.nearZ.value=camera.near
+    lens.farZ.value=camera.far
     if(u.paint.value>.001){
       plane.material=scatter
       r.setRenderTarget(rays)

@@ -26,7 +26,7 @@ export function play(ctx,asset,first){
   const lens=createLens(camera,motor,ctx)
   const fiber=createFiber(ctx)
   const routes=createRoutes(ctx)
-  const shade=canyon(ctx.shapes)
+  const shade=canyon(ctx.towers??ctx.shapes,ctx.canyon)
   const standoff=onSigns(ctx)
   const state={paused:false,paint:true,night:false,summit:false}
   let frame=0,t=0,twilight=0,origin=0
@@ -90,7 +90,7 @@ export function play(ctx,asset,first){
       corners:(motor.action.cornerLeft?1:0)|(motor.action.cornerRight?2:0),
       water:motor.action.water,splash:motor.action.splash,
       immersion:motor.action.immersion,splashAge:motor.action.splashAge,stroke:actor.feet.stroke??0,
-      crossing:ctx.crossing===true,borough:ctx.borough===true,
+      crossing:ctx.crossing===true,borough:ctx.borough===true,placed:ctx.placedSounds!==false,
       mark:routes.mark}
   }
 
@@ -105,8 +105,8 @@ export function play(ctx,asset,first){
   function summit(){
     // Look out toward the river, down at the first sphere. Keep Rook
     // aligned with forward input.
-    const yaw=0
-    reset({position:[94,460,294],heading:Math.PI+yaw,start:t,
+    const yaw=ctx.summit?.yaw??0
+    reset({position:ctx.summit?.position??[94,460,294],heading:Math.PI+yaw,start:t,
       view:{yaw,pitch:.85,zoom:6.10}})
     state.summit=true
   }

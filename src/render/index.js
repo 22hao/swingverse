@@ -71,6 +71,8 @@ export function makeStage(canvas,{sky,art={},low=false,quality=createQuality({ti
     feet=bakeContacts()
     lightPass(shadow.bake)
   }
+  // A streamed world bakes its light again as it moves.
+  ctx.rebake=part=>lightPass(shadow.bake,part)
   ctx.resize=(w,h)=>{
     w=Math.max(1,Math.round(w));h=Math.max(1,Math.round(h))
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false)

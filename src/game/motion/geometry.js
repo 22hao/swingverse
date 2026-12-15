@@ -8,7 +8,7 @@ const SLOPE_UP = 1 / Math.sqrt(1 + GRADE*GRADE)
 const clamp = (x,l,h) => Math.min(Math.max(x,l),h)
 const cell = x => Math.floor(x/CELL)
 
-function prepare(s, raw, id, dynamic) {
+export function prepare(s, raw, id, dynamic) {
   // A traffic slot can hold a different vehicle after its route wraps.
   // Refresh optional fields too, including velocities omitted on trains.
   s.x = raw.x
@@ -371,6 +371,9 @@ export function geometry(ctx,initialPosition) {
       }
       collect(large)
     } else collect(fixed)
+    // A streamed world lends its nearby solids, already prepared: those
+    // in the box asked about.
+    ctx.streamed?.query(x0,z0,x1,z1,collect,y0,y1)
     y0 -= lift*vertical
     y1 += lift*vertical
     if (moving.length && y0 <= high && y1 >= low) {
