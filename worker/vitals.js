@@ -1,6 +1,6 @@
 // Tallies of the load funnel and of failures: how many pages reached each
-// stage, how long loading took, lost graphics contexts and error messages,
-// by day, device class and GPU family. A request adds to counts and leaves
+// stage, how long loading took, lost graphics contexts, error messages and
+// the frame rate pages kept in play, by day, device class and GPU family. A request adds to counts and leaves
 // no row of its own, so nothing here describes one visit.
 const devices=['phone','tablet','desktop']
 const families=['apple','adreno','mali','powervr','xclipse','intel','nvidia','amd','software','other','none']
@@ -8,7 +8,9 @@ const details={
   stage:/^(?:page|scene|world|frame|input|failed)$/,
   time:/^(?:5|10|20|40|80|more)$/,
   lost:/^(?:load|play)$/,
-  error:/^[\da-f]{8} [\x20-\x7e]{1,80}$/
+  error:/^[\da-f]{8} [\x20-\x7e]{1,80}$/,
+  // A page's average frame rate over its first half minute of play, by city.
+  rate:/^(?:manhattan|sunset) (?:0|10|15|20|25|30|35|40|45|50|55)$/
 }
 // At most this many different error messages are kept per day. A flood of
 // invented messages cannot grow the table past it.

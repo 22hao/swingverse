@@ -21,6 +21,13 @@ async function travel(page,position,yaw,input,seconds){
 }
 
 export async function checkFooting(page){
+  // The checks read the paths and never the picture: step every draw blind,
+  // without painting. A painted frame cost seconds after each jump across
+  // the city, and the paths are the same to the last bit either way.
+  await page.evaluate(()=>{
+    const draw=window.study.draw
+    window.study.draw=frame=>draw({...frame,blind:true})
+  })
   // Clear shoulder probes can be shorter by the last few binary digits.
   // During a small steady pan a false contact made the eye jump sideways.
   const distances=await page.evaluate(()=>{

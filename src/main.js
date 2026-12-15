@@ -330,6 +330,7 @@ function realtime(ctx,game,wardrobe){
       // The governor sees the wall time between drawn frames and how much
       // of it the main thread used. A new scale applies from the next frame.
       pace.frame(span,frame.step+frame.render,now)
+      report?.played(span)
     }
   }
   requestAnimationFrame(paint)

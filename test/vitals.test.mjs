@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,stages,families,devices,times} from '../src/vitals.js'
+import {tally,describe,family,stages,families,devices,times,rates,cities,rated} from '../src/vitals.js'
 import {vitals} from '../worker/vitals.js'
 
 const origin='https://example.com'
@@ -83,6 +83,52 @@ test('a page left while loading sends what it reached',async()=>{
   assert.deepEqual(sent[1].events,[['stage','world'],['stage','frame'],['time','5']])
 })
 
+test('the frame rate of play goes out once, on its own, after half a minute',async()=>{
+  const sent=[]
+  const report=tally({send:d=>sent.push(d),device:'desktop',city:'manhattan',now:()=>4000})
+  report.gpu({getExtension:()=>null,getParameter:()=>'Intel(R) Iris(R) Xe Graphics'})
+  report.stage('page')
+  report.stage('frame')
+  await null
+  assert.equal(sent.length,1)
+  // 40 frames a second, with a pause and a hidden page in between that are not frames.
+  for(let i=0;i<40*(rated-1);i++)report.played(1/40)
+  report.played(4.5)
+  report.played(0)
+  report.played(-1)
+  report.played(NaN)
+  assert.equal(sent.length,1,'Nothing before half a minute of play')
+  for(let i=0;i<41;i++)report.played(1/40)
+  assert.deepEqual(sent[1],{version:1,device:'desktop',gpu:'intel',events:[['rate','manhattan 40']]})
+  for(let i=0;i<4000;i++)report.played(1/60)
+  report.flush()
+  assert.equal(sent.length,2,'Once a page')
+  const {db,rows}=memory()
+  assert.equal((await vitals(post(sent[1]),db,now,1)).status,204)
+  assert.deepEqual(rows().map(r=>[r.device,r.gpu,r.kind,r.detail,r.n]),[['desktop','intel','rate','manhattan 40',1]])
+})
+
+test('the rate falls in the band below it, for each city, and never without one',()=>{
+  const band=(fps,city='sunset')=>{
+    const sent=[]
+    const report=tally({send:d=>sent.push(d),city})
+    for(let t=0;t<=rated+1;t+=1/fps)report.played(1/fps)
+    return sent[0]?.events[0][1]
+  }
+  assert.equal(band(59.9),'sunset 55')
+  assert.equal(band(60),'sunset 55')
+  assert.equal(band(31),'sunset 30')
+  assert.equal(band(20.01,'manhattan'),'manhattan 20')
+  assert.equal(band(19.5,'manhattan'),'manhattan 15')
+  assert.equal(band(4),'sunset 0')
+  assert.equal(band(30,null),undefined)
+  assert.equal(band(30,'paris'),undefined)
+  const held=[]
+  const report=tally({send:d=>held.push(d),allowed:()=>false,city:'sunset'})
+  for(let i=0;i<60*(rated+1);i++)report.played(1/60)
+  assert.equal(held.length,0,'A page that may not report sends nothing')
+})
+
 test('messages lose addresses, queries and non-printable text',()=>{
   assert.match(describe('x'.repeat(200)),/^[\da-f]{8} x{80}$/)
   assert.match(describe(null),/^[\da-f]{8} unknown$/)
@@ -128,7 +174,8 @@ test('the Worker refuses anything else',async()=>{
     page([['error','short']]),page([['error','0123abcd '+'x'.repeat(81)]]),page([['error','0123abcd café']]),
     page([['stage','page','extra']]),page(Array(7).fill(['stage','page'])),
     {...good,device:'watch'},{...good,gpu:'voodoo'},{...good,version:2},{...good,agent:'Mozilla'},
-    page([['user','x']]),page('stage')
+    page([['user','x']]),page('stage'),
+    page([['rate','manhattan 12']]),page([['rate','paris 30']]),page([['rate','sunset']]),page([['rate','sunset  30']]),page([['rate','30 sunset']])
   ]
   for(const body of bad)assert.equal((await vitals(post(body),db,now,1)).status,400,JSON.stringify(body))
   assert.equal((await vitals(post('{'),db,now,1)).status,400)
@@ -159,5 +206,5 @@ test('a flood of invented messages is capped, and old days are swept',async()=>{
   assert.equal(rows().some(r=>r.day==='2026-09-01'),true)
   await vitals(post(page([['stage','page']])),db,now,.001)
   assert.equal(rows().some(r=>r.day==='2026-09-01'),false)
-  assert.deepEqual([stages.length,families.length,devices.length,times.length],[6,11,3,6])
+  assert.deepEqual([stages.length,families.length,devices.length,times.length,rates.length,cities.length],[6,11,3,6,11,2])
 })

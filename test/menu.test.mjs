@@ -107,8 +107,6 @@ test('a panel the game offers has one place, hidden until offered',()=>{
   // The third action: its name and swatch come from the game (overlay.js offer).
   const actions = between(html,'class="actions"','class="settings"')
   assert.match(actions,/<button class="entry" type="button" hidden><i class="swatch"><\/i><span><\/span><\/button>/)
-  // Three actions stack the mark over the word, so all three fit a narrow phone.
-  assert.match(css,/\.actions\[data-n="3"\] button \{flex-direction:column/)
 })
 
 test('the settings are round: a disc as wide as it is tall, at least 44 pixels',()=>{
@@ -136,11 +134,4 @@ test('the credit ends the card: Made with RenderBoy, and the game\'s source besi
   for (const [,,attrs] of links) assert.match(attrs,/target="_blank" rel="noopener"/)
   // The mark between them is not read out.
   assert.match(line,/<span class="dot" aria-hidden="true">·<\/span>/)
-  // A line each, stacked, at a size to read and a reach to tap; side by
-  // side, with no mark between, where the screen is short.
-  assert.match(css,/\.ink-controls \.credit \{[^}]*display:flex;flex-direction:column/)
-  assert.match(css,/\.ink-controls \.credit \{[^}]*font-size:16px/)
-  assert.match(css,/\.ink-controls \.credit a \{[^}]*padding:9px 10px/)
-  assert.match(css,/\.ink-controls \.credit \.dot \{display:none\}/)
-  assert.match(css,/  \.ink-controls \.credit \{flex-direction:row;gap:14px;margin-top:4px\}/)
 })

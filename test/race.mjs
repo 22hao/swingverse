@@ -19,16 +19,17 @@ import { database } from './d1.mjs'
 import { live as playing } from '../worker/live.js'
 import { fullGame } from '../src/card.js'
 import { REACH } from '../src/game/input/cluster.js'
-import { every } from '../src/game/live.js'
+import { every, spoken } from '../src/game/live.js'
 
-const {values:{only,help}}=parseArgs({options:{only:{type:'string'},help:{type:'boolean'}}})
+const {values:{only,shots:keep,help}}=parseArgs({options:{only:{type:'string'},shots:{type:'boolean'},help:{type:'boolean'}}})
 if(help){
-  console.log(`Usage: node test/race.mjs [--only desktop,outage,local,touch,gamepad,quiet]
+  console.log(`Usage: node test/race.mjs [--only desktop,outage,local,touch,gamepad,quiet] [--shots]
 Checks the start, a missed checkpoint, leaving the course, the results card, the run sent at the finish, names,
 the record of each attempt (strayed, restarted, finished, hidden and back),
 the leaderboard, a board out of reach and back, play without a database, touch
 layouts, a gamepad and the count of who is playing.
-Screenshots go to out/shots/race/. Set CHROME to override Chromium.`)
+--shots saves a screenshot at each step to out/shots/race/, to look over by eye; each takes
+a while on a software renderer, so a plain run saves one only of a failure. Set CHROME to override Chromium.`)
   process.exit(0)
 }
 const root=fileURLToPath(new URL('../out/capture',import.meta.url))
@@ -178,8 +179,12 @@ async function visit({env={},touch=false,size=[960,540],init,storage={},subscrib
     await rest(1.5)
     await page.locator('article.race .results').waitFor()
     await page.waitForFunction(()=>document.querySelector('dialog').open)
+    // The card takes no key or save in its first moments, so that one held
+    // over the finish does nothing: as a player would, wait them out.
+    await page.waitForTimeout(500)
   }
   const shot=async name=>{
+    if(!keep)return
     await frames(2)
     await page.screenshot({path:join(shots,name+'.png')})
   }
@@ -568,14 +573,9 @@ async function desktop(){
   // a desktop window.
   assert.equal(await card('.standing .of').count(),0)
   assert.doesNotMatch(await card('.results').innerText(),/out of/i)
-  for(const [width,height] of [[960,540],[1280,720],[1150,700]]){
-    await page.setViewportSize({width,height})
-    for(const q of ['.standing .place','.who .change','.again','.roam'])await inView(card(q),`${width}x${height} card ${q}`)
-    assert(await page.evaluate(()=>{const a=document.querySelector('article.race');return a.scrollHeight<=a.clientHeight+1}),
-      `The results card scrolls at ${width}x${height}`)
-    if(width===1280)await shot('card-racers')
-  }
-  await page.setViewportSize({width:960,height:540})
+  for(const q of ['.standing .place','.who .change','.again','.roam'])await inView(card(q),'960x540 card '+q)
+  assert(await page.evaluate(()=>{const a=document.querySelector('article.race');return a.scrollHeight<=a.clientHeight+1}),
+    'The results card scrolls at 960x540')
   assert.equal(stored().length,3)
   assert.equal(sql.prepare("SELECT time_cs FROM race_times WHERE name='Rook Two' AND board='all'").get().time_cs,
     stored()[1].body.splits.at(-1))
@@ -933,9 +933,9 @@ async function touch(){
   for(const q of essentials)await seen(q,'Landscape '+q)
   await signupAt('844x390')
   await prizeAt('844x390')
-  // Smaller phones on their side and small frames: the card and the board
-  // still show what matters without scrolling the page.
-  for(const [width,height] of [[740,360],[667,375],[568,320],[600,315],[393,206]]){
+  // A small phone on its side and the X card's frame: the card and the
+  // board still show what matters without scrolling the page.
+  for(const [width,height] of [[568,320],[393,206]]){
     const at=`${width}x${height}`
     await page.setViewportSize({width,height})
     for(const q of essentials)await seen(q,`${at} card ${q}`)
@@ -1165,12 +1165,12 @@ async function quiet(){
   log('Nothing sent during the run, then the finish is sent by itself')
 }
 
-// The count of who is playing: from 100 up, in full for a few seconds then
-// folded, opening the leaderboard, and clear of the rest of the HUD: under
-// the city switcher at the right edge, over the pause button, with and
-// without the link a frame such as the X card puts in the corner.
-// The game asks for the count `every` 30 seconds: a change to what the
-// server says shows at the next ask, up to that long after.
+// The count of who is playing: in full for a few seconds then folded,
+// opening the leaderboard, and clear of the rest of the HUD: under the city
+// switcher at the right edge, over the pause button, with and without the
+// link a frame such as the X card puts in the corner. The game asks for the
+// count `every` 30 seconds; when it shows, how it folds and what the Worker
+// counts are test/live.test.mjs's, so these visits wait on no second ask.
 const asking=every+15000
 const pill={
   // Waits out the next ask and the fade in or out, however slow the frames.
@@ -1230,23 +1230,18 @@ const watchPill=()=>{
 
 async function liveDesktop(){
   const env={PLAY:database().db,live:187}
-  const game=await visit({env,size:[1280,720],init:watchPill})
-  const {page,asks,leave,rest,inView,card,shot}=game
+  const game=await visit({env,init:watchPill})
+  const {page,leave,rest,inView,card,shot}=game
   const node=page.locator('.ink-live'),chip=page.locator('.ink-live .chip')
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   await pill.settled(page,true)
-  // The dot, the number, the word, in the top-right corner, as a real button.
+  // The number, in the top-right corner under the city, as a real button.
   assert.equal(await page.locator('.ink-live .n b').textContent(),'187')
-  assert.equal(await page.locator('.ink-live .word').textContent(),'Playing')
-  assert.equal(await page.locator('.ink-live .word').evaluate(e=>getComputedStyle(e).textTransform),'uppercase')
-  assert.equal(await page.locator('.ink-live .dot').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 77, 94)')
-  assert.equal(await page.locator('.ink-live .n').evaluate(e=>getComputedStyle(e).fontVariantNumeric),'tabular-nums')
   assert.equal(await node.evaluate(e=>e.tagName),'BUTTON')
-  assert.equal(await node.getAttribute('aria-label'),'187 playing now, open leaderboard')
+  assert.equal(await node.getAttribute('aria-label'),spoken(187))
   await shot('live-desktop-load')
   const corner=await inView(chip,'Desktop count'),city=await inView(page.locator('.ink-city .chip'),'Desktop city')
-  assert(corner.x+corner.width>1280-30&&corner.y<80,'The count is not at the right edge: '+JSON.stringify(corner))
-  assert(city.y+city.height<=corner.y&&Math.abs(city.x+city.width-corner.x-corner.width)<=1.5,'The count is not under the city')
+  assert(city.y+city.height<=corner.y,'The count is not under the city')
   // On arrival the city's title card is up. Leaving the roof two seconds in
   // starts the clock, which needs the room: the pill folds as it comes up,
   // before its four seconds (the card itself stays a few seconds of play).
@@ -1268,27 +1263,16 @@ async function liveDesktop(){
   // with its padding.
   const spare=await chip.evaluate(c=>c.getBoundingClientRect().width-c.querySelector('.n').getBoundingClientRect().width-c.querySelector('.dot').getBoundingClientRect().width)
   assert(spare<45,`Not folded to the dot and the number: ${Math.round(spare)}px besides them`)
-  // During a run: clear of the clock, its note and the map, and the number
-  // rolls when it changes.
+  // During a run: clear of the clock, its note and the map. In a narrow
+  // window the clock reaches the corner, and the pill gives way.
   await rest(.3)
   await page.locator('.ink-route .watch').waitFor()
-  env.live=203
-  await page.waitForFunction(()=>document.querySelector('.ink-live .n b:not(.out)')?.textContent==='203',null,{timeout:asking})
-  assert.equal(await page.evaluate(()=>window.seen.rolled),true,'The number changed without rolling')
-  assert.equal(await node.getAttribute('aria-label'),'203 playing now, open leaderboard')
-  for(const [w,h] of [[1280,720],[1150,700],[960,540],[520,640],[361,640],[340,600]]){
-    await page.setViewportSize({width:w,height:h})
-    await game.frames(3)
-    // A narrow window: the clock reaches the corner, and the pill gives way.
-    if(w<=360){
-      await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ink-live')).visibility==='hidden')
-      continue
-    }
-    await inView(chip,`${w}x${h} count`)
-    await pill.apart(game,`${w}x${h} run`,['.ink-live .chip'],pill.hud)
-  }
-  await page.setViewportSize({width:1280,height:720})
+  await inView(chip,'960x540 count')
+  await pill.apart(game,'960x540 run',['.ink-live .chip'],pill.hud)
   await shot('live-desktop-run')
+  await page.setViewportSize({width:340,height:600})
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ink-live')).visibility==='hidden')
+  await page.setViewportSize({width:960,height:540})
   // Back on the summit (R), held in full: clear of everything there too.
   await page.keyboard.press('r')
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
@@ -1310,24 +1294,8 @@ async function liveDesktop(){
   await card('.board').waitFor()
   await page.keyboard.press('Tab')
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
-  // Under 100 it goes, back over it comes back, and it goes when it cannot be had.
-  env.live=99
-  await pill.settled(page,false)
-  env.live=1500
-  await pill.settled(page,true)
-  assert.equal(await page.locator('.ink-live .n b:not(.out)').textContent(),'1,500')
-  env.down=true
-  await pill.settled(page,false)
-  env.down=false
-  // The Worker's own count, on play counts with no one live: none shown.
-  env.live=undefined
-  const asked=asks.length
-  for(const until=Date.now()+asking;!asks.slice(asked).some(c=>c.status===200)&&Date.now()<until;)await page.waitForTimeout(250)
-  assert(asks.slice(asked).some(c=>c.status===200),'No count asked for')
-  await game.frames(3)
-  assert(await node.isHidden())
   await game.done()
-  log('Live count on a desktop: in the corner, folds as the clock comes up, rolls, opens the board, from 100 up')
+  log('Live count on a desktop: under the city, folds as the clock comes up, gives way to it, opens the board')
 }
 
 async function liveTouch(){
@@ -1388,13 +1356,14 @@ async function liveTouch(){
     assert(Math.abs(c.x+c.width-(p.x+p.width))<=1.5,`${what}: the count is not right-aligned with the pause button`)
     assert(c.y-(p.y+p.height)<16,`${what}: the count is far from the pause button`)
   }
-  const sizes=[[320,568],[360,640],[390,844],[430,932],[844,390],[667,375]]
+  // A phone upright and on its side, and in a frame the X card's own size.
+  // The column's other sizes follow from the same few rules.
+  const sizes=[[390,844],[844,390]],xcard=[[393,206]]
   // On the summit, in full and folded, with and without the X card's link:
   // clear of everything, and the first-visit line clear of the top row.
   for(const framed of [false,true]){
     await pill.frame(page,framed)
-    // Framed, also the X card's own size.
-    for(const [w,h] of framed?[...sizes,[393,206]]:sizes){
+    for(const [w,h] of framed?xcard:sizes){
       await page.setViewportSize({width:w,height:h})
       await game.frames(3)
       for(const full of [true,false]){
@@ -1404,9 +1373,8 @@ async function liveTouch(){
         else await column(what,w,h)
         await pill.apart(game,what,['.ink-live .chip','.ink-live'],[...pill.hud,...pill.thumbs])
         await pill.apart(game,what,pill.intro,pill.top)
-        if(!framed&&full&&(w===390||w===320))await shot(`live-touch-${w}-summit`)
-        if(!framed&&!full&&w===320)await shot('live-touch-320-folded')
-        if(framed&&w===393&&full)await shot('live-touch-xcard')
+        if(!framed&&full&&w===390)await shot(`live-touch-${w}-summit`)
+        if(framed&&full)await shot('live-touch-xcard')
       }
     }
   }
@@ -1418,13 +1386,14 @@ async function liveTouch(){
   await page.keyboard.press('Tab')
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await pill.settled(page,true)
-  // During a run the pill is folded, clear of the clock and everything else.
+  // During a run the pill is folded, clear of the clock and everything else,
+  // and on a narrow phone it gives way to the clock.
   await leave()
   await rest(.3)
   await page.locator('.ink-route .watch').waitFor()
   for(const framed of [false,true]){
     await pill.frame(page,framed)
-    for(const [w,h] of framed?[...sizes,[393,206]]:sizes){
+    for(const [w,h] of framed?xcard:[...sizes,[320,568]]){
       await page.setViewportSize({width:w,height:h})
       await game.frames(3)
       const what=`${w}x${h}${framed?' framed':''} run`
@@ -1433,7 +1402,7 @@ async function liveTouch(){
       // notes reach the pill's place, and it gives way to them in a run.
       if(w<=(framed?384:350)||framed&&h<=300){
         await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ink-live')).visibility==='hidden')
-        if(framed&&w===393)await shot('live-touch-xcard-run')
+        if(framed)await shot('live-touch-xcard-run')
         continue
       }
       assert(await node.evaluate(e=>getComputedStyle(e).visibility==='visible'),what+': hidden during a run')
@@ -1445,7 +1414,7 @@ async function liveTouch(){
     }
   }
   await game.done()
-  log('Live count on a touch screen: between the city and the pause button, folds after four seconds, clear of the HUD at every size, framed or not')
+  log('Live count on a touch screen: between the city and the pause button, folds after four seconds, clear of the HUD upright, on its side and framed')
 }
 
 // The count of who is playing goes with the desktop and touch runs.

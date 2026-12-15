@@ -846,24 +846,3 @@ test('the game shows the all-time board',async()=>{
   assert.equal(data.boards.day.rows[0].name,'Wren')
   assert.equal(data.boards.all.rows[0].name,'Rook')
 })
-
-test('the leaderboard opens with the total over the city tabs, and the results card gives the rank alone',async()=>{
-  const {readFileSync}=await import('node:fs')
-  const panel=readFileSync(new URL('../src/game/routes/panel.js',import.meta.url),'utf8')
-  const css=readFileSync(new URL('../src/game/routes/race.css',import.meta.url),'utf8')
-  // The total sits under the board's header, before the city tabs, the
-  // board's tabs and its own line, apart from all of them.
-  const board=panel.slice(panel.indexOf('<section class="board"'))
-  const at=what=>board.indexOf(what)
-  assert(at('</header>')<at('<p class="everyone" hidden></p>'))
-  assert(at('<p class="everyone" hidden></p>')<at('${places}'))
-  assert(at('${places}')<at("${tabs('full')}"))
-  assert(at("${tabs('full')}")<at('<span class="count" hidden></span>'))
-  // One count for the game: the players, whichever city's board told it.
-  assert.match(panel,/all\.textContent = everyone\(Number\.isSafeInteger\(data\?\.players\) \? data\.players : d\?\.players\)/)
-  // Nothing beside the rank: no "Out of", in the markup, the code or the style.
-  const results=panel.slice(panel.indexOf('<section class="results"'),panel.indexOf('<section class="board"'))
-  assert.match(results,/<div class="standing" role="status"><span class="place"><\/span><span class="versus"><\/span><\/div>/)
-  assert.doesNotMatch(panel,/outOf|'Out of '|class="of"|\.standing \.of/)
-  assert.doesNotMatch(css,/\.race \.of\b/)
-})

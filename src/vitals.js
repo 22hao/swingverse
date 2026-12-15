@@ -1,10 +1,17 @@
 // Anonymous load funnel and failure counts. Each page reports the stages it
 // reaches and any failure as a tally: no session, browser or network ID, no
 // user agent, only a coarse device class and GPU family.
+import {mapName} from './map.js'
 export const stages=['page','scene','world','frame','input','failed']
 export const families=['apple','adreno','mali','powervr','xclipse','intel','nvidia','amd','software','other','none']
 export const devices=['phone','tablet','desktop']
 export const times=['5','10','20','40','80','more']
+// The frame rate a page kept over its first half minute of play, in bands
+// named by their lower edge (55 is 55 to 60, the game's own step rate),
+// with the city it was in.
+export const rates=['0','10','15','20','25','30','35','40','45','50','55']
+export const cities=['manhattan','sunset']
+export const rated=30
 
 export function family(gl){
   if(!gl)return 'none'
@@ -36,10 +43,12 @@ export function describe(error){
 // normally costs two requests: one at the first frame, one at the first
 // input. A failure goes out at once, and a page left while loading sends
 // what it reached as it is hidden.
-export function tally({send,allowed=()=>true,device='desktop',now=()=>performance.now()}){
+export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>performance.now()}){
   const reached=new Set(),seen=new Set()
   const urgent=new Set(['frame','input','failed'])
   let gpu='none',queue=[],pending=false
+  // Drawn frames of play and the seconds they took, until the rate is sent.
+  let frames=0,seconds=0,rate=cities.includes(city)
   function flush(){
     pending=false
     const events=queue
@@ -68,6 +77,20 @@ export function tally({send,allowed=()=>true,device='desktop',now=()=>performanc
       }
     },
     lost(){add('lost',reached.has('frame')?'play':'load',true)},
+    // Once per drawn frame of play: the seconds since the last one. A gap
+    // of a second or more is a pause or a hidden page, not a frame. After
+    // `rated` seconds of play the average rate goes out once, in a request
+    // of its own, so a Worker that does not know it refuses nothing else.
+    played(span){
+      if(!rate||!(span>0&&span<1))return
+      frames++
+      seconds+=span
+      if(seconds<rated)return
+      rate=false
+      const fps=frames/seconds
+      const band=rates.findLast(edge=>fps>=Number(edge))
+      if(allowed())send({version:1,device,gpu,events:[['rate',city+' '+band]]})
+    },
     error(error){
       const detail=describe(error)
       if(seen.has(detail)||seen.size>=4)return
@@ -82,7 +105,7 @@ export function vitals(){
   const current=!!__PLAY_ORIGIN__&&location.origin===__PLAY_ORIGIN__
   const coarse=matchMedia('(pointer:coarse)').matches
   const report=tally({
-    device:!coarse?'desktop':Math.min(screen.width,screen.height)<600?'phone':'tablet',
+    device:!coarse?'desktop':Math.min(screen.width,screen.height)<600?'phone':'tablet',city:mapName,
     allowed:()=>current&&!navigator.webdriver,
     send(data){
       fetch('/vitals',{method:'POST',headers:{'Content-Type':'application/json'},

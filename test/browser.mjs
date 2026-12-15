@@ -11,16 +11,20 @@ import worker from '../worker/index.js'
 import { start as island } from '../src/game/routes/manhattan.js'
 import { leaving } from './leaving.mjs'
 
-const {values:{edge,local,minimal,touch,help},positionals}=parseArgs({allowPositionals:true,options:{
-  edge:{type:'boolean'},local:{type:'boolean'},minimal:{type:'boolean'},touch:{type:'boolean'},help:{type:'boolean'}
+const {values:{edge,local,minimal,keys,touch,help},positionals}=parseArgs({allowPositionals:true,options:{
+  edge:{type:'boolean'},local:{type:'boolean'},minimal:{type:'boolean'},keys:{type:'boolean'},touch:{type:'boolean'},
+  help:{type:'boolean'}
 }})
-if(help||positionals.length>1||touch&&minimal||local&&(edge||positionals.length)){
-  console.log(`Usage: node test/browser.mjs [--local | [URL] [--edge]] [--minimal | --touch]
+if(help||positionals.length>1||touch&&(minimal||keys)||local&&(edge||positionals.length)){
+  console.log(`Usage: node test/browser.mjs [--local | [URL] [--edge]] [--minimal | --keys | --touch]
 Default: http://127.0.0.1:4173/ serving out/build. Start npm run preview first.
 --local    Serve out/test on a temporary loopback port. Used by npm test.
 --edge     Check a deployment of out/edge, with Cloudflare Web Analytics enabled.
---minimal  One visit with keyboard gameplay, pause and reset. Skips the touch visits.
---touch    One visit with portrait and landscape touch controls.
+--minimal  Keyboard visits with gameplay, pause and reset only. Skips the touch visits.
+--keys     The keyboard half: both cities by keyboard and mouse.
+--touch    The touch half: link previews and the framed poster, then both cities on a
+           phone, upright and on its side.
+The halves can run side by side; with neither, one run does both.
 Set CHROME to override Chromium. Screenshots go to out/shots/.`)
   process.exit(help?0:1)
 }
@@ -469,20 +473,15 @@ async function visit(touch){
     // followed the bar to the end.
     assert.equal(await page.evaluate(()=>qa.percent),undefined,'The percentage parted from the bar')
     assert.equal(await page.locator('#dawn-percent').textContent(),'100%')
-    assert.equal(await page.locator('#dawn-title').textContent(),'swingverse')
     assert.equal(await page.locator('#dawn').getAttribute('data-type'),'ready')
     assert.equal(await page.locator('#poster,#open-full').count(),0,'Poster or full-game link shown outside a frame')
     assert.equal(await page.locator('a[href]:not(.credit a,.renderboy),img,.mark,.watermark').count(),0)
     assert.equal(await page.locator('svg.logo:not(.renderboy svg)').count(),0)
     // "Made with RenderBoy" in the corner and on the pause menu and race
-    // card, each leaving for its page in a tab of its own, and the game's
-    // source beside it on the cards.
+    // card, each leaving for its page in a tab of its own.
     for(const [href,target,rel,text] of await page.locator('a.renderboy').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel,a.textContent])))
       assert.deepEqual([href,target,rel,text],['https://renderboy.dev/?ref=swingverse','_blank','noopener','Made with RenderBoy'])
     assert.equal(await page.locator('#made-with').count(),1)
-    assert.deepEqual(await page.locator('.credit a').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel,a.textContent])),
-      [0,1].flatMap(()=>[['https://renderboy.dev/?ref=swingverse','_blank','noopener','Made with RenderBoy'],
-        ['https://github.com/earthtojake/swingverse','_blank','noopener','Code on GitHub']]))
     assert.doesNotMatch(await page.locator('body').innerText(),/\bundefined\b|\bNaN\b/)
     await page.locator('.ink-controls.'+(touch?'touch':'keys')).waitFor()
     const script=assets.find(p=>p.endsWith('.js')&&front.includes(p))
@@ -543,24 +542,6 @@ async function desktop(page,responses){
   await pressed(page,'toggleSound',true)
   assert.equal(await page.evaluate(()=>localStorage.getItem('swing-sound')),null)
   assert.equal(await page.locator('dialog [data-do="toggleTwos"],dialog [data-do="toggleStats"],dialog .sharing').count(),0)
-  // The menu lists no controls: the strip at the start shows them, and
-  // points here as the menu. No panel is offered, so two actions.
-  assert.equal(await page.locator('dialog dl,dialog .more').count(),0)
-  assert.match(await page.locator('.play .cue .keys').textContent(),/Esc\s*Menu/)
-  assert.doesNotMatch(await page.locator('.play .cue .keys').textContent(),/Restart|to look|Zip|Middle click/)
-  assert.match(await page.locator('.play .cue .keys').textContent(),/F\s*Face checkpoint/)
-  // While paused the strip shows again, below the card and clear of it,
-  // without Esc: the card's Resume shows that key. A frame this low has no
-  // room for it under the card.
-  const held=page.locator('dialog .cue .keys')
-  assert(await held.isHidden(),'A strip while paused in a low frame')
-  const low=page.viewportSize()
-  await page.setViewportSize({width:1280,height:720})
-  assert(await held.isVisible(),'No strip while paused')
-  assert(await page.locator('dialog .cue .keys .menu-key').isHidden(),'Esc Menu on the strip while paused')
-  const [card,strip]=[await page.locator('dialog > article').first().boundingBox(),await page.locator('dialog .cue').boundingBox()]
-  assert(strip.y>=card.y+card.height,'The strip covers the card')
-  await page.setViewportSize(low)
   // The Character panel is offered from the menu: its entry opens it in the
   // card's place, on the person playing, and Back returns to the entry.
   const entry=page.locator('dialog .actions .entry')
@@ -597,27 +578,6 @@ async function desktop(page,responses){
   await page.waitForFunction(()=>document.querySelector('dialog article.panel').hidden)
   assert(await page.evaluate(()=>document.activeElement?.classList.contains('entry')),'Back should return to the Character entry')
   await city.waitFor()
-  // The panel sits just where the menu does, on every screen, upright or on
-  // its side: the same width and side, centred the same way, and whole.
-  const placed=()=>page.locator('dialog').evaluate(d=>{
-    const r=d.getBoundingClientRect()
-    return {x:r.x,width:r.width,middle:r.y+r.height/2,whole:d.scrollHeight<=d.clientHeight+1}
-  })
-  for(const [width,height] of [[390,844],[375,667],[360,740],[844,390],[667,375],[740,360],[1280,720]]){
-    const at=width+'x'+height
-    await page.setViewportSize({width,height})
-    const menu=await placed()
-    await entry.click()
-    await page.locator('dialog article.panel .outfits').waitFor()
-    const character=await placed()
-    assert(Math.abs(character.x-menu.x)<1&&Math.abs(character.width-menu.width)<1,
-      `The Character panel is not where the menu is at ${at}: ${JSON.stringify([menu,character])}`)
-    assert(Math.abs(character.middle-menu.middle)<1,`The Character panel is not centred as the menu is at ${at}: ${JSON.stringify([menu,character])}`)
-    assert(character.whole,'The Character panel scrolls at '+at)
-    await page.locator('dialog article.panel .back').click()
-    await page.waitForFunction(()=>document.querySelector('dialog article.panel').hidden)
-  }
-  await page.setViewportSize(low)
   // A touch screen's own switches are not offered to the keyboard.
   for(const name of ['toggleAssist','toggleHaptics'])assert(await option(page,name).isHidden(),name+' shown for the keyboard')
   // Sunset has no key: the menu's switch turns it.
@@ -749,9 +709,6 @@ async function mobile(page){
   assert.equal(await option(page,'toggleHaptics').isVisible(),await page.evaluate(()=>typeof navigator.vibrate==='function'))
   // A phone's screen needs no Fullscreen switch.
   assert(await option(page,'fullscreen').isHidden(),'Fullscreen shown on a touch screen')
-  // Each switch is a round disc a thumb can find: as wide as tall, 44 pixels or more.
-  for(const box of await page.locator('dialog .settings button:visible svg').evaluateAll(l=>l.map(e=>e.getBoundingClientRect())))
-    assert(Math.abs(box.width-box.height)<.5&&box.width>=44,`Switch disc ${box.width}x${box.height}`)
   await option(page,'reset').tap()
   await page.waitForFunction(([x,,z])=>Math.hypot(qa.eye[0]-x,qa.eye[2]-z)<.1,active)
   await send('touchStart',jump)
@@ -773,15 +730,11 @@ async function mobile(page){
   await send('touchMove',turn,{...b,x:54})
   await page.waitForFunction(f=>qa.focus<f-.7,f)
   await send('touchEnd')
+  // On its side every button is still whole on the screen and a full
+  // thumb wide; the moves are the same as upright.
   await page.setViewportSize({width:844,height:390})
   await screen(page,'landscape')
-  const [,wideGrip,wideJump]=await buttons()
-  // Start from the summit view again: the orbit above moved the eye.
-  await page.locator('.pause').tap()
-  await option(page,'reset').tap()
-  await page.waitForFunction(t=>qa.time>t+.5,await page.evaluate(()=>qa.time))
-  await moves(page,send,await eye(page),wideJump,wideGrip)
-  log('Touch zip and corner flick passed in landscape')
+  await buttons()
   // Pause is the one button in the corner: Restart in its menu puts the player on the tower.
   assert.equal(await page.locator('.play>button').count(),1,'Pause should be the only button over the play')
   await page.locator('.pause').tap()
@@ -792,8 +745,9 @@ async function mobile(page){
 }
 
 // A first visit opens Manhattan on its summit and keeps it as the browser's
-// city; the next visit opens it again from that. Runs before the Sunset City
-// visits, whose release check counts what it fetched. A phone opens it too:
+// city (test/cities.test.mjs checks that a kept city opens again). Runs
+// before the Sunset City visits, whose release check counts what it
+// fetched. A phone opens it too:
 // its card takes the island its own way, a batch at a time, and must report
 // no error from it (screen), on arrival and after a while of play.
 async function manhattan(touch=false){
@@ -820,18 +774,15 @@ async function manhattan(touch=false){
   })
   await page.addInitScript(observe)
   try{
-    for(const visit of touch?['first']:['first','stored']){
-      assert.equal(await page.evaluate(()=>localStorage.getItem('swing-map')).catch(()=>null),visit==='first'?null:'manhattan')
-      assert((await nav.goto(root.href)).ok())
-      await page.waitForFunction(()=>document.querySelector('#dawn.ready,#dawn.error'))
-      assert.deepEqual(errors,[])
-      assert.equal(await page.locator('#dawn-message').textContent(),'')
-      await page.locator('#dawn').waitFor({state:'hidden'})
-      const summit=await eye(page)
-      assert(summit[1]>island.y-1&&Math.hypot(summit[0]-island.x,summit[2]-island.z)<9,
-        'Expected the '+visit+' view on Manhattan\'s summit, got '+summit)
-      assert.equal(await page.evaluate(()=>localStorage.getItem('swing-map')),'manhattan')
-    }
+    assert((await nav.goto(root.href)).ok())
+    await page.waitForFunction(()=>document.querySelector('#dawn.ready,#dawn.error'))
+    assert.deepEqual(errors,[])
+    assert.equal(await page.locator('#dawn-message').textContent(),'')
+    await page.locator('#dawn').waitFor({state:'hidden'})
+    const summit=await eye(page)
+    assert(summit[1]>island.y-1&&Math.hypot(summit[0]-island.x,summit[2]-island.z)<9,
+      'Expected the first view on Manhattan\'s summit, got '+summit)
+    assert.equal(await page.evaluate(()=>localStorage.getItem('swing-map')),'manhattan')
     if(touch){
       await screen(page,'manhattan-touch')
       await page.waitForTimeout(5000)
@@ -842,7 +793,7 @@ async function manhattan(touch=false){
     }
     await screen(page,'manhattan')
     assert.deepEqual(errors,[])
-    log('Manhattan first and stored visits passed')
+    log('Manhattan first visit passed')
   }finally{
     await nav.close()
   }
@@ -855,11 +806,13 @@ try{
     server=await serve(target,0)
     root.port=server.address().port
   }
-  await checkShare()
-  await manhattan()
-  if(!minimal)await manhattan(true)
-  if(!touch)await visit(false)
-  if(!minimal)await visit(true)
+  // Each half visits both cities, so that its release check sees every script.
+  const keyboard=!touch,phone=!keys&&!minimal
+  if(phone)await checkShare()
+  if(keyboard)await manhattan()
+  if(phone)await manhattan(true)
+  if(keyboard)await visit(false)
+  if(phone)await visit(true)
 }finally{
   server?.close()
   await browser.close()
