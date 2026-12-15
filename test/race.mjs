@@ -1278,6 +1278,20 @@ async function liveDesktop(){
   await page.setViewportSize({width:340,height:600})
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ink-live')).visibility==='hidden')
   await page.setViewportSize({width:960,height:540})
+  // A wide window has one row: the count, Make a course, the city. In full
+  // or folded, and with a longer name, nothing in it meets.
+  await page.setViewportSize({width:1280,height:720})
+  const chips=['.ink-live .chip','.ink-city .make .chip','.ink-city .toggle .chip']
+  for(const name of [null,'A Course Of Twenty Four!']){
+    if(name)await page.evaluate(name=>document.querySelector('.ink-city .toggle .name').textContent=name,name)
+    await game.frames(3)
+    const [a,b,c]=await Promise.all(chips.map(s=>page.locator(s).boundingBox()))
+    assert(Math.abs(a.y+a.height/2-c.y-c.height/2)<2,'The count is not in the row')
+    assert(a.x+a.width<b.x&&b.x-a.x-a.width<16&&b.x+b.width<c.x,`The row is out of order: ${JSON.stringify([a,b,c])}`)
+    await pill.apart(game,'1280x720 run',chips,pill.hud)
+  }
+  await shot('live-desktop-wide')
+  await page.setViewportSize({width:960,height:540})
   // Back on the summit (R), held in full: clear of everything there too.
   await page.keyboard.press('r')
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
@@ -1624,13 +1638,9 @@ async function phone([w,h]){
   const {page,shot,done,frames}=game
   const at=`${w}x${h}`
   await page.locator('.ink-city.on .toggle').waitFor()
-  // Make a course in short, clear of the count and the pause button.
-  assert.equal((await page.locator('.ink-city .make').innerText()).trim().toLowerCase(),'+ course')
-  const box=s=>page.locator(s).boundingBox()
-  const make=await box('.ink-city .make'),count=await box('.ink-live'),pause=await box('.ink-controls .play .pause')
-  const apart=(a,b)=>!a||!b||a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y
-  assert(apart(make,count)&&apart(make,pause),at+': Make a course overlaps the count or the pause button')
-  await pill.apart(game,at+' summit',['.ink-city .make .chip','.ink-city .toggle .chip'],[...pill.hud,...pill.thumbs])
+  // Make a course is in the list alone.
+  assert(await page.locator('.ink-city .make').isHidden(),at+': Make a course has a button of its own')
+  await pill.apart(game,at+' summit',['.ink-city .toggle .chip'],[...pill.hud,...pill.thumbs])
   await shot(`courses-${at}-pills`)
   await slow(page)
   const sampled=steady(page)

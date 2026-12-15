@@ -162,6 +162,15 @@ const style = `
   transition:max-width .6s ease,margin-left .6s ease,opacity .45s ease;
 }
 .ink-live.folded .word {max-width:0!important;margin-left:0;opacity:0}
+/* A wide window has the room for one row: the count goes left of the pills,
+   whose width citySwitch keeps in --pills. A narrower one would run it into
+   the race clock. */
+@media (min-width:1200px) {
+  body:has(.ink-city.on):not(:has(.ink-controls.touch)):not(:has(>#open-full)) .ink-live {
+    top:calc(var(--top) + 12px);
+    right:calc(var(--right) + 20px + var(--pills,290px));
+  }
+}
 /* A touch screen: a little smaller. The button is 44px tall for a thumb;
    the pill sits in it. */
 body:has(.ink-controls.touch) .ink-live {font-size:15px}
@@ -205,7 +214,7 @@ body:has(>#open-full) .ink-live .chip {padding:7px 11px 7px 10px}
 
 /* The course list: a pill at the top of the right edge, over the count and
    the pause button, with the course raced now, the city's name on its own
-   course, and Make a course to its left. It opens to every course: each
+   course, and on a desktop Make a course to its left. It opens to every course: each
    city's own, then the community's (courses/pick.js). Not in a frame: the
    full game has it. */
 .ink-city {
@@ -264,7 +273,6 @@ body:has(>#open-full) .ink-live .chip {padding:7px 11px 7px 10px}
 .ink-city :is(.toggle,.make):focus-visible .chip {outline:2px solid #ef6161;outline-offset:3px}
 @media (hover:hover) {.ink-city :is(.toggle,.make):hover .chip {background:rgba(21,19,42,.9)}}
 .ink-city .make .chip {padding:8px 13px}
-.ink-city .make .short {display:none}
 /* The list hangs under the pills, out of their row, styled here with them,
    before its rows arrive: no pill moves as it opens. */
 .ink-city .courses {
@@ -322,14 +330,9 @@ body:has(.ink-live.on) .ink-controls .play .pause {top:calc(var(--top) + 104px)}
 @media (max-height:575px) and (min-width:420px) {
   body:has(.ink-controls.touch) .ink-controls .play .pause {top:auto;bottom:calc(var(--bottom) + 16px)}
 }
-/* A phone: Make a course in short. Upright, it gives way to the race clock. */
-@media (max-width:600px),(max-height:575px) {
-  .ink-city .make .long {display:none}
-  .ink-city .make .short {display:inline}
-}
-@media (max-width:600px) {
-  body:has(.ink-route .watch:not([hidden])) .ink-city .make {display:none}
-}
+/* A phone has Make a course in the list alone. */
+body:has(.ink-controls.touch) .ink-city .make {display:none}
+@media (max-width:600px) {.ink-city .make {display:none}}
 /* Shorter still, the buttons fill the column: the pause button keeps the
    top corner, the switcher beside it and the count under it. */
 @media (max-height:350px) and (min-width:420px) {
@@ -441,8 +444,7 @@ export function citySwitch({current = mapName, choose = chooseMap, courses = nul
   const root = document.createElement('nav')
   root.className = 'ink-city'
   root.setAttribute('aria-label','Courses')
-  root.innerHTML = (courses ? `<button type="button" class="make"><span class="chip">`+
-    `<span class="long">Make a course</span><span class="short">+ Course</span></span></button>` : '')+
+  root.innerHTML = (courses ? `<button type="button" class="make"><span class="chip">Make a course</span></button>` : '')+
     `<button type="button" class="toggle" aria-haspopup="menu" aria-expanded="false">`+
     `<span class="chip"><span class="name"></span>${caret}</span></button>`+
     `<div class="courses" role="menu" aria-label="Courses" hidden><h3>Main courses</h3>${cities.map(c=>
@@ -456,6 +458,11 @@ export function citySwitch({current = mapName, choose = chooseMap, courses = nul
   let visible = false, picker = null, titled = null
   document.body.append(root)
   name(null)
+  // The count stands left of the pills in a wide window (styled above).
+  const sized = globalThis.ResizeObserver && new ResizeObserver(()=>{
+    if (root.offsetWidth) document.documentElement.style.setProperty('--pills',root.offsetWidth+'px')
+  })
+  sized?.observe(root)
 
   // The pill's words: the course raced now, or the city's own.
   function name(title) {
