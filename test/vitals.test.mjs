@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,settled} from '../src/vitals.js'
+import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,busies,settled} from '../src/vitals.js'
 import {vitals} from '../worker/vitals.js'
 
 const origin='https://example.com'
@@ -100,6 +100,8 @@ test('the frame rate of play goes out once, on its own, after half a minute',asy
   assert.equal(sent.length,1,'Nothing before half a minute of play')
   for(let i=0;i<41;i++)report.played(1/40)
   assert.deepEqual(sent[1],{version:1,device:'desktop',gpu:'intel',events:[['rate','manhattan 40']]})
+  assert.deepEqual(sent[2].events,[['busy','manhattan 40 0']],'No time given: none counted')
+  sent.pop()
   for(let i=0;i<4000;i++)report.played(1/60)
   report.flush()
   assert.equal(sent.length,2,'Once a page')
@@ -231,6 +233,7 @@ test('where Auto chose its start, the rate goes out again with how it started',a
     for(let i=0;i<16*(rated+1);i++)report.played(1/16)
     const want=[[['rate','manhattan 15']]]
     if(starts.includes(how))want.push([['start','manhattan '+how+' 15']])
+    want.push([['busy','manhattan 15 0']])
     assert.deepEqual(sent.map(d=>d.events),want,String(how))
     for(const d of sent)assert.equal((await vitals(post(d),db,now,1)).status,204)
   }
@@ -247,11 +250,32 @@ test('in Manhattan, how the squares were drawn goes out again with the rate, whe
     for(let i=0;i<16*(rated+1);i++)report.played(1/16)
     const want=[[['rate',city+' 15']]]
     if(splits.includes(how)&&city==='manhattan')want.push([['split',how+' 15']])
+    want.push([['busy',city+' 15 0']])
     assert.deepEqual(sent.map(d=>d.events),want,city+' '+how)
     for(const d of sent)assert.equal((await vitals(post(d),db,now,1)).status,204)
   }
   assert.deepEqual(rows().filter(r=>r.kind==='split').map(r=>[r.device,r.detail,r.n]),
     [['phone','reach 15',1],['phone','view 15',1]])
+})
+
+test('with the rate goes the main thread\'s own time per drawn frame, in bands',async()=>{
+  const {db,rows}=memory()
+  const busy=(ms,fps=16)=>{
+    const sent=[]
+    const report=tally({send:d=>sent.push(d),device:'phone',city:'manhattan'})
+    for(let t=0;t<=rated+1;t+=1/fps)report.played(1/fps,ms)
+    // Pauses and hidden pages are not frames, and their time is not counted.
+    report.played(4,900)
+    return sent
+  }
+  assert.deepEqual(busy(12).map(d=>d.events[0]),[['rate','manhattan 15'],['busy','manhattan 15 10']])
+  assert.deepEqual([3,5,9.9,19,29.9,44,45,80,2000].map(ms=>busy(ms).at(-1).events[0][1]),
+    ['manhattan 15 0','manhattan 15 5','manhattan 15 5','manhattan 15 10','manhattan 15 20','manhattan 15 30','manhattan 15 45','manhattan 15 45','manhattan 15 0'])
+  for(const d of busy(40,64))assert.equal((await vitals(post(d),db,now,1)).status,204)
+  assert.deepEqual(rows().filter(r=>r.kind==='busy').map(r=>[r.device,r.detail,r.n]),[['phone','manhattan 55 30',1]])
+  for(const bad of ['manhattan 15','manhattan 15 7','paris 20 10','manhattan 12 10','manhattan 15 10 x'])
+    assert.equal((await vitals(post(page([['busy',bad]])),db,now,1)).status,400,bad)
+  assert.equal(busies.length,6)
 })
 
 test('a context saved by a later try is told apart from a loss the player saw',async()=>{

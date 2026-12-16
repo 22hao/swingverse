@@ -387,6 +387,7 @@ function realtime(ctx,game,wardrobe){
   sync()
   function paint(now){
     if(lost)return
+    const called=performance.now()
     requestAnimationFrame(paint)
     if(document.hidden)return
     // The city's name shows in play and on the pause card, which draws no
@@ -473,7 +474,7 @@ function realtime(ctx,game,wardrobe){
       // The governor sees the wall time between drawn frames and how much
       // of it the main thread used. A new scale applies from the next frame.
       pace.frame(span,frame.step+frame.render,now)
-      report?.played(span)
+      report?.played(span,performance.now()-called)
     }
   }
   requestAnimationFrame(paint)

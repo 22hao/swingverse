@@ -23,7 +23,9 @@ const details={
   start:/^(?:manhattan|sunset) (?:kept|lower|top) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
   // The same rate in Manhattan, with how it drew its squares, where that
   // was chosen at random.
-  split:/^(?:view|reach) (?:0|10|15|20|25|30|35|40|45|50|55)$/
+  split:/^(?:view|reach) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
+  // The same rate, with the main thread's own milliseconds per frame.
+  busy:/^(?:manhattan|sunset) (?:0|10|15|20|25|30|35|40|45|50|55) (?:0|5|10|20|30|45)$/
 }
 // At most this many different error messages are kept per day. A flood of
 // invented messages cannot grow the table past it.

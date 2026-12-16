@@ -18,6 +18,11 @@ export const starts=['kept','lower','top']
 // How Manhattan drew its squares (island/perf/runs.js), where chosen at
 // random.
 export const splits=['view','reach']
+// The main thread's own milliseconds per drawn frame of that half minute,
+// from the start of the game's frame callback to its end, in bands named
+// by their lower edge: set against the frame's length, how much of it the
+// page's own work (and any call into the graphics driver that waits) takes.
+export const busies=['0','5','10','20','30','45']
 
 export function family(gl){
   if(!gl)return 'none'
@@ -82,7 +87,7 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   const urgent=new Set(['frame','input','failed'])
   let gpu='none',queue=[],pending=false
   // Drawn frames of play and the seconds they took, until the rate is sent.
-  let frames=0,seconds=0,rate=cities.includes(city),start=null,split=null
+  let frames=0,seconds=0,busy=0,rate=cities.includes(city),start=null,split=null
   // Whether this page's first graphics context was lost as it was made, and
   // a later try gave it one.
   let saved=false
@@ -161,10 +166,12 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
     // of a second or more is a pause or a hidden page, not a frame. After
     // `rated` seconds of play the average rate goes out once, in a request
     // of its own, so a Worker that does not know it refuses nothing else.
-    played(span){
+    // ms: the main thread's time in the frame callback that drew it.
+    played(span,ms=0){
       if(!rate||!(span>0&&span<1))return
       frames++
       seconds+=span
+      busy+=ms>0&&ms<1000?ms:0
       if(seconds<rated)return
       rate=false
       const fps=frames/seconds
@@ -173,6 +180,9 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       send({version:1,device,gpu,events:[['rate',city+' '+band]]})
       if(start)send({version:1,device,gpu,events:[['start',city+' '+start+' '+band]]})
       if(split)send({version:1,device,gpu,events:[['split',split+' '+band]]})
+      // With the rate again, the main thread's average time per frame.
+      const own=busies.findLast(edge=>busy/frames>=Number(edge))
+      send({version:1,device,gpu,events:[['busy',city+' '+band+' '+own]]})
     },
     error(error){
       const detail=describe(error)
