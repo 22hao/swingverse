@@ -49,6 +49,7 @@ import {keepAir} from './look/keep.js'
 import {CLEAR,FAR} from './landmarks/down-air.js'
 import {dockPrint} from '../world/river/dock/press.js'
 import {pack} from '../render/pack.js'
+import {pool,hiring} from './pool.js'
 
 const path = name => new URL(name,location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'')+'island/')
 
@@ -144,108 +145,22 @@ const air = keepAir([
   .replace('mix(100.,190.,deckB)','mix(320.,640.,deckB)')
   .replace('rgb = mix(rgb,flatB,mix(.9,.6,lateB)*','rgb = mix(rgb,flatB,.35*mix(.9,.6,lateB)*'),{clear:CLEAR,far:FAR})
 
-// count workers, of which start begin at once; grow() starts the rest.
-function pool(count,start = count) {
-  const workers = [], queue = [], waiting = new Map()
-  // Jobs asked ahead of the page (ahead()), by their message, until the
-  // page asks for the same message (run()) and takes them over.
-  const early = new Map()
-  let serial = 0
-  function add() {
-    const worker = new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
-    worker.busy = null
-    worker.onmessage = ({data}) => {
-      if (data.ready) return
-      const job = waiting.get(data.id)
-      if (!job) return
-      if (data.part) { job.part?.(data); return }
-      waiting.delete(data.id)
-      worker.busy = null
-      if (data.error) job.reject(new Error(data.error))
-      else job.resolve(data)
-      next()
-    }
-    worker.onerror = event => {
-      event.preventDefault?.()
-      const job = worker.busy
-      if (job) { waiting.delete(job.message.id); job.reject(new Error(event.message || 'island worker failed')) }
-      worker.busy = null
-      next()
-    }
-    workers.push(worker)
-  }
-  for (let k = 0; k < start; k++) add()
-  function next() {
-    queue.sort((a,b) => a.priority()-b.priority())
-    for (const [k,worker] of workers.entries()) {
-      if (worker.busy || !queue.length) continue
-      // A pinned job waits for its own worker (which keeps what it needs).
-      const at = queue.findIndex(j => j.pin == null || j.pin === k)
-      if (at < 0) continue
-      const job = queue.splice(at,1)[0]
-      worker.busy = job
-      waiting.set(job.message.id,job)
-      worker.postMessage(job.message)
-    }
-  }
-  function run(message,{priority = () => 0,part,pin = null} = {}) {
-    const key = early.size ? JSON.stringify(message) : null
-    const asked = key && early.get(key)
-    if (asked) {
-      early.delete(key)
-      return asked.take(part)
-    }
-    return new Promise((resolve,reject) => {
-      queue.push({message:{...message,id:serial++},priority,part,pin,resolve,reject})
-      next()
-    })
-  }
-  return {
-    run,
-    // Start a job the page will ask for later with the same message: its
-    // parts wait for whoever takes it over.
-    ahead(message,options = {}) {
-      const key = JSON.stringify(message)
-      if (early.has(key)) return
-      const parts = []
-      let to = null
-      const answer = run(message,{...options,part:data => to ? to(data) : parts.push(data)})
-      answer.catch(() => {})
-      early.set(key,{take(part) {
-        to = part ?? null
-        for (const data of parts.splice(0)) to?.(data)
-        return answer
-      }})
-    },
-    // Let go of jobs asked ahead that the page never asked for.
-    forget() {
-      const keys = new Set(early.keys())
-      early.clear()
-      if (keys.size) this.drop(message => keys.has(JSON.stringify({...message,id:undefined})))
-    },
-    // Start the rest, or one more (one: true); whether all have started.
-    grow(one = false) {
-      while (workers.length < count) { add(); if (one) break }
-      next()
-      return workers.length >= count
-    },
-    // Let every worker go, if none has work; jobs wait for grow().
-    retire() {
-      if (queue.length || workers.some(w => w.busy)) return false
-      for (const w of workers) w.terminate()
-      workers.length = 0
-      return true
-    },
-    get idle() { return !queue.length && workers.every(w => !w.busy) },
-    pending:() => queue.length+workers.filter(w => w.busy).length,
-    drop(test) {
-      for (let k = queue.length-1; k >= 0; k--) if (test(queue[k].message)) {
-        queue[k].reject(new Error('dropped'))
-        queue.splice(k,1)
-      }
-    }
-  }
+// A phone (the low tier) builds with two workers, not three: each holds its
+// own plan, far data and building heap, some 160 MB of the page's memory.
+// It loads with one, and lets it go before the traffic is made; both
+// start once play has begun (regrow below).
+function staff(low) {
+  const cores = typeof navigator === 'undefined' ? 2 : navigator.hardwareConcurrency || 2
+  const workers = Math.max(1,Math.min(low ? 2 : 3,cores-1))
+  return pool(workers,low ? 1 : workers)
 }
+// A worker starts only once the page's own thread is free a moment after
+// its script has come, and the island's stages run long: started as the
+// page loads (where the page starts them early, perf/early.js), they are
+// ready when the island is built. Workers hired for another tier than the
+// build's, or for a build that never began (dismiss), are let go.
+const hired = hiring(staff)
+export const hire = hired.hire, dismiss = hired.dismiss
 
 // Bytes a geometry holds on the graphics card.
 const bytesOf = g => {
@@ -302,6 +217,61 @@ export async function island(ctx,progress) {
   const {grid,bands} = index
   const low = !!ctx.low
   const reach = low ? REACH.low : REACH.high
+  // Whether this page started its workers with it and asks them for its
+  // first jobs before its own stages (perf/early.js): then the workers it
+  // hired (above); else they are made after the materials, as they were.
+  const soon = !!ctx.early
+  let shop = hired.take(low,soon)
+  const player = new T.Vector3(), ahead = new T.Vector3(), velocity = new T.Vector3()
+  const facing = new T.Vector3(0,0,-1), last = new T.Vector3(Infinity,0,0)
+  let lastT = 0
+
+  // The far outlines, by regions of eight by eight tiles (below).
+  const regions = [], regionRows = Math.ceil(grid.rows/8)
+  for (let i = grid.i0; i < grid.i0+grid.cols; i += 8) for (let j = grid.j0; j < grid.j0+grid.rows; j += 8)
+    regions.push({cells:[i,i+8,j,j+8],box:[i*TILE,j*TILE,(i+8)*TILE,(j+8)*TILE],simple:null,full:null,state:null})
+  const farJob = {kind:'far',url:String(path(index.files.far)),grid,bands}
+  const span = (r,p) => Math.hypot(Math.max(r.box[0]-p.x,0,p.x-r.box[2]),Math.max(r.box[1]-p.z,0,p.z-r.box[3]))
+  // How far a tile is from p, across the ground.
+  const distance = (i,j,p) => {
+    const x0 = i*TILE, z0 = j*TILE
+    const dx = Math.max(x0-p.x,0,p.x-x0-TILE), dz = Math.max(z0-p.z,0,p.z-z0-TILE)
+    return Math.hypot(dx,dz)
+  }
+  // Nearest first, counting the way ahead; behind the camera last.
+  function rank(i,j) {
+    const d = Math.min(distance(i,j,player),distance(i,j,ahead)*.8)
+    const dx = (i+.5)*TILE-player.x, dz = (j+.5)*TILE-player.z
+    return d+(d > 150 && dx*facing.x+dz*facing.z < 0 ? BEHIND : 0)
+  }
+
+  // What the first plan (below) will ask of the workers, asked before it,
+  // so they build it while this thread makes the grounds and the landmarks:
+  // the far outlines, the tiles in reach of the start and, on a computer,
+  // the far outlines round it in full; with land too, the land. The answers
+  // wait for the stages that ask for them, which take them over as their
+  // own. A phone's one worker is handed its next job only between stages:
+  // there the far outlines come first, built while the stages run, and the
+  // land and the tiles once they are done, as before.
+  function askAhead(land) {
+    shop.ahead({...farJob,regions:regions.map(r => r.cells),simple:true,towers:true},{pin:0,priority:() => -1})
+    if (land) shop.ahead({kind:'base',url:String(path(index.files.base))})
+    if (!low) for (const region of regions) if (span(region,player) <= FAR_FULL.high)
+      shop.ahead({...farJob,regions:[region.cells]},{pin:0,priority:() => REACH.high+span(region,player)})
+    const n = Math.ceil(reach/TILE)+1, at = new Map(index.tiles.map(e => [e[0]+','+e[1],e]))
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      const e = at.get(i+','+j)
+      if (e && distance(i,j,player) <= reach)
+        shop.ahead({kind:'tile',url:String(path(e[2])),bands,base:String(path(index.files.base)),low,detail:'base'},{priority:() => rank(i,j)})
+    }
+  }
+  // Started early, all of it now, before the materials.
+  if (soon) askAhead(true)
+  // A worker starts only in a moment this thread is free, after its script
+  // has come; a phone's grounds and landmarks give it none (above). Started
+  // early, until it has started they leave it one between each of them:
+  // nothing has been built yet that could come in beside them.
+  const opening = () => soon && low && !shop.started ? new Promise(resolve => setTimeout(resolve)) : null
   // The island is long: see it whole from high up.
   camera.far = 26000
   camera.updateProjectionMatrix()
@@ -467,36 +437,7 @@ export async function island(ctx,progress) {
     return object
   }
 
-  const cores = typeof navigator === 'undefined' ? 2 : navigator.hardwareConcurrency || 2
-  // A phone (the low tier) builds with two workers, not three: each holds its
-  // own plan, far data and building heap, some 160 MB of the page's memory.
-  // It loads with one, and lets it go before the traffic is made; both
-  // start once play has begun (regrow below).
-  const workers = Math.max(1,Math.min(low ? 2 : 3,cores-1))
-  const shop = pool(workers,low ? 1 : workers)
-  const player = new T.Vector3(), ahead = new T.Vector3(), velocity = new T.Vector3()
-  const facing = new T.Vector3(0,0,-1), last = new T.Vector3(Infinity,0,0)
-  let lastT = 0
-
-  // The far outlines, by regions of eight by eight tiles (below).
-  const regions = [], regionRows = Math.ceil(grid.rows/8)
-  for (let i = grid.i0; i < grid.i0+grid.cols; i += 8) for (let j = grid.j0; j < grid.j0+grid.rows; j += 8)
-    regions.push({cells:[i,i+8,j,j+8],box:[i*TILE,j*TILE,(i+8)*TILE,(j+8)*TILE],simple:null,full:null,state:null})
-  const farJob = {kind:'far',url:String(path(index.files.far)),grid,bands}
-  const span = (r,p) => Math.hypot(Math.max(r.box[0]-p.x,0,p.x-r.box[2]),Math.max(r.box[1]-p.z,0,p.z-r.box[3]))
-  // How far a tile is from p, across the ground.
-  const distance = (i,j,p) => {
-    const x0 = i*TILE, z0 = j*TILE
-    const dx = Math.max(x0-p.x,0,p.x-x0-TILE), dz = Math.max(z0-p.z,0,p.z-z0-TILE)
-    return Math.hypot(dx,dz)
-  }
-  // Nearest first, counting the way ahead; behind the camera last.
-  function rank(i,j) {
-    const d = Math.min(distance(i,j,player),distance(i,j,ahead)*.8)
-    const dx = (i+.5)*TILE-player.x, dz = (j+.5)*TILE-player.z
-    return d+(d > 150 && dx*facing.x+dz*facing.z < 0 ? BEHIND : 0)
-  }
-
+  shop ??= staff(low)
   // The land, the water and the parks.
   const base = shop.run({kind:'base',url:String(path(index.files.base))}).then(({parcel}) => {
     const b = unpack(parcel)
@@ -517,23 +458,10 @@ export async function island(ctx,progress) {
     plain.matrixWorldAutoUpdate = true
     return landMask(b.land,index.bounds)
   })
-  // What the first plan (below) will ask of the workers, asked now, so they
-  // build it while this thread makes the grounds and the landmarks: the far
-  // outlines, those round the start in full, and the tiles in reach of it.
-  // The answers wait for the plan, which takes them over as its own. Not on
-  // a phone, which holds less: there they are asked for when the plan is
-  // made, as they always were.
-  if (!low) {
-    shop.ahead({...farJob,regions:regions.map(r => r.cells),simple:true,towers:true},{pin:0,priority:() => -1})
-    for (const region of regions) if (span(region,player) <= FAR_FULL.high)
-      shop.ahead({...farJob,regions:[region.cells]},{pin:0,priority:() => REACH.high+span(region,player)})
-    const n = Math.ceil(reach/TILE)+1, at = new Map(index.tiles.map(e => [e[0]+','+e[1],e]))
-    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
-      const e = at.get(i+','+j)
-      if (e && distance(i,j,player) <= reach)
-        shop.ahead({kind:'tile',url:String(path(e[2])),bands,base:String(path(index.files.base)),low,detail:'base'},{priority:() => rank(i,j)})
-    }
-  }
+  // Not started early: on a computer, the first plan's jobs now, beside
+  // the grounds and the landmarks; on a phone, which holds less, when the
+  // plan is made.
+  if (!soon && !low) askAhead(false)
   // Supplied grounds: always shown, their colliders always live.
   const still = [], beyond = []
   // undefined: the island's own water; else the items that replace it.
@@ -541,6 +469,7 @@ export async function island(ctx,progress) {
   const harbour = r => { if (r.sea !== undefined) sea = [...(sea ?? []),...[r.sea].flat().filter(Boolean)] }
   for (const [k,g] of grounds.entries()) {
     if (!low) await step(.1+.14*k/grounds.length)
+    else await opening()
     const r = g.build?.(api) ?? {}
     harbour(r)
     for (const item of r.items ?? []) scene.add(place(item,'Island ground · '+g.id))
@@ -559,6 +488,7 @@ export async function island(ctx,progress) {
   let start = null
   for (const [k,l] of landmarks.entries()) {
     if (!low) await step(.24+.1*k/landmarks.length)
+    else await opening()
     const r = l.build?.(api) ?? {}
     harbour(r)
     for (const rings of r.land ?? []) beyond.push(rings)

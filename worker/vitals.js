@@ -24,6 +24,10 @@ const details={
   // The same rate in Manhattan, with how it drew its squares, where that
   // was chosen at random.
   split:/^(?:view|reach) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
+  // Whether Manhattan started its workers with the page, where that was
+  // chosen at random: as chosen, at the city built, and at the first frame
+  // with its load-time bucket.
+  early:/^(?:on|off) (?:chosen|world|frame (?:5|10|20|40|80|more))$/,
   view:/^(?:0|8|16|32|64|128) (?:0|20|40|60|80|cut) (?:0|20|40|60|80) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
   floor:/^(?:0|8|16|32|64|128) (?:0|20|40|60|80|cut) (?:0|20|40|60|80) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
   // The same rate, with the main thread's own milliseconds per frame.

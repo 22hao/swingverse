@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,busies,views,fixeds,settled} from '../src/vitals.js'
+import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,earlies,busies,views,fixeds,settled} from '../src/vitals.js'
 import {vitals} from '../worker/vitals.js'
 
 const origin='https://example.com'
@@ -190,7 +190,9 @@ test('the Worker refuses anything else',async()=>{
     page([['user','x']]),page('stage'),
     page([['rate','manhattan 12']]),page([['rate','paris 30']]),page([['rate','sunset']]),page([['rate','sunset  30']]),page([['rate','30 sunset']]),
     page([['start','manhattan kept']]),page([['start','manhattan low 30']]),page([['start','paris top 30']]),page([['start','sunset lower 12']]),
-    page([['split','view']]),page([['split','sideways 30']]),page([['split','manhattan view 30']]),page([['split','reach 12']])
+    page([['split','view']]),page([['split','sideways 30']]),page([['split','manhattan view 30']]),page([['split','reach 12']]),
+    page([['early','on']]),page([['early','maybe chosen']]),page([['early','on frame']]),page([['early','off frame 7']]),
+    page([['early','on world 20']]),page([['early','manhattan on chosen']])
   ]
   for(const body of bad)assert.equal((await vitals(post(body),db,now,1)).status,400,JSON.stringify(body))
   assert.equal((await vitals(post('{'),db,now,1)).status,400)
@@ -394,4 +396,50 @@ test('a lost context goes out again with what the page was doing and whether it 
   for(const packet of more)assert.equal((await vitals(post(packet),db,now,1)).status,204)
   for(const detail of ['play','play paris seen','frame manhattan seen','play manhattan','play manhattan seen 2','returned','sunset returned 2'])
     assert.equal((await vitals(post(page([['loss',detail]])),db,now,1)).status,400,detail)
+})
+
+test('in Manhattan, the early arm a page drew is counted as chosen, at world and at the first frame with its time',async()=>{
+  const {db,rows}=memory()
+  for(const [city,how] of [['manhattan','on'],['manhattan','off'],['manhattan','sideways'],['manhattan',null],['sunset','on']]){
+    const sent=[]
+    let clock=0
+    const report=tally({send:d=>sent.push(d),device:'phone',city,now:()=>clock})
+    // Chosen before the page has a GPU: counted once it is known, under it.
+    report.early(how)
+    // Drawn once: a second draw changes nothing.
+    if(earlies.includes(how))report.early(how==='on'?'off':'on')
+    assert.deepEqual(sent,[],'nothing before the GPU family is known')
+    report.gpu(null)
+    report.stage('page')
+    report.stage('scene')
+    report.stage('world')
+    clock=27000
+    report.stage('frame')
+    report.stage('frame')
+    report.flush()
+    const early=sent.filter(d=>d.events.some(e=>e[0]==='early'))
+    const drawn=earlies.includes(how)&&city==='manhattan'
+    assert.deepEqual(early.map(d=>d.events),drawn?[[['early',how+' chosen']],[['early',how+' world']],[['early',how+' frame 40']]]:[],city+' '+how)
+    // Each in a request of its own, beside the stages.
+    for(const d of sent)assert.equal((await vitals(post(d),db,now,1)).status,204)
+  }
+  assert.deepEqual(rows().filter(r=>r.kind==='early').map(r=>[r.device,r.gpu,r.detail,r.n]),
+    [['phone','none','off chosen',1],['phone','none','off frame 40',1],['phone','none','off world',1],
+      ['phone','none','on chosen',1],['phone','none','on frame 40',1],['phone','none','on world',1]])
+  // Nothing in them tells one page from another.
+  for(const r of rows())assert.deepEqual(Object.keys(r),['day','device','gpu','kind','detail','n'])
+})
+
+test('an early arm drawn after the GPU family is known is counted at once',()=>{
+  const sent=[]
+  const report=tally({send:d=>sent.push(d),device:'tablet',city:'manhattan'})
+  report.gpu(null)
+  report.early('off')
+  assert.deepEqual(sent.map(d=>d.events),[[['early','off chosen']]])
+  const quiet=[]
+  const blocked=tally({send:d=>quiet.push(d),device:'tablet',city:'manhattan',allowed:()=>false})
+  blocked.gpu(null)
+  blocked.early('on')
+  blocked.stage('world')
+  assert.deepEqual(quiet,[])
 })

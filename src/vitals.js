@@ -18,6 +18,12 @@ export const starts=['kept','lower','top']
 // How Manhattan drew its squares (island/perf/runs.js), where chosen at
 // random.
 export const splits=['view','reach']
+// Whether Manhattan started its workers with the page (island/perf/early.js),
+// where chosen at random: counted as chosen (sent once the GPU family is
+// known, with the page stage, so that all three counts share it), again at
+// world (the city built) and again at the first frame, with its load-time
+// bucket.
+export const earlies=['on','off']
 // The main thread's own milliseconds per drawn frame of that half minute,
 // from the start of the game's frame callback to its end, in bands named
 // by their lower edge: set against the frame's length, how much of it the
@@ -94,6 +100,10 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   let gpu='none',queue=[],pending=false
   // Drawn frames of play and the seconds they took, until the rate is sent.
   let frames=0,seconds=0,busy=0,rate=cities.includes(city),start=null,split=null,view=null,viewKind='view'
+  // The early arm this page drew, if it drew one, and whether the GPU
+  // family is known.
+  let arm=null,known=false
+  const early=detail=>{if(arm&&allowed())send({version:1,device,gpu,events:[['early',arm+' '+detail]]})}
   // Whether this page's first graphics context was lost as it was made, and
   // a later try gave it one.
   let saved=false
@@ -119,15 +129,22 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   }
   return {
     // The GPU family is known once the renderer exists.
-    gpu(gl){gpu=family(gl)},
+    gpu(gl){
+      gpu=family(gl)
+      if(!known&&arm)early('chosen')
+      known=true
+    },
     stage(name){
       if(reached.has(name)||!stages.includes(name))return
       reached.add(name)
       add('stage',name,urgent.has(name))
+      if(name==='world')early('world')
       if(name==='frame'){
         drawn=now()
         const seconds=drawn/1000
-        add('time',times.find(limit=>seconds<Number(limit))??'more',true)
+        const band=times.find(limit=>seconds<Number(limit))??'more'
+        add('time',band,true)
+        early('frame '+band)
         if(saved)save('drawn')
         if(after&&cities.includes(city)&&allowed())send({version:1,device,gpu,events:[['loss',city+' returned']]})
       }
@@ -168,6 +185,14 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
     // How Manhattan drew its squares, if chosen at random: sent with the
     // rate the same way.
     split(how){if(splits.includes(how)&&city==='manhattan')split=how},
+    // Which early arm this page drew (on or off), in Manhattan: counted as
+    // chosen once the GPU family is known, each count in a request of its
+    // own for the same reason.
+    early(how){
+      if(arm||!earlies.includes(how)||city!=='manhattan')return
+      arm=how
+      if(known)early('chosen')
+    },
     // {ms, fixed} from probe.js, or null; at: 'bottom' where it was taken
     // at Auto's last level and lowest scale, sent as the kind `floor`.
     probe(how,at='start'){
