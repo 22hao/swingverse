@@ -37,16 +37,22 @@ export const guard={
 // From the second on the page opens as light as the crash guard's step 2,
 // in this tab and for as long as the window lasts.
 export const returns={window:10*60e3,load:1,play:2,
+  // Reloads by itself of every kind together, the one after a block included.
+  most:2,
   // How long a page in sight waits for the context before it shows the button.
-  wait:6e3}
+  wait:6e3,
+  // Chrome gives a site no context for two minutes after its second loss.
+  // This long after the page learns of it, with a margin, it loads again.
+  blocked:125e3}
 
-// The losses this tab keeps: when the recent ones were, and what the last
-// one ended, for the next page to say, once. Older pages kept a bare 1.
+// What this tab keeps: when its recent losses were (`at`) and its recent
+// reloads by itself (`own`), and what the last loss ended, for the next page
+// to say, once. Older pages kept a bare 1.
 function losses(text,now){
   let kept=null
   try{kept=JSON.parse(text)}catch{/* Not ours. */}
-  const ended=kept?.ended
-  return {at:Array.isArray(kept?.at)?kept.at.filter(t=>now-t>=0&&now-t<returns.window):[],
+  const ended=kept?.ended,recent=list=>Array.isArray(list)?list.filter(t=>now-t>=0&&now-t<returns.window):[]
+  return {at:recent(kept?.at),own:recent(kept?.own),
     ended:ended&&typeof ended==='object'?{run:ended.run===true,maker:ended.maker===true}:null}
 }
 
@@ -91,7 +97,7 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
   // smaller atlases and shadow maps and fewer pixels, whatever the device.
   const noted=proof?null:stored(session,lostKey),before=losses(noted,now),again=before.at.length>1
   if(again)mode='low'
-  if(before.ended)stored(session,lostKey,JSON.stringify({at:before.at}))
+  if(before.ended)stored(session,lostKey,JSON.stringify({at:before.at,own:before.own}))
   const recovering=!proof&&(noted!==null||step>0)
   const low=proof?params.has('low'):
     coarse||navigator.deviceMemory<=4||mode==='low'||recovering
@@ -144,6 +150,8 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
     // On the first page after a loss, what it ended: {run, maker}, a run
     // under way and the course maker. Else null.
     returned:before.ended,
+    // Whether this tab has lost a context before this page.
+    before:noted!==null,
     // 'kept', 'lower' or 'top' where Auto chose its own start, else null.
     get started(){return started},
     // Drawing-buffer pixels per CSS pixel at full scale.
@@ -166,11 +174,23 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
     // be stored the losses cannot be counted, so it may not.
     lost({playing=false,run=false,maker=false}={}){
       const now=Date.now()
-      const at=[...losses(stored(session,lostKey),now).at,now]
-      const text=JSON.stringify({at,ended:{run,maker}})
+      const {own,...kept}=losses(stored(session,lostKey),now),at=[...kept.at,now]
+      const text=JSON.stringify({at,own,ended:{run,maker}})
       stored(session,lostKey,text)
       if(stored(session,lostKey)!==text)return false
-      return at.length<=(playing?returns.play:returns.load)&&(playing||!step)
+      return own.length<returns.most&&at.length<=(playing?returns.play:returns.load)&&(playing||!step)
+    },
+    // Whether the page may still reload by itself: at most `most` times in
+    // `window` in this tab, whatever for.
+    get spare(){return losses(stored(session,lostKey),Date.now()).own.length<returns.most},
+    // Count one, just before it. Returns whether to go ahead: not past the
+    // limit, nor where it cannot be counted.
+    reload(){
+      const now=Date.now(),kept=losses(stored(session,lostKey),now)
+      if(kept.own.length>=returns.most)return false
+      const text=JSON.stringify({...kept,own:[...kept.own,now]})
+      stored(session,lostKey,text)
+      return stored(session,lostKey)===text
     },
     // With climb=on and no step kept: time the first view's frames at full
     // scale (render draws one), and start the scale and level from them

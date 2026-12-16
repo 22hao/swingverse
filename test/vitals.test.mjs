@@ -304,6 +304,18 @@ test('a lost context goes out again with what the page was doing and whether it 
   await null
   assert.deepEqual(sent.filter(d=>d.events[0][0]==='loss').map(d=>d.events),[[['loss','sunset returned']]])
   for(const packet of sent)assert.equal((await vitals(post(packet),db,now,1)).status,204)
+  // A tab that had lost one before, and a page a later try had saved.
+  const more=[],second=tally({send:d=>more.push(d),device:'tablet',city:'sunset',now:()=>1000,sight:()=>'seen'})
+  second.gpu({getExtension:()=>null,getParameter:()=>'Apple GPU',RENDERER:1})
+  second.stage('page')
+  second.opened(2)
+  second.stage('world')
+  second.lost(true)
+  second.lost(true)
+  await null
+  assert.deepEqual(more.filter(d=>d.events.length===1).map(d=>d.events[0].join(' ')),
+    ['lost saved 2','loss draw sunset seen','loss draw sunset again','lost saved lost'])
+  for(const packet of more)assert.equal((await vitals(post(packet),db,now,1)).status,204)
   for(const detail of ['play','play paris seen','frame manhattan seen','play manhattan','play manhattan seen 2','returned','sunset returned 2'])
     assert.equal((await vitals(post(page([['loss',detail]])),db,now,1)).status,400,detail)
 })

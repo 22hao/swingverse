@@ -8,12 +8,14 @@ const details={
   stage:/^(?:page|scene|world|frame|input|failed)$/,
   time:/^(?:5|10|20|40|80|more)$/,
   // While loading or in play, as the player saw it; or lost as it was made and
-  // saved by a later try, with which, and again once such a page has drawn.
-  lost:/^(?:load|play|saved (?:[2-9]|drawn))$/,
+  // saved by a later try, with which, and again once such a page has drawn or
+  // has lost that context too.
+  lost:/^(?:load|play|saved (?:[2-9]|drawn|lost))$/,
   // Each lost context again, by what the page was doing, its city and whether
-  // it was in sight, and once more if the browser gave the context back; and
+  // it was in sight, once more if the browser gave the context back, and once
+  // more if its tab had lost one before; and
   // the pages opened right after a loss that drew the game again.
-  loss:/^(?:open|build|draw|early|play) (?:manhattan|sunset) (?:hidden|back|seen|restored)$|^(?:manhattan|sunset) returned$/,
+  loss:/^(?:open|build|draw|early|play) (?:manhattan|sunset) (?:hidden|back|seen|restored|again)$|^(?:manhattan|sunset) returned$/,
   error:/^[\da-f]{8} [\x20-\x7e]{1,80}$/,
   // A page's average frame rate over its first half minute of play, by city.
   rate:/^(?:manhattan|sunset) (?:0|10|15|20|25|30|35|40|45|50|55)$/,

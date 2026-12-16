@@ -128,13 +128,18 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       save(tried)
     },
     // A lost context, and in a request of its own, for the same reason as
-    // above, where the page was, its city and whether it was in sight.
-    lost(){
+    // above, where the page was, its city and whether it was in sight. Once
+    // more if this tab had lost one `before` this page, so that one player
+    // trying again and again can be told from many; and once more if the
+    // page was one a later try had saved.
+    lost(before=false){
       const playing=reached.has('frame')
       add('lost',playing?'play':'load',true)
       if(where||!cities.includes(city))return
       where=playing?now()-drawn<settled*1000?'early':'play':gpu==='none'?'open':reached.has('world')?'draw':'build'
       if(allowed())send({version:1,device,gpu,events:[['loss',where+' '+city+' '+sight()]]})
+      if(before&&allowed())send({version:1,device,gpu,events:[['loss',where+' '+city+' again']]})
+      if(saved)save('lost')
     },
     // This page was opened right after a loss, by itself or by the button:
     // it counts at its first frame, as a player back in the game.

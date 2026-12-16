@@ -36,9 +36,9 @@ const proof=__CAPTURE__&&params.has('proof')
 // The capture target can also run the real loop and menus, to test them step by step.
 const live=proof&&params.has('live')
 let lost=false,again=false,refused='silent'
-// Whether the game has drawn its first frame, and what a loss now would end
-// (realtime): a run under way, the course maker.
-let started=false,ending=()=>({})
+// Whether a context has lived, whether the game has drawn its first frame, and
+// what a loss now would end (realtime): a run under way, the course maker.
+let lived=false,started=false,ending=()=>({})
 const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
 // In Manhattan a phone's High stays within the light tier's pixels and samples.
 const gfx=graphics(params,proof,{capPhoneHigh:island,city:mapName}),{low,quality}=gfx
@@ -73,27 +73,32 @@ function watch(scene){
   scene.addEventListener('webglcontextrestored',()=>{
     if(scene!==canvas)return
     report?.restored()
-    if(again)inSight(()=>location.reload())
+    if(again)inSight(anew)
   })
 }
 function gone(e){
   e.preventDefault()
   if(lost)return
   lost=true
-  report?.lost()
+  report?.lost(gfx.before)
   // The scene's source data is released after upload, so it cannot be
   // restored in place. Reload, on the lighter tier.
   const ended=ending()
   again=gfx.lost({playing:started,...ended})
-  const button=()=>failed('The graphics connection was lost. Try again with lighter graphics.')
-  // A page that never had a context that lived shows its error already.
-  if(!again||screen.classList.contains('error'))return button()
+  // Where every context was lost at birth (render/open.js), nothing the page
+  // can ask for helps, lighter graphics least: the browser must start afresh.
+  const button=()=>failed(lived?'The graphics connection was lost. Try again with lighter graphics.':
+    'The browser’s graphics have stopped. Close the browser completely, then open it again.')
+  // A page that shows an error already keeps its button.
+  if(!again||!lived||screen.classList.contains('error'))return button()
   screen.classList.remove('ready')
   percent.textContent=''
   message.textContent='Restarting the graphics.'+over(ended)
   // The browser most often gives the context back within a second or two.
   inSight(()=>setTimeout(button,returns.wait))
 }
+// Reload by itself, counted (graphics.js, returns.most).
+const anew=()=>{if(gfx.reload())location.reload()}
 const over=({run})=>run?' Your run has ended.':''
 // Now, or when the player comes back to a page out of sight.
 function inSight(then){
@@ -507,6 +512,7 @@ async function start(){
     report?.gpu(opened?.renderer.getContext())
     report?.stage('page')
   }
+  lived=true
   report?.opened(opened.tried)
   const ctx=makeStage(opened.renderer,{sky,art,low,quality})
   const w=canvas.clientWidth,h=canvas.clientHeight
@@ -596,7 +602,16 @@ start().catch(error=>{
   console.error(error)
   if(lost)return
   // With no context at all, tally why, beside the error itself.
-  if(String(error).includes('Error creating WebGL'))report?.error('WebGL 2 refused: '+refused)
+  if(String(error).includes('Error creating WebGL')){
+    report?.error('WebGL 2 refused: '+refused)
+    // Chrome's two minutes after a second loss: this browser can play.
+    if(refused==='blocked'){
+      const again=gfx.spare
+      if(again)setTimeout(()=>inSight(anew),returns.blocked)
+      return failed('The browser has paused the graphics for two minutes. '+
+        (again?'The game starts again by itself.':'Try again after that.'),error)
+    }
+  }
   failed(String(error).includes('WebGL')?
     'This scene needs a browser with WebGL 2 enabled.':'The scene could not load.',error)
 })

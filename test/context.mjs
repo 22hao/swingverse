@@ -9,6 +9,7 @@ import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {chromium,webkit} from 'playwright-core'
 import {serve} from '../scripts/serve.mjs'
+import {encode} from '../src/game/courses/code.js'
 
 const safari=process.argv.includes('--webkit')
 const shots=fileURLToPath(new URL('../out/shots/context',import.meta.url))
@@ -25,10 +26,17 @@ const root='http://127.0.0.1:'+server.address().port+'/'
 // Every WebGL 2 context the page makes is noted, and those the rule names are
 // lost before the page can use them.
 function lossy(rule){
+  // Two minutes pass in four seconds.
+  const later=window.setTimeout
+  if(rule==='blocked')window.setTimeout=(run,ms,...rest)=>later(run,ms>60e3?4000:ms,...rest)
   const asks=window.asks=[],seen=new WeakSet(),get=HTMLCanvasElement.prototype.getContext
   HTMLCanvasElement.prototype.getContext=function(type,options){
     const gl=get.apply(this,arguments)
     if(type!=='webgl2'||!gl||seen.has(this))return gl
+    if(rule==='blocked'&&!sessionStorage.getItem('over')){
+      this.dispatchEvent(new WebGLContextEvent('webglcontextcreationerror',{statusMessage:'Web page caused context loss and was blocked'}))
+      return null
+    }
     seen.add(this)
     const power=options?.powerPreference
     asks.push(power)
@@ -100,6 +108,7 @@ try{
     await page.waitForTimeout(6000)
     const s=await state()
     assert.equal(s.asks.length,4)
+    assert.match(s.message,/Close the browser completely, then open it again\.$/)
     assert(s.error&&s.button&&s.canvases===1)
     assert.equal(loads.length,1)
   })
@@ -196,6 +205,44 @@ try{
     await page.locator('.ink-maker').waitFor({timeout:60e3})
     assert.deepEqual(await orbs(),before)
     assert.equal(loads.length,2)
+  })
+  // Lost on a course from a link: back at that course's start.
+  await visit('course',async({page,ready,loads})=>{
+    const code=encode({city:'manhattan',start:{x:94,y:470,z:294},orbs:[{x:94,y:440,z:200}]})
+    const there=()=>page.waitForFunction(()=>/^#c=1m\./.test(location.hash)&&document.querySelector('.ink-controls [data-do="leaveCourse"]')?.hidden===false,null,{timeout:60e3})
+    await page.goto(root+'?link#c='+code)
+    await ready()
+    await there()
+    const before=loads.length
+    await lost(page)
+    const reloaded=page.waitForEvent('load',{timeout:60e3})
+    await page.evaluate(()=>window.ext.restoreContext())
+    await reloaded
+    await ready()
+    await there()
+    assert.equal(loads.length,before+1)
+    assert(await page.locator('.ink-maker').isHidden().catch(()=>true),'Not in the maker')
+  })
+  // Chrome keeps contexts from a site for two minutes after its second loss:
+  // the page says so and loads again by itself after them, here at once, as
+  // far as the tab's one count of such reloads allows.
+  if(!safari)await visit('blocked',async({page,error,ready,state,loads})=>{
+    await error()
+    const first=await state()
+    assert.match(first.message,/paused the graphics for two minutes\. The game starts again by itself\.$/)
+    assert(first.button)
+    // This tab has reloaded by itself once lately: one is left.
+    await page.evaluate(()=>sessionStorage.setItem('swing-lost',JSON.stringify({at:[Date.now()],own:[Date.now()]})))
+    await page.waitForEvent('load',{timeout:30e3})
+    await error()
+    assert.match((await state()).message,/two minutes\. Try again after that\.$/)
+    await page.waitForTimeout(6000)
+    assert.equal(loads.length,2,'No reload loop')
+    // The two minutes are over: the button opens the game.
+    await page.evaluate(()=>sessionStorage.setItem('over','1'))
+    await page.locator('#dawn button').click()
+    await ready()
+    assert(!(await state()).error)
   })
   console.log('All context checks passed')
 }finally{

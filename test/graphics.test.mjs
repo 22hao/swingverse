@@ -409,6 +409,9 @@ test('the second loss in a tab opens as light as the last step, until the window
 test('the first page after a loss knows what it ended, once',()=>{
   browser()
   assert.equal(open().returned,null)
+  assert.equal(open().before,false)
+  open().lost({playing:true,run:true})
+  assert.equal(open().before,true)
   open().lost({playing:true,run:true})
   assert.deepEqual(open().returned,{run:true,maker:false})
   assert.equal(open().returned,null)
@@ -426,4 +429,38 @@ test('where nothing can be stored, a loss waits for the button',()=>{
   const g=open()
   globalThis.sessionStorage={getItem(){throw 0},setItem(){throw 0},removeItem(){throw 0}}
   assert.equal(g.lost({playing:true}),false)
+})
+
+test('reloads of every kind share one count in a tab',()=>{
+  const real=Date.now
+  let now=real(),b=browser()
+  Date.now=()=>now
+  try{
+    // Lost in play and back, then kept from drawing and loaded again: that is
+    // both, whatever comes next.
+    let g=open()
+    assert.equal(g.lost({playing:true}),true)
+    assert.equal(g.reload(),true)
+    now+=60e3
+    g=next(b)
+    assert.deepEqual(g.returned,{run:false,maker:false})
+    assert.equal(g.spare,true)
+    now+=returns.blocked
+    assert.equal(g.reload(),true)
+    g=next(b)
+    assert.equal(g.spare,false)
+    assert.equal(g.reload(),false)
+    assert.equal(g.lost({playing:true}),false)
+    assert.equal(next(b).spare,false,'A loss keeps the count')
+    now+=returns.window
+    assert.equal(next(b).spare,true)
+    // Two after a block leave none for a loss.
+    b=browser()
+    assert.equal(open().reload(),true)
+    assert.equal(next(b).reload(),true)
+    assert.equal(next(b).lost({playing:true}),false)
+    // Where it cannot be counted, never.
+    globalThis.sessionStorage={getItem(){throw 0},setItem(){throw 0},removeItem(){throw 0}}
+    assert.equal(open().reload(),false)
+  }finally{Date.now=real}
 })
