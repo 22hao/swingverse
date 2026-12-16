@@ -73,15 +73,16 @@ test('both ways of letting go pad only when asked, and drop the padded sources o
   }
 })
 
-test('the squares a wide mesh is cut into are padded too, once cut',()=>{
-  for(const pads of [false,true]){
-    const g=batch(6),root=new T.Scene(),mesh=new T.Mesh(g,new T.MeshBasicMaterial())
+test('wide scenery is padded once it is cut, or sorted to be drawn by its squares in view',()=>{
+  for(const pads of [false,true])for(const multi of [false,true]){
+    const g=batch(6),root=new T.Scene(),mesh=new T.Mesh(g,new T.MeshBasicMaterial()),attached=[]
     g.attributes.position.array.set([0,0,0, 1,0,0, 0,0,1, 900,0,0, 901,0,0, 900,0,1])
     g.setIndex([0,1,2,3,4,5])
     const before=numbers(g.attributes.surface)
     root.add(mesh)
-    assert.equal(chunk(root,{size:100,triangles:1,free:true,pads}),2)
-    const cut=mesh.children.map(o=>o.geometry.attributes)
+    assert.equal(chunk(root,{size:100,triangles:1,free:true,pads,runs:{multi,attach:(...a)=>attached.push(a)}}),2)
+    const cut=multi?[g.attributes]:mesh.children.map(o=>o.geometry.attributes)
+    assert.equal(attached.length,multi?1:0)
     assert.deepEqual(cut.flatMap(a=>numbers(a.surface)),before)
     for(const a of cut)for(const f of [a.normal,a.color,a.surface]){
       assert.equal(step(f)%4===0,pads)

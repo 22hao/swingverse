@@ -125,6 +125,8 @@ export function runner(gl,mode = 'view') {
       }
       r.n = runs
       const range = geometry.drawRange
+      r.was = range.start
+      r.wasCount = range.count
       range.start = runs ? r.starts[0] : 0
       range.count = runs ? r.starts[runs-1]+r.counts[runs-1]-range.start : 0
       r.start = range.start
@@ -133,8 +135,11 @@ export function runner(gl,mode = 'view') {
     }
     mesh.onAfterRender = (renderer,scene,camera,geometry) => {
       next = null
-      geometry.drawRange.start = 0
-      geometry.drawRange.count = Infinity
+      // The range as it was: the whole index, or the part of it in use.
+      if (r.was === undefined || geometry !== mesh.geometry) return
+      geometry.drawRange.start = r.was
+      geometry.drawRange.count = r.wasCount
+      r.was = undefined
     }
   }
   const out = {get multi() { return !!ext },mode,attach}

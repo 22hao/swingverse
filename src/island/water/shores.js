@@ -177,21 +177,25 @@ export function shores() {
 
   return {name:'Far shores',near,far,solids,strokes:strokes.list,centre:[0,0,0],reach:1e6,shadow:false,
     // The buildings arrive from a worker and are added when built.
-    // tier: {walls, decks, cell}, the island's far materials; build(message):
+    // tier: {walls, decks, cell, cut}, the island's far materials and what
+    // cuts scenery as it arrives (perf/chunks.js, chunk); build(message):
     // runs a job in the island's workers. Without them nothing is added.
     meshes(ctx,{tier,build,collide} = {}) {
       if (!tier || !build) return []
       build({kind:'shores',cell:tier.cell}).then(r => {
         // Every block as solid as the island's own: walls to run, a roof to land on.
         if (r.shapes) collide?.(r.shapes)
-        for (const [g,m,name] of [[r.walls,tier.walls,'Far shores · walls'],[r.decks,tier.decks,'Far shores · roofs']]) {
+        for (const [g,m,name,sorted] of [[r.walls,tier.walls,'Far shores · walls',r.wallCells],[r.decks,tier.decks,'Far shores · roofs',r.deckCells]]) {
           if (!g) continue
           const mesh = new Mesh(g,m)
           mesh.name = name
           mesh.matrixAutoUpdate = false
           mesh.userData.dynamic = false
           mesh.frustumCulled = false
+          // Its index sorted by square already, in the worker.
+          if (sorted) mesh.userData.sorted = sorted
           ctx.scene.add(mesh)
+          tier.cut?.(mesh)
         }
       }).catch(error => console.warn('far shores',error))
       return []

@@ -193,3 +193,34 @@ test('runs go only to the draw they were worked out for, and only for the mesh\'
   gl.drawElements(4,60,gl.UNSIGNED_SHORT,0)
   assert.deepEqual(calls.pop(),['one',60,0])
 })
+
+test('an index written again by tiles: each tile written is a square, in the order written',async()=>{
+  const {bounds,written}=await import('../src/island/perf/chunks.js')
+  // Three tiles in a row of a four-column grid, a triangle of walls each (the
+  // second two), and no roofs; corners at the tile's x, heights 0 to 10.
+  const position=new Float32Array([0,0,0, 10,0,0, 0,10,0, 256,0,0, 266,0,0, 256,10,0, 512,0,0, 522,0,0, 512,10,0])
+  const index=new Uint16Array([0,1,2, 3,4,5,3,5,4, 6,7,8])
+  const spans=[4,0,3,0,0, 5,3,9,0,0, 6,9,12,0,0]
+  const boxes=bounds(index,position,spans,1)
+  assert.deepEqual(Array.from(boxes.subarray(6,12)),[256,0,0,266,10,0])
+  // The middle tile held by a near one: the other two, one after the other.
+  const held=new Uint8Array(8);held[5]=1
+  const c=written(spans,1,boxes,held,4)
+  assert.equal(c.length,2*SQUARE)
+  assert.deepEqual(Array.from(c.subarray(0,2)),[0,3])
+  assert.deepEqual(Array.from(c.subarray(SQUARE,SQUARE+2)),[3,3])
+  assert.deepEqual(Array.from(c.subarray(SQUARE+10,SQUARE+12)),[2,1],'the tile\'s column and row')
+  assert.ok(Math.abs(c[SQUARE+2]-517)<1e-6&&Math.abs(c[SQUARE+5]-Math.hypot(10,10)/2)<1e-6)
+  // Roofs, where there are none: nothing.
+  assert.equal(written(spans,3,bounds(index,position,spans,3),held,4).length,0)
+})
+
+test('the runs put back the range they found: the part of an index in use stays so',()=>{
+  const {gl}=context(true),runs=runner(gl),m=mesh()
+  m.geometry.setDrawRange(0,90)
+  runs.attach(m,squares().subarray(0,3*SQUARE))
+  m.onBeforeRender(null,null,camera(64*1.5,10),m.geometry)
+  assert.deepEqual([m.geometry.drawRange.start,m.geometry.drawRange.count],[30,30])
+  m.onAfterRender(null,null,null,m.geometry)
+  assert.deepEqual([m.geometry.drawRange.start,m.geometry.drawRange.count],[0,90])
+})

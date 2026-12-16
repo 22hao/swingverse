@@ -3,8 +3,9 @@
 // in every frame, whichever way the camera looks. Here such a mesh is cut
 // into squares of ground, each a mesh of its own that is left out when it
 // is behind the camera. What is drawn is the same, triangle for triangle.
-import {BufferAttribute,BufferGeometry,Mesh,MeshBasicMaterial,StaticDrawUsage} from 'three'
+import {BufferAttribute,BufferGeometry,Matrix4,Mesh,MeshBasicMaterial,StaticDrawUsage} from 'three'
 import {bufferOf,pad} from '../../render/pad.js'
+import {isKept} from '../../render/keep.js'
 
 // Meshes with fewer triangles, or narrower than two squares, stay whole.
 // A square is a draw of its own, worth about five thousand triangles.
@@ -147,6 +148,41 @@ export const SQUARE = 12
 // screen, so that a view keeps a few dozen runs of them.
 export const FAR = 256
 
+// For an index written again as near tiles come and go (the far blocks
+// round the player): its spans, five numbers a tile (the tile, then the
+// start and end of its walls and of its roofs in the index), and at, 1 for
+// the walls or 3 for the roofs. bounds() gives each span's box, six numbers,
+// from the vertices it draws; written() the squares of the spans written in
+// turn into the index, those of tiles held by near ones left out, in the
+// form cells() returns, each tile a square.
+export function bounds(index,position,spans,at) {
+  const out = new Float32Array(6*spans.length/5).fill(NaN)
+  for (let k = 0, s = 0; k < spans.length; k += 5, s += 6) {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity
+    for (let t = spans[k+at]; t < spans[k+at+1]; t++) {
+      const i = 3*index[t], x = position[i], y = position[i+1], z = position[i+2]
+      if (x < x0) x0 = x; if (x > x1) x1 = x
+      if (y < y0) y0 = y; if (y > y1) y1 = y
+      if (z < z0) z0 = z; if (z > z1) z1 = z
+    }
+    if (x1 >= x0) out.set([x0,y0,z0,x1,y1,z1],s)
+  }
+  return out
+}
+export function written(spans,at,boxes,held,columns) {
+  const out = []
+  let n = 0
+  for (let k = 0, s = 0; k < spans.length; k += 5, s += 6) {
+    if (held[spans[k]]) continue
+    const count = spans[k+at+1]-spans[k+at]
+    if (!count) continue
+    const [x0,y0,z0,x1,y1,z1] = boxes.subarray(s,s+6)
+    out.push(n,count,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,Math.hypot(x1-x0,y1-y0,z1-z0)/2,x0,z0,x1,z1,spans[k]%columns,Math.floor(spans[k]/columns))
+    n += count
+  }
+  return new Float32Array(out)
+}
+
 export function cells(geometry,size,least = CELLS.triangles) {
   const index = geometry.index?.array, position = geometry.attributes.position?.array
   if (!index || !position || !(size > 0) || index.length/3 < least) return null
@@ -183,7 +219,7 @@ export function cells(geometry,size,least = CELLS.triangles) {
   return out
 }
 
-const unseen = new MeshBasicMaterial({visible:false})
+const unseen = new MeshBasicMaterial({visible:false}), still = new Matrix4()
 function discard() { this.array = null }
 
 // Cut every wide, heavy mesh under `root` into squares. The mesh itself
@@ -192,10 +228,20 @@ function discard() { this.array = null }
 // material may move a vertex by, added to each square's bounds.
 // only(mesh): which meshes may be cut (default: all).
 // free: let the squares' arrays go once uploaded (default: keep them).
-// pads: those squares' fields are padded too (render/pad.js).
+// pads: the fields of those are padded too (render/pad.js), once cut.
 // each: triangles a square holds on average, at least (0: any).
-export function chunk(root,{size = CHUNK.size,triangles = CHUNK.triangles,each = 0,margin = 0,only = null,free = false,pads = false} = {}) {
-  const wide = []
+// runs: perf/runs.js's runner. Where it draws several runs at once, a mesh
+// that stands where its vertices are and has no hook of its own before it
+// is drawn is not cut but sorted by FAR squares (or comes sorted, as
+// userData.sorted, in the form cells() returns), drawn in one draw of those
+// in view, each square its own ground.
+export function chunk(root,{size = CHUNK.size,triangles = CHUNK.triangles,each = 0,margin = 0,only = null,free = false,pads = false,runs = null} = {}) {
+  const wide = [], padded = new Map()
+  // Never read again: their arrays go once they are on the card.
+  const letGo = g => {
+    if (pads) pad(g,padded)
+    for (const a of [g.index,...Object.values(g.attributes)]) bufferOf(a).onUpload(discard)
+  }
   root.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || Array.isArray(o.material) || o.children.length) return
     // A mesh drawn by its squares in view (runs.js) is cut already.
@@ -208,17 +254,35 @@ export function chunk(root,{size = CHUNK.size,triangles = CHUNK.triangles,each =
   })
   let made = 0
   for (const o of wide) {
+    o.updateWorldMatrix(true,false)
+    // Not a mesh whose buffers are kept to be written again (render/keep.js):
+    // its arrays must stay, and its order is its owner's.
+    const kept = [o.geometry.index,...Object.values(o.geometry.attributes)].some(isKept)
+    if (runs?.multi && !kept && !Object.hasOwn(o,'onBeforeRender') && o.matrixWorld.equals(still)) {
+      // Sorted by square already where it was made (userData.sorted).
+      const c = o.userData.sorted?.slice() ?? cells(o.geometry,FAR,0)
+      delete o.userData.sorted
+      if (c) {
+        for (let k = 0; k < c.length; k += SQUARE) c[k+5] += margin
+        o.geometry.index.needsUpdate = true
+        // Its bounds while its vertices are at hand: the shadow bake asks for
+        // them once the arrays have gone to the card.
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere()
+        o.geometry.boundingSphere.radius += margin
+        if (free) letGo(o.geometry)
+        runs.attach(o,c,null,Array.from({length:c.length/SQUARE},(_,k) => ({sphere:Array.from(c.subarray(k*SQUARE+2,k*SQUARE+6)),members:[k]})))
+        o.frustumCulled = false
+        made += c.length/SQUARE
+        continue
+      }
+    }
     let square = size
     if (each > 0) for (const n = o.geometry.index.count/3; spread(o.geometry,square) > Math.max(1,n/each);) square *= 2
     const parts = split(o.geometry,square)
     if (!parts) continue
     for (const g of parts) {
       g.boundingSphere.radius += margin
-      // The squares are never read again: their arrays go once they are on the card.
-      if (free) {
-        if (pads) pad(g)
-        for (const a of [g.index,...Object.values(g.attributes)]) bufferOf(a).onUpload(discard)
-      }
+      if (free) letGo(g)
       const m = new Mesh(g,o.material)
       m.name = o.name
       m.castShadow = o.castShadow

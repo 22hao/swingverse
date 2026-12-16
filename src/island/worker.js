@@ -117,7 +117,9 @@ self.onmessage = async ({data}) => {
     } else if (kind === 'shores') {
       // The buildings across the rivers, loaded only by the worker that builds them.
       const [{shoreBlocks},{buildFarBlocks}] = await Promise.all([import('./water/shores.js'),import('./farCity.js')])
-      send(id,buildFarBlocks(shoreBlocks(),{cell:data.cell,solid:true}),{ms:performance.now()-began})
+      // Sorted by square here, so the page need not (perf/chunks.js, chunk).
+      const r = buildFarBlocks(shoreBlocks(),{cell:data.cell,solid:true})
+      send(id,{...r,...squared(r)},{ms:performance.now()-began})
     } else if (kind === 'base') {
       const shapes = decodeBase(await bytes(data.url))
       // Holes the registries cut in the land, wound against its outline.

@@ -26,7 +26,7 @@ import {BATCH,shed,trickle} from '../render/trickle.js'
 import {bufferOf} from '../render/pad.js'
 import {release as letGo} from '../render/release.js'
 import {lodsOf,reachOf} from './perf/lods.js'
-import {chunk,CHUNK,SQUARE,CELL as SIDE} from './perf/chunks.js'
+import {chunk,CHUNK,SQUARE,CELL as SIDE,bounds,written} from './perf/chunks.js'
 import {runner} from './perf/runs.js'
 import {sure,settled} from './perf/sure.js'
 import {fading,FADE} from './perf/fade.js'
@@ -357,8 +357,13 @@ export async function island(ctx,progress) {
   while (tileCells.has(spare)) spare++
   const held = []
   let collide = shapes => held.push(shapes)
+  // How the scenery drawn from everywhere is cut (perf/chunks.js), below.
+  const cutting = {margin:60,free:true,pads:ctx.pads,each:low ? 0 : CHUNK.each,runs,only:o => !/^Island (far|near|props|-?\d)/.test(o.name)}
   const api = {T,ctx,STREET,WATER,heightAt,materials:shared,paint,
-    far:{walls:material.farWalls,decks:material.farDecks,cell:spare},
+    far:{walls:material.farWalls,decks:material.farDecks,cell:spare,
+      // Scenery that arrives from a worker is cut as it arrives, as the
+      // rest is once the island is built.
+      cut:mesh => chunk(mesh,cutting)},
     build:message => shop.run(message,{priority:() => REACH.high*3}).then(({parcel}) => unpack(parcel)),
     collide:shapes => collide(shapes)}
   const models = new Map()
@@ -556,6 +561,9 @@ export async function island(ctx,progress) {
       const g = part.geometry
       if (!spans) { release(g); continue }
       part.all = g.index.array.slice()
+      // Each tile's box, while the vertices are still at hand: the tiles
+      // are drawn by those in view (uncover).
+      part.boxes = bounds(part.all,g.attributes.position.array,spans,part.at)
       g.index.setUsage(T.DynamicDrawUsage)
       for (const a of Object.values(g.attributes)) bufferOf(a).onUpload(discard)
     }
@@ -591,7 +599,8 @@ export async function island(ctx,progress) {
     region.written = (region.written ?? 0)+1
     const spans = region.full?.userData.spans, held = covered
     if (!spans) return
-    for (const {geometry,all,at} of region.full.userData.parts) {
+    for (const part of region.full.userData.parts) {
+      const {geometry,all,at} = part
       const index = geometry.index
       let n = 0
       for (let k = 0; k < spans.length; k += 5) {
@@ -601,6 +610,9 @@ export async function island(ctx,progress) {
         n += to-from
       }
       geometry.setDrawRange(0,n)
+      // Each tile written is a square of its own, drawn when in view.
+      const squares = written(spans,at,part.boxes,held,grid.cols)
+      runs.attach(part.mesh,squares,null,alone(squares))
       index.clearUpdateRanges()
       index.addUpdateRange(0,n)
       index.needsUpdate = true
@@ -1477,7 +1489,7 @@ export async function island(ctx,progress) {
   // square to be worth its draw: a wide view takes in half of them. The
   // streamed tiers have their own pieces.
   if (low) pack(ctx,{loose:true})
-  chunk(scene,{margin:60,free:true,pads:ctx.pads,each:low ? 0 : CHUNK.each,only:o => !/^Island (far|near|props|-?\d)/.test(o.name)})
+  chunk(scene,cutting)
   // A development view of the collision, only with ?hits=1 in the address.
   if (/[?&]hits=1(&|$)/.test(location.search)) {
     const statics = ctx.shapes.map((s,k) => prepare({},s,k,false))
