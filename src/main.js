@@ -522,7 +522,8 @@ async function start(){
   report?.opened(opened.tried)
   const ctx=makeStage(opened.renderer,{sky,art,low,portions,quality})
   // How the island draws its squares; half of pages each way, counted.
-  const split=splitMode(params.get('split'),!!opened.renderer.getContext().getExtension('WEBGL_multi_draw'),proof?0:Math.random())
+  const split=splitMode(params.get('split'),!!opened.renderer.getContext().getExtension('WEBGL_multi_draw'),proof?0:Math.random(),
+    matchMedia('(pointer:coarse)').matches)
   ctx.split=split.mode
   if(split.drawn)report?.split(split.mode)
   const w=canvas.clientWidth,h=canvas.clientHeight

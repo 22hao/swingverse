@@ -22,13 +22,17 @@ import {Frustum,Matrix4,Sphere} from 'three'
 import {SQUARE} from './chunks.js'
 
 // How this page draws its squares. ?split=view|reach asks for one; else,
-// where the browser can draw several runs at once, half of all pages at
-// random each way, so the field can compare them (drawn: chosen at random,
-// to be counted). Without that, reach.
+// where the browser can draw several runs at once, a desktop (no coarse
+// pointer) draws only what is in view, which the field found faster there,
+// and half of phones and tablets at random each way, so the field can
+// compare them (drawn: chosen at random, to be counted). Without multi-draw,
+// reach. To end the comparison, return the mode that won here and drop the
+// tally (vitals.js, worker/vitals.js).
 export const splits = ['view','reach']
-export function splitMode(asked,multi,chance = Math.random()) {
+export function splitMode(asked,multi,chance = Math.random(),coarse = true) {
   if (!multi) return {mode:'reach',drawn:false}
   if (splits.includes(asked)) return {mode:asked,drawn:false}
+  if (!coarse) return {mode:'view',drawn:false}
   return {mode:chance < .5 ? 'view' : 'reach',drawn:true}
 }
 

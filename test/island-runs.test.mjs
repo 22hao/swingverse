@@ -79,7 +79,7 @@ test('without the extension a page draws by reach, each run on its own',()=>{
   assert.deepEqual(calls.splice(0),[['one',60,0],['one',60,180]])
 })
 
-test('half of pages draw by view and half by reach, where the browser can draw several runs at once',()=>{
+test('desktops draw by view; half of phones and tablets by view and half by reach, where the browser can draw several runs at once',()=>{
   assert.deepEqual(splitMode(null,false,.2),{mode:'reach',drawn:false})
   assert.deepEqual(splitMode('view',false,.2),{mode:'reach',drawn:false})
   assert.deepEqual(splitMode(null,true,.2),{mode:'view',drawn:true})
@@ -87,6 +87,11 @@ test('half of pages draw by view and half by reach, where the browser can draw s
   assert.deepEqual(splitMode('reach',true,.2),{mode:'reach',drawn:false})
   assert.deepEqual(splitMode('view',true,.7),{mode:'view',drawn:false})
   assert.deepEqual(splitMode('sideways',true,.7),{mode:'reach',drawn:true})
+  // A desktop, with no coarse pointer: by view, uncounted, unless it asks.
+  assert.deepEqual(splitMode(null,true,.7,false),{mode:'view',drawn:false})
+  assert.deepEqual(splitMode('reach',true,.2,false),{mode:'reach',drawn:false})
+  assert.deepEqual(splitMode(null,false,.2,false),{mode:'reach',drawn:false})
+  assert.deepEqual(splitMode(null,true,.7,true),{mode:'reach',drawn:true})
   assert.equal(runner(context(false).gl,'view').mode,'reach')
 })
 
