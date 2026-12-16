@@ -434,13 +434,20 @@ export function createScene() {
         shot('tar5',.05,.25,-.33,.74)
         shot('scuff3',.09,.2,.28,.82)
       } else if (act==='skid') shot('scuff2',0,.3,0,.8)
-      else if (act==='zip' || act==='point') {
+      else if (act==='point') {
         // A short line thrown flat and hauled in at once: tighter and
         // higher than a swing's cast, with the reel running under it.
         const pitch=1.31+.06*Math.sin(++cast*2.41)
         shot('snap',0,.4+.1*plunge,-.2*hand,pitch)
         shot('whip',.02,.3,.3*hand,pitch+.2)
-        shot('spool',.03,.33,-.1*hand,act==='point' ? 1.22 : 1.5)
+        shot('spool',.03,.33,-.1*hand,1.22)
+      } else if (act==='zip') {
+        // A dash with no line: the air torn past her and the jacket
+        // snapping flat behind.
+        const pitch=1.06+.06*Math.sin(++cast*2.41)
+        shot('whip',0,.3+.1*fast,.3*hand,pitch)
+        shot('cloth2',.02,.22,-.3*hand,1.28)
+        shot('cloth4',.09,.14,.36*hand,1.12)
       } else if (act==='corner') {
         // The line comes round the brick with her weight on it.
         shot('whip',0,.3+.1*fast,-.5*hand,.58)

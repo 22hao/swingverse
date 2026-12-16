@@ -176,20 +176,26 @@ export function createFiber(ctx) {
   // The web's color, shared by both spools; changed only from the menu.
   const dye={tint:plain.tint}
   const reels=[spool(nib,marks,1,dye),spool(nib,marks,-1,dye)]
+  // A dash in mid-air throws no web. The motor still marks where the burst
+  // ends, but nothing is drawn to it and both hands stay free.
+  let dash=null
   function reset() {
     for(const reel of reels) reel.reset()
     marks.reset()
     nib.flush()
+    dash=null
   }
   function step(t,dt,motor,player,camera) {
     const {action}=motor
     if(t===0) reset()
     if(dt<=0) return
+    if(action.move==='zip' && action.anchor) dash=action.anchor
+    const bare=!!action.anchor && action.anchor===dash
     for(let i=0;i<2;i++) {
-      const anchor=action.hand===(i?-1:1)?action.anchor:null
+      const anchor=!bare && action.hand===(i?-1:1)?action.anchor:null
       reels[i].step(t,dt,player.wrists[i],anchor,action,motor.yaw??0,ctx.u,player.pace?.peak??0)
     }
-    marks.step(t,dt,motor,player)
+    marks.step(t,dt,motor,player,bare ? 0 : action.hand)
     nib.flush()
   }
   return {step,reset,dye(color){dye.tint=(color||plain).tint}}

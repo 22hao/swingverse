@@ -1,6 +1,7 @@
 import { Vector3, MathUtils } from 'three'
 import { geometry } from './motion/geometry.js'
 import { body } from './motion/body.js'
+import { limits } from './motion/limits.js'
 import { wallRide } from './motion/bank.js'
 import { awning } from './motion/awning.js'
 import { strand } from './motion/strand.js'
@@ -54,7 +55,8 @@ export function createMotor(ctx) {
     move:null, moveAge:0, flow:0, releaseQuality:0, releaseAge:Infinity, hang:0, speed:0, swivel:0,
     cornerLeft:null, cornerRight:null, runWall:null}
   // `geo` answers what stands where, for whatever asks without moving (courses/place.js).
-  const motor = {position:p, velocity:v, yaw:Math.PI, runSpeed:0, action, reset, step, cast:geo.cast, geo, street:feet.street}
+  const motor = {position:p, velocity:v, yaw:Math.PI, runSpeed:0, action, reset, step, cast:geo.cast, geo, street:feet.street,
+    limits:limits(geo)}
   const river = waterAt && water(waterAt,feet,p,v,action,ctx.pond)
   const canopy = awning(geo,p,v)
   const rope = strand(geo,feet,p,v,action)
@@ -63,7 +65,7 @@ export function createMotor(ctx) {
   const zip = zipline(geo,feet,p,v,action)
   const corner = tether(geo,feet,p,v,action)
   const runner = wallRun(geo,feet,p,v,action,G)
-  const intent = new Vector3(), heading = new Vector3(), forward = new Vector3()
+  const intent = new Vector3(), heading = new Vector3(), forward = new Vector3(), backward = new Vector3()
   const course = new Vector3(), delta = new Vector3()
   const launch = new Vector3(), deck = new Vector3()
   const overhead = new Vector3(), blockedCourse = new Vector3(), into = new Vector3()
@@ -353,6 +355,17 @@ export function createMotor(ctx) {
     const driver = support.s?.dynamic && support.s.tag === 'car' ? support : null
     if (driver) follow(dt)
     delta.copy(intent).multiplyScalar(pace(input))
+    // A dance glide: slide straight back without turning to face it,
+    // and stop short of any edge rather than glide off the roof.
+    if (input.glide && action.mode === 'ground') {
+      backward.set(-Math.sin(motor.yaw),0,-Math.cos(motor.yaw))
+      // Read-only probes: sample() would overwrite the shared toe contact.
+      const level = d => {
+        const floor = feet.below(p.x+backward.x*d,p.y+1,p.z+backward.z*d,2,.055)
+        return floor && Math.abs(floor.y-p.y) < .12
+      }
+      if (level(.45) && level(.9)) delta.addScaledVector(backward,input.glide)
+    }
     if (action.mode === 'ground' && (input.run || input.grip)) passPier(input,false)
     const rx = v.x-support.vx, rz = v.z-support.vz, pace0 = Math.hypot(rx,rz)
     // Speed the feet cannot use has to go somewhere: a fast landing is

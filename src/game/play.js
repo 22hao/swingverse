@@ -4,6 +4,7 @@ import {createMotor} from './motor.js'
 import {createLens} from './camera.js'
 import {createFiber} from './fiber.js'
 import {createRoutes} from './routes.js'
+import {ends} from './dances.js'
 import {canyon} from '../render/canyon.js'
 
 export const beat=1/60
@@ -45,6 +46,9 @@ export function play(ctx,asset,first){
     u.dusk.value=phase
     u.night.value=phase+(1-phase)*key
     actor.root.rotation.y=motor.yaw
+    // The solids the drawn figure may not enter, as the motor sees them now.
+    motor.limits.gather(p)
+    actor.limits=motor.limits
     actor.update(t,first?0:beat,motor.runSpeed,first,motor.action)
     if(!first&&Math.abs(p.y)<3.1&&actor.feet.contact)
       ctx.footfall?.(actor.feet,Math.min(1.,.3+motor.runSpeed*.113),t)
@@ -71,6 +75,16 @@ export function play(ctx,asset,first){
     t=origin+(++frame)*beat
     lens.look(look)
     if(look?.locked)input.locked=true
+    // Dancing: any move, jump or swing ends it; the glide moves her back.
+    if(actor.dancing){
+      if(ends(input))actor.toggleDance()
+      else {
+        // On the spot while a race waits or runs: no dance moves her there.
+        if(routes.state==='idle')input.glide=actor.travel
+        // After each spin she faces the way she came: the next glide goes back.
+        motor.yaw+=actor.flipDance()
+      }
+    }
     motor.step(t,beat,input,lens.yaw,lens.pitch)
     // A thrown corner swing asks the view to come round with it.
     if(motor.action.swivel)lens.look({dx:motor.action.swivel,locked:look?.locked})
@@ -118,6 +132,8 @@ export function play(ctx,asset,first){
   function swap(id,model,look){
     const next=build(id,model||asset,look)
     if(next===actor)return next
+    // The one who leaves stops dancing, so they do not resume on return.
+    if(actor.dancing)actor.toggleDance()
     next.root.position.copy(actor.root.position)
     next.root.rotation.copy(actor.root.rotation)
     next.wear(actor.outfit)

@@ -1,10 +1,11 @@
 import { overlay } from './input/overlay.js'
 import { pointers } from './input/pointers.js'
 import { gamepad } from './input/gamepad.js'
+import { switches, arrows } from './dances.js'
 
 const shortcuts = {
   KeyP:'togglePause', Escape:'togglePause', Slash:'togglePause',
-  KeyR:'reset', KeyV:'reset', KeyF:'face', KeyT:'face', KeyH:'hide', KeyM:'toggleMusic'
+  KeyR:'reset', KeyV:'reset', KeyF:'face', KeyT:'face', KeyH:'hide', KeyM:'toggleMusic', KeyG:'dance'
 }
 const actions = {
   KeyE:'grip', Space:'jump', KeyQ:'dive', ControlLeft:'dive', ControlRight:'dive'
@@ -101,6 +102,8 @@ export function controls(canvas, config) {
     if (e.repeat || code === 'Escape' && pointer.justExited) return
     if (command !== 'hide') ui.activity('keys')
     if (command) return invoke(command)
+    // While a dance plays, Left and Right switch it and leave the view alone.
+    if (config.dancing && switches[code]) return invoke(switches[code])
     if (actions[code]) held[actions[code]].set(code, true)
     else keys.add(code)
   }
@@ -170,8 +173,9 @@ export function controls(canvas, config) {
   // once, independent of how many fixed steps fall in a single frame.
   function look(dt=1/60) {
     const delta = pointer.look(dt)
-    delta.dx += ((keys.has('ArrowLeft') - keys.has('ArrowRight')) * 2.35 + pad.dx) * dt
-    delta.dy += ((keys.has('ArrowDown') - keys.has('ArrowUp')) * 1.38 + pad.dy) * dt
+    const turn = arrows(keys, !!config.dancing)
+    delta.dx += (turn.x * 2.35 + pad.dx) * dt
+    delta.dy += (turn.y * 1.38 + pad.dy) * dt
     delta.zoom += pad.zoom*dt
     return delta
   }
@@ -184,6 +188,6 @@ export function controls(canvas, config) {
     ui.dispose()
   }
 
-  return { read, look, reset, sync, menu:ui, rumble:pad.rumble, feel:pad.feel,
+  return { read, look, reset, sync, menu:ui, say:ui.say, rumble:pad.rumble, feel:pad.feel,
     get device(){return ui.device}, get hide() { return state.hide }, dispose }
 }

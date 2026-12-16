@@ -53,6 +53,12 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){
 #dawn:not([data-type]) :is(#dawn-title,#dawn-percent){visibility:hidden}
 #dawn[data-type="plain"] :is(#dawn-title,#dawn-percent){font-family:'Arial Narrow',sans-serif;font-stretch:condensed}
 #dawn.error #dawn-percent{display:none}
+/* The stage of the loading, under the percentage and well clear of the
+   credit below it. Its line keeps its height, written or empty, so nothing
+   moves as the words change. */
+#dawn-stage{margin:.45em 0 .9em;height:1.45em;font-size:14px;line-height:1.45;white-space:nowrap;opacity:.78;text-align:center}
+#dawn:not([data-type]) #dawn-stage{visibility:hidden}
+#dawn.error #dawn-stage{display:none}
 #dawn button{font:inherit;border:none;background:#ffce94;color:#18152f;cursor:pointer;padding:.34em 1em;margin:.8em}
 @media(prefers-reduced-motion:reduce){#dawn-progress .sun{animation:none}}
 /* "Made with RenderBoy" (src/renderboy.js): its logo, then the words, one

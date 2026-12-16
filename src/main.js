@@ -29,12 +29,14 @@ import {island,remember,linkedMap,mapName} from './map.js'
 import {splitMode} from './island/perf/runs.js'
 import {earlyMode,androidPhone} from './island/perf/early.js'
 import {livePill,citySwitch,hold} from './game/live.js'
+import {dancer} from './game/dances.js'
 
 let canvas=document.getElementById('scene')
 const screen=document.getElementById('dawn')
 const dial=document.getElementById('dawn-progress')
 const message=document.getElementById('dawn-message')
 const percent=document.getElementById('dawn-percent')
+const stageLine=document.getElementById('dawn-stage')
 const params=new URLSearchParams(location.search)
 const proof=__CAPTURE__&&params.has('proof')
 // The capture target can also run the real loop and menus, to test them step by step.
@@ -66,6 +68,13 @@ function progress(value){
   dial.setAttribute('aria-valuenow',v)
   dial.style.setProperty('--fraction',v/100)
   percent.textContent=v+'%'
+}
+// What the loading is at, in words, on its own line under the percentage,
+// set once a stage: it is read out too. It goes quiet once the graphics are
+// lost or the load has failed.
+const stage=text=>{
+  if(lost||screen.classList.contains('error')||stageLine.textContent===text)return
+  stageLine.textContent=text
 }
 
 function failed(reason,error){
@@ -110,6 +119,7 @@ function gone(e){
   if(!again||!lived||screen.classList.contains('error'))return button()
   screen.classList.remove('ready')
   percent.textContent=''
+  stageLine.textContent=''
   message.textContent='Restarting the graphics.'+over(ended)
   // The browser most often gives the context back within a second or two.
   inSight(()=>setTimeout(button,returns.wait))
@@ -180,6 +190,9 @@ function realtime(ctx,game,wardrobe){
     // The maker, or a test run from it. A course from a link is in the address.
     return {run,maker:!!courses?.current&&!linkedMap()}
   }
+  // G dances on whoever plays, and Left and Right switch the dance (dances.js).
+  // Its name shows a moment in the note at the foot of the screen.
+  const dancing=dancer({actor:()=>game.actor,say:text=>ui.say(text,1800)})
   const actions={
     sound,
     toggleNight(){state.night=!state.night;sync()},
@@ -222,6 +235,12 @@ function realtime(ctx,game,wardrobe){
     // T, a tap on the race's arrow or a click of the right stick turns the
     // view to the sphere the race leads to.
     face(){if(!state.paused)game.lens.face()},
+    // G: a dance, never in the menu or the course maker. The arrows switch
+    // it only while one plays (controls.js).
+    dance(){if(!state.paused&&!courses?.holds)dancing.toggle()},
+    get dancing(){return dancing.on},
+    previousDance(){if(!state.paused)dancing.step(-1)},
+    nextDance(){if(!state.paused)dancing.step(1)},
     // R always goes back to the summit. During a run or on its results
     // card that clears the race too, for a clean retry from the start.
     // During a course a player made, its own start; in the maker, nothing.
@@ -418,6 +437,8 @@ function realtime(ctx,game,wardrobe){
     if((state.paused||!elapsed)&&!refresh&&!resize)return
     // The course maker, or the way to a course's start, draws the frame.
     if(courses?.holds){
+      // No dance goes on into the maker.
+      dancing.stop()
       const again=resize||refresh
       if(resize)fit()
       refresh=false
@@ -451,6 +472,8 @@ function realtime(ctx,game,wardrobe){
       const look=ui.look(beat)
       look.span=due-n
       game.step(input,look)
+      // A dance ended by a step, a jump or a swing takes its note with it.
+      dancing.watch()
       ui.feel?.(game.motor.action)
       stats?.step(input,ui.device,game.motor.action,game.challengeOn,game.finished,beat,clock)
       attempts?.step(!!(input.x||input.y||input.jump||input.grip||input.dive),beat)
@@ -499,6 +522,7 @@ function realtime(ctx,game,wardrobe){
 
 async function start(){
   progress(.018)
+  stage('Downloading city…')
   if(gfx.returned){
     message.textContent='Graphics restarted.'+over(gfx.returned)
     report?.returned()
@@ -582,6 +606,7 @@ async function start(){
   await build(ctx,async n=>{
     built=.06+n*.60
     progress(built+downloaded)
+    stage(n===1?'Baking sunset…':'Building skyline…')
     // The last checkpoint precedes source release and the shadow bake.
     if(n===1){
       const was=report?.phase('download')
@@ -596,6 +621,7 @@ async function start(){
   report?.phase('download')
   const {asset}=await loading
   report?.phase('rest')
+  stage('Warming up…')
   progress(.87);await later()
   mark=perf.now()
   const first=await joining
@@ -667,6 +693,7 @@ async function start(){
   perf.span('first frames',mark)
   perf.span('ready')
   report?.stage('frame')
+  stage('')
   progress(1)
   await later()
   if(proof){

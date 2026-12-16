@@ -33,6 +33,9 @@ test('loading shows the link under the percentage, and play in the corner',()=>{
   assert.equal(dawn,corner.replace('id="made-with"','id="dawn-made"'))
   // Under the percentage, in the page itself: no script stands before it.
   assert(page.indexOf('id="dawn-percent"') < page.indexOf('id="dawn-made"'))
+  // The stage of the loading sits between them, above the link.
+  assert(page.indexOf('id="dawn-percent"') < page.indexOf('id="dawn-stage"'))
+  assert(page.indexOf('id="dawn-stage"') < page.indexOf('id="dawn-made"'))
   assert(page.indexOf('id="dawn-made"') < page.indexOf('src="/src/main.js"'))
   const css = read('src/screen.css')
   assert.match(css,/#dawn:not\(\.ready,\[hidden\]\)~#made-with,body:has\(dialog\[open\]\) #made-with\{visibility:hidden\}/)

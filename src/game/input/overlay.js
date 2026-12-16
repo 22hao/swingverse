@@ -250,12 +250,23 @@ export function overlay(on, state, invoke, canPulse=false) {
     if (lastSound !== sound || score !== lastMusic) {
       const said = lastSound !== sound ? 'Sound '+(sound ? 'on' : 'off') : 'Music '+(lastMusic ? 'on' : 'off')
       lastSound = sound
-      if (!state.paused && !state.hide && !state.boundary) {
-        cue.hidden = true
-        output.textContent = said
-        clearTimeout(fade)
-        fade = setTimeout(()=>{ fade=null; notice() },1300)
-      }
+      say(said)
+    }
+  }
+  // A short note at the foot of the screen, in place of the controls strip,
+  // such as Sound on. Never over the menu or the city limit. It returns a
+  // function that takes this note back early, if it still shows.
+  function say(text, time=1300) {
+    if (state.paused || state.hide || state.boundary) return () => {}
+    cue.hidden = true
+    output.textContent = text
+    clearTimeout(fade)
+    const own = fade = setTimeout(()=>{ fade=null; notice() },time)
+    return () => {
+      if (fade !== own) return
+      clearTimeout(fade)
+      fade = null
+      notice()
     }
   }
   function activity(device) {
@@ -331,7 +342,7 @@ export function overlay(on, state, invoke, canPulse=false) {
     root.remove()
   }
   update()
-  return {pad, update, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view, offer, openPanel, back, keep,
+  return {pad, update, say, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view, offer, openPanel, back, keep,
     // Whether the pause card itself is up: not the results, a board or a panel.
     get card(){return menu.open && !pauseCard.hidden},
     raceCard, set raceKeys(fn){raceKeys=fn}, set rumbles(fn){rumbles=fn; arrange()},
