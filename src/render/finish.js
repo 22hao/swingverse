@@ -110,19 +110,46 @@ export function film(ctx){
       }
     }
   }
+  // The passes that finish each frame, once, compiled for the screen and
+  // for an offscreen target: the target's own buffers play no part in
+  // which program is chosen.
+  function passes(into){
+    if(started)return
+    plane.material=output
+    r.setRenderTarget(null)
+    r.compile(plane,frame,scene)
+    r.setRenderTarget(into)
+    for(const material of [scatter,blit,gestureLayer.exposure]){
+      plane.material=material
+      r.compile(plane,frame,scene)
+    }
+    started=true
+  }
+  // The programs of all the scene holds so far, sent to the driver without
+  // asking after any: it builds them while the rest of the city is made,
+  // and the first frames, which wait for each, find them done. Each
+  // material takes the shared air first, as prime gives it, so that no
+  // program is built twice. They are compiled for a one-pixel stand-in, not
+  // the scene buffer, so that buffer is made no sooner than it was. Where
+  // the load looks for a lost context after each step (an iPhone or iPad,
+  // render/fault.js), they are a step of their own, so that a loss in them
+  // counts under the programs, and the city's build goes on after them.
+  ctx.warm=async()=>{
+    await ctx.step('programs')
+    const target=r.getRenderTarget()
+    const stand=new T.WebGLRenderTarget(1,1,{type})
+    passes(stand)
+    scene.traverse(adopt)
+    r.setRenderTarget(stand)
+    r.compile(scene,camera)
+    r.getContext().flush()
+    r.setRenderTarget(target)
+    stand.dispose()
+    await ctx.step('made')
+  }
   ctx.prime=()=>{
     const target=r.getRenderTarget()
-    if(!started){
-      plane.material=output
-      r.setRenderTarget(null)
-      r.compile(plane,frame,scene)
-      r.setRenderTarget(hdr)
-      for(const material of [scatter,blit,gestureLayer.exposure]){
-        plane.material=material
-        r.compile(plane,frame,scene)
-      }
-      started=true
-    }
+    passes(hdr)
     for(const o of scene.children)if(!seen.has(o)){
       o.traverse(adopt)
       batch.children.push(o)

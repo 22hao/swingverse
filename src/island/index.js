@@ -525,6 +525,9 @@ export async function island(ctx,progress) {
   // parks, the bridges, the tram) holds its colours in bytes and its
   // surfaces in half floats, as the city's own does (render/pack.js).
   if (low) pack(ctx,{loose:true})
+  // The grounds' and landmarks' programs to the driver now, built while
+  // the tiles are (render/finish.js).
+  await ctx.warm?.()
 
   // The far outlines, by regions of eight by eight tiles: every region as
   // plain boxes at once, and those round the player in full outline as
@@ -1386,6 +1389,7 @@ export async function island(ctx,progress) {
     scene.add(warm)
   }
   if (!low) ctx.prime?.()
+  else await ctx.warm?.()
   scene.remove(warm)
   await far
   const streets = await planning
@@ -1406,6 +1410,7 @@ export async function island(ctx,progress) {
   islandTraffic(ctx,streets)
   await progress?.(.78)
   islandPeople(ctx,streets)
+  await ctx.warm?.()
   await progress?.(.81)
   // The regions round the start in full outline before the first frame.
   const outlining = regions.filter(r => r.state === 'loading').length
