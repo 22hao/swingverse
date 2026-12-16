@@ -3,6 +3,7 @@
 // from a page loaded before they were sent) go to storage, never a path
 // through the city, a list of actions or a network ID.
 import {lookIn} from '../src/game/look.js'
+import {trouble} from './trouble.js'
 const counts=['swings','dives','jumps','climbs','resets','challenges','finishes','shares']
 const clocks=['swing_ms','run_ms','air_ms','climb_ms','swim_ms']
 const metrics=['active_ms','frames',...counts,'metres','peak_cms',...clocks]
@@ -72,7 +73,8 @@ export async function activity(request,db,now=Date.now()){
       await db.prepare(legacy).bind(...head,...metrics.filter(k=>k!=='shares').map(k=>p[k]),person,outfit,rope).run()
     }
     return reply(204)
-  }catch{
+  }catch(error){
+    trouble('play',error)
     return reply(503)
   }
 }

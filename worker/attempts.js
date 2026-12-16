@@ -7,6 +7,7 @@
 import {digest} from './activity.js'
 import {courses,courseOf} from './courses.js'
 import {lookIn} from '../src/game/look.js'
+import {trouble} from './trouble.js'
 
 const uuid=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 const validID=id=>typeof id==='string'&&uuid.test(id)
@@ -86,6 +87,7 @@ export async function attempts(request,db,now=Date.now()){
   }catch(error){
     // A database without the table yet: drop the record, quietly.
     if(/no such table/i.test(String(error?.message)))return reply(204)
+    trouble('attempt',error)
     return reply(503)
   }
 }

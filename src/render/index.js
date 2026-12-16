@@ -37,6 +37,10 @@ export function makeStage(renderer,{sky,art={},low=false,portions=false,pads=fal
     dusk:prop(0),vision:prop(0),weave:prop(swatches())}
   const ctx={canvas,renderer,scene,camera,low,portions,pads,u,art,quality,shapes,ticks,
     tick(fn){ticks.push(fn)},
+    // Called as each big step of the load begins (vitals.js, steps); on an
+    // iPhone or iPad it looks for an error of the one before (render/fault.js).
+    // remake: a change of size due at that place.
+    async step(name,remake){remake?.()},
     solid(x,y,z,w,h,d,{yaw=0,r=0,slope=0,tag='building',grip=true,roof=true,camera=true,player=true}={}){
       shapes.push({x,y,z,w,h,d,yaw,r,tag,grip,roof,camera,player,slope})
     },

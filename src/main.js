@@ -18,6 +18,7 @@ import {perf} from './perf.js'
 import {firstView,atBottom,picked,probe} from './probe.js'
 import {figureShadows} from './player/shade.js'
 import {graphics,returns} from './graphics.js'
+import {looker} from './render/fault.js'
 import {vitals,refusal,family} from './vitals.js'
 import {leaderboard,ownBest} from './game/routes/board.js'
 import {savedBest} from './game/routes.js'
@@ -534,7 +535,8 @@ async function start(){
   report?.opened(opened.tried)
   // On an iPhone or iPad vertex fields are padded (render/pad.js). In the
   // light capture build ?pads asks for it.
-  const pads=portions&&(proof?params.has('pads'):family(opened.renderer.getContext())==='apple')
+  const apple=!proof&&family(opened.renderer.getContext())==='apple'
+  const pads=portions&&(apple||!!proof&&params.has('pads'))
   const ctx=makeStage(opened.renderer,{sky,art,low,portions,pads,quality})
   // Where the load's time goes (vitals.js): what goes to the card while the
   // city is built counts as uploads.
@@ -545,6 +547,13 @@ async function start(){
       const was=report.phase('uploads')
       try{send(meshes)}finally{report.phase(was)}
     }
+  }
+  // There too, a loss in the load is counted under the step that failed
+  // (render/fault.js).
+  const look=report&&apple&&matchMedia('(pointer:coarse)').matches?looker(opened.renderer.getContext(),report):null
+  if(look){
+    ctx.step=look
+    report.begin('made')
   }
   // How the island draws its squares; half of pages each way, counted.
   const split=splitMode(params.get('split'),!!opened.renderer.getContext().getExtension('WEBGL_multi_draw'),proof?0:Math.random(),
@@ -573,6 +582,7 @@ async function start(){
     await checkpoint()
   })
   mark=perf.span('city',mark)
+  await ctx.step('player')
   report?.stage('world')
   report?.phase('download')
   const {asset}=await loading
@@ -588,6 +598,7 @@ async function start(){
   ctx.shapes.length=0
   if(!proof)game.summit()
   report?.phase('draws')
+  await ctx.step('programs')
   ctx.prime()
   release(ctx,game.actor.root)
   mark=perf.span('player',mark)
@@ -599,19 +610,20 @@ async function start(){
     const spot=camera.position.clone(),pivot=game.motor.position
     const yAxis=pivot.clone().set(0,1,0)
     const scale=Math.min(factor,320/Math.max(1,w,h))
-    ctx.resize(w*scale,h*scale)
+    await ctx.step('drawn',()=>ctx.resize(w*scale,h*scale))
     for(const turn of [1,2,3]){
       const yaw=turn*Math.PI/2
       camera.position.copy(spot).sub(pivot).applyAxisAngle(yAxis,yaw).add(pivot)
       camera.quaternion.copy(q)
       camera.rotateOnWorldAxis(yAxis,yaw)
       game.render(0,true)
+      if(turn===1)await ctx.step('turned')
       progress(.93+.017*turn)
       await later()
     }
     camera.position.copy(spot)
     camera.quaternion.copy(q)
-    ctx.resize(w*factor,h*factor)
+    await ctx.step('picture',()=>ctx.resize(w*factor,h*factor))
     ctx.cut?.()
   }
   progress(.985);await later()

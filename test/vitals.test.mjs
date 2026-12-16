@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,earlies,busies,views,fixeds,settled,phases,spans} from '../src/vitals.js'
+import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,earlies,steps,busies,views,fixeds,settled,phases,spans} from '../src/vitals.js'
 import {vitals} from '../worker/vitals.js'
 
 const origin='https://example.com'
@@ -519,4 +519,36 @@ test('the worker takes every phase and band, and nothing else, for took and wait
   for(const detail of [['took','manhattan 80 city 3'],['took','paris 80 city 5'],['took','manhattan 7 city 5'],['took','manhattan 80 scene 5'],
     ['took','manhattan 80'],['took','manhattan 80 hidden city'],['wait','manhattan city'],['wait','manhattan frame 40'],['wait','sunset city 40 hidden']])
     assert.equal((await vitals(post(page([detail])),db,now,1)).status,400,detail.join(' '))
+})
+
+test('a loss in the load is counted once more under its step, where the page looks after each',async()=>{
+  const {db,rows}=memory()
+  const page=(run,{looks=true,city='sunset'}={})=>{
+    const sent=[]
+    let clock=0
+    const report=tally({send:d=>sent.push(d),device:'tablet',city,now:()=>clock})
+    report.gpu({getExtension:()=>null,getParameter:()=>'Apple GPU'})
+    if(looks)report.begin('made')
+    run(report,ms=>{clock+=ms})
+    return sent
+  }
+  const all=[
+    // Between two looks: the step under way. Just after one: the step it looked after.
+    page((r,wait)=>{wait(900);r.begin('baked');wait(900);r.begin('player');r.stage('world');wait(900);r.lost()}),
+    page((r,wait)=>{wait(900);r.begin('sent 25');wait(20);r.lost()}),
+    page((r,wait)=>{wait(900);r.begin('baked');wait(900);r.lost()},{city:'manhattan'}),
+    page(r=>{r.begin('sent 50');r.memory();r.begin('baked');r.memory()}),
+    // A name that is not a step changes nothing.
+    page((r,wait)=>{wait(900);r.begin('tea');wait(900);r.lost()},{city:'manhattan'}),
+    // In play, and on a page that does not look: no step.
+    page((r,wait)=>{r.begin('picture');r.stage('frame');wait(900);r.lost()}),
+    page(r=>{r.memory();r.lost()},{looks:false})
+  ].flat()
+  for(const d of all)assert.equal((await vitals(post(d),db,now,1)).status,204,JSON.stringify(d))
+  assert.deepEqual(rows().filter(r=>r.kind==='loss').map(r=>[r.detail,r.n]).sort(),[
+    ['at baked manhattan',1],['at made manhattan',1],['at made sunset',1],['at player sunset',1],['at sent 50 sunset memory',1],
+    ['build manhattan seen',2],['build sunset seen',2],['draw sunset seen',1],['early sunset seen',1]])
+  for(const step of steps)assert.equal((await vitals(post({version:1,device:'phone',gpu:'apple',events:[['loss','at '+step+' manhattan']]}),db,now,1)).status,204,step)
+  for(const detail of ['at sunset','at sent sunset','at sent 10 sunset','at made paris','at made sunset seen','made sunset','at made sunset memory 2'])
+    assert.equal((await vitals(post({version:1,device:'phone',gpu:'apple',events:[['loss',detail]]}),db,now,1)).status,400,detail)
 })

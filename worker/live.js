@@ -12,6 +12,8 @@
 // stored answer for what is left of its ten seconds, and the database sees
 // one row read per location in that time, however many are looking. A
 // database without race_stats counts for each location, as before.
+import {trouble} from './trouble.js'
+
 export const span=75, fresh=10
 const query='SELECT COUNT(DISTINCT player_id) AS n FROM play_sessions WHERE live=1 AND updated_at>?'
 const stored="SELECT value,at FROM race_stats WHERE key='live'"
@@ -56,7 +58,8 @@ export async function live(request,db,now=Date.now(),cache=globalThis.caches?.de
   if(!Number.isSafeInteger(answer?.live)||!Number.isSafeInteger(answer?.at)||seconds-answer.at>=fresh||answer.at>seconds){
     try{
       answer=await counted(db,seconds)
-    }catch{
+    }catch(error){
+      trouble('live',error)
       return json(503,{error:'busy'})
     }
     await cache?.put(key,json(200,answer,fresh)).catch(()=>{})

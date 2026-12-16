@@ -24,6 +24,7 @@ import {facadeMaterials} from './facade/materials.js'
 import {pools} from './perf/pool.js'
 import {BATCH,shed,trickle} from '../render/trickle.js'
 import {bufferOf} from '../render/pad.js'
+import {byQuarter} from '../render/fault.js'
 import {release as letGo} from '../render/release.js'
 import {lodsOf,reachOf} from './perf/lods.js'
 import {chunk,CHUNK,SQUARE,CELL as SIDE,bounds,written} from './perf/chunks.js'
@@ -1513,10 +1514,13 @@ export async function island(ctx,progress) {
   // And the vertex arrays of what is only drawn (render/trickle.js).
   if (low) shed(scene,{pads:ctx.pads})
   if (low) {
+    await ctx.step('sent 25')
     const was = ctx.phase?.('uploads')
-    await trickle(ctx,BATCH,f => step(.92+.08*f))
+    const quarter = byQuarter(ctx.step)
+    await trickle(ctx,BATCH,async f => { await quarter(f); await step(.92+.08*f) })
     ctx.phase?.(was)
   }
   await progress?.(1)
+  await ctx.step('baked')
   ctx.finish()
 }

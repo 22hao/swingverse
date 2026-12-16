@@ -2,6 +2,8 @@
 // stage, how long loading took, lost graphics contexts, error messages and
 // the frame rate pages kept in play, by day, device class and GPU family. A request adds to counts and leaves
 // no row of its own, so nothing here describes one visit.
+import {trouble} from './trouble.js'
+
 const devices=['phone','tablet','desktop']
 const families=['apple','adreno','mali','powervr','xclipse','intel','nvidia','amd','software','other','none']
 const details={
@@ -14,8 +16,10 @@ const details={
   // Each lost context again, by what the page was doing, its city and whether
   // it was in sight, once more if the browser gave the context back, and once
   // more if its tab had lost one before; and
-  // the pages opened right after a loss that drew the game again.
-  loss:/^(?:open|build|draw|early|play) (?:manhattan|sunset) (?:hidden|back|seen|restored|again)$|^(?:manhattan|sunset) returned$/,
+  // the pages opened right after a loss that drew the game again. On an
+  // iPhone or iPad also the step of the load that failed, and the step after
+  // which the card first said it had no memory left.
+  loss:/^(?:open|build|draw|early|play) (?:manhattan|sunset) (?:hidden|back|seen|restored|again)$|^(?:manhattan|sunset) returned$|^at (?:made|sent (?:25|50|75|100)|baked|player|programs|drawn|turned|picture) (?:manhattan|sunset)(?: memory)?$/,
   error:/^[\da-f]{8} [\x20-\x7e]{1,80}$/,
   // A page's average frame rate over its first half minute of play, by city.
   rate:/^(?:manhattan|sunset) (?:0|10|15|20|25|30|35|40|45|50|55)$/,
@@ -75,7 +79,8 @@ export async function vitals(request,db,now=Date.now(),chance=Math.random()){
     // Keep 90 days. The table is small, so an occasional sweep is enough.
     if(chance<.01)await db.prepare('DELETE FROM load_counts WHERE day<?').bind(date(now-89*day)).run()
     return reply(204)
-  }catch{
+  }catch(error){
+    trouble('vitals',error)
     return reply(503)
   }
 }

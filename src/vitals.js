@@ -76,6 +76,24 @@ export function family(gl){
 // and whether anyone could see it: hidden, back in sight for less than
 // `fresh` seconds, or seen all along.
 export const settled=30,fresh=15
+// On an iPhone or iPad, which step of the load a lost context failed in, as
+// the page looks for an error after each of them (render/fault.js):
+//   made      the city was being made (Sunset sends its vertices as it goes)
+//   sent 25   its pictures and vertices went to the card, up to a quarter of
+//   to 100    the batches, half, three quarters, all
+//   baked     the shadows
+//   player    the player, after any wait for the scene's download
+//   programs  the programs compiled and linked. One that cannot be built is
+//             no loss in itself: a loss here is of the browser's own process
+//             or of work that ran beside them
+//   drawn     everything drawn once, unseen, and the first turn of the view
+//   turned    the other turns
+//   picture   the first picture at its own size, not looked after
+// The load names them as they begin, so they need not run in this order.
+// A count beside the one above, which says as ever how far the page had come
+// when it heard: with the looks, a loss it once heard of at draw can be heard
+// of at build. The two together stay comparable.
+export const steps=['made','sent 25','sent 50','sent 75','sent 100','baked','player','programs','drawn','turned','picture']
 
 // Thirty-two bits tell two messages apart in a tally. The text that follows
 // is cut to 80 printable characters, with every address reduced to a file
@@ -132,6 +150,10 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   let saved=false
   // When the first frame came, and where a lost context was lost.
   let drawn=0,where=null,after=false
+  // The step under way on a page that looks after each (null: it does not),
+  // the one before and since when: word of a loss can come just after a look.
+  let doing=null,done=null,begun=0,short=false
+  const at=(step,more='')=>{if(cities.includes(city)&&allowed())send({version:1,device,gpu,events:[['loss','at '+step+' '+city+more]]})}
   // In a request of its own, so a Worker that does not know it refuses
   // nothing else.
   const save=detail=>{if(allowed())send({version:1,device,gpu,events:[['lost','saved '+detail]]})}
@@ -197,6 +219,23 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       if(allowed())send({version:1,device,gpu,events:[['loss',where+' '+city+' '+sight()]]})
       if(before&&allowed())send({version:1,device,gpu,events:[['loss',where+' '+city+' again']]})
       if(saved)save('lost')
+      if(doing&&!playing)at(done&&now()-begun<50?done:doing)
+    },
+    // On a page that looks for an error after each step: it looks now, and
+    // what it hears is of the step under way, however short that was.
+    look(){done=null},
+    // The next step begins.
+    begin(step){
+      if(!steps.includes(step))return
+      done=doing
+      doing=step
+      begun=now()
+    },
+    // The card said it had no memory left, lost or not: once a page.
+    memory(){
+      if(short||!doing)return
+      short=true
+      at(doing,' memory')
     },
     // This page was opened right after a loss, by itself or by the button:
     // it counts at its first frame, as a player back in the game.

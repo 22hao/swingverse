@@ -30,6 +30,7 @@ import {pack} from './render/pack.js'
 import {palette} from './render/palette.js'
 import {release} from './render/release.js'
 import {BATCH,trickle} from './render/trickle.js'
+import {byQuarter} from './render/fault.js'
 import {perf} from './perf.js'
 import {Group} from 'three'
 import {offscreen,warm,workshop} from './world/offload.js'
@@ -117,11 +118,13 @@ export async function city(ctx,progress){
   // A phone or tablet takes the atlases and what is left of the buffers a
   // batch a frame, not all in the shadow bake and the first picture.
   if(ctx.portions){
+    await ctx.step('sent 25')
     const was=ctx.phase?.('uploads')
-    await trickle(ctx,BATCH)
+    await trickle(ctx,BATCH,byQuarter(ctx.step))
     ctx.phase?.(was)
     began=perf.span('send in batches',began)
   }
+  await ctx.step('baked')
   ctx.finish()
   perf.span('shadow bake',began)
   freeze(ctx)

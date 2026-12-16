@@ -17,6 +17,7 @@ import {decode} from '../src/game/courses/code.js'
 import {refuse} from '../src/game/courses/fit.js'
 import {floors} from '../src/game/courses/course.js'
 import {NAME,DAILY,SHOWN} from '../src/game/courses/net.js'
+import {trouble} from './trouble.js'
 
 const uuid=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 const day=86400
@@ -146,7 +147,8 @@ export async function community(request,env,now=Date.now(),cache=globalThis.cach
     const p=await body(request,2048)
     if(!p)return json(400,{error:'course'})
     return await publish(p,db,now,env.RACE_LIMIT)
-  }catch{
+  }catch(error){
+    trouble('courses',error)
     return json(503,{error:'busy'})
   }
 }

@@ -6,6 +6,7 @@ import {fold} from './history.js'
 import {check,plain} from '../src/game/routes/names.js'
 import {decode} from '../src/game/courses/code.js'
 import {refuse} from '../src/game/courses/fit.js'
+import {trouble} from './trouble.js'
 
 // Each city's course keeps its own board under its own key, and so does each
 // course a player published. An unknown key is answered with its newer key,
@@ -351,7 +352,8 @@ export async function race(request,env,now=Date.now(),cache=globalThis.caches?.d
     if(pathname==='/race/submit')return await submit(p,db,now,env.RACE_LIMIT)
     if(pathname==='/race/name')return await rename(p,db,now,env.RACE_LIMIT)
     return json(404)
-  }catch{
+  }catch(error){
+    trouble('race',error)
     return json(503,{error:'busy'})
   }
 }
