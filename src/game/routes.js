@@ -68,7 +68,7 @@ export function createRoutes(ctx, own = chosen) {
   // and where its water is. A city kept whole keeps them for a later course.
   const blocks = ctx.towers ? footprints(around(ctx.towers,plan,start)) : (ctx.footprints ??= footprints(ctx.shapes))
   const water = ctx.waterAt
-  const last = new Vector3(), onward = {after:null,r:0}
+  const last = new Vector3()
   // The checkpoints are made now, hidden, so their programs build under the
   // loading screen with the city's rather than in the first frame of play.
   const marks = () => course[0].kind === 'sphere' ? spheres(ctx) : columns(ctx)
@@ -292,14 +292,5 @@ export function createRoutes(ctx, own = chosen) {
     get best(){return best ??= savedBest(key,length)},
     // The point on the next column's axis at the player's height, while a
     // run is on. The same vector every frame; read only.
-    get target(){return (run.state === 'run' || run.state === 'ready') && course[run.mark] ? course[run.mark].point : null},
-    // What follows the target, for a view that leads the way: the point
-    // after it, if there is one, and the radius the target is taken within.
-    get onward(){
-      const ring = course[run.mark]
-      if (!ring) return null
-      onward.after = course[run.mark+1]?.point ?? null
-      onward.r = ring.r
-      return onward
-    }}
+    get target(){return (run.state === 'run' || run.state === 'ready') && course[run.mark] ? course[run.mark].point : null}}
 }

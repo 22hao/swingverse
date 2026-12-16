@@ -43,7 +43,7 @@ export function createMotor(ctx) {
   const geo = geometry(ctx,home)
   const waterAt = ctx.crossing ? ctx.waterAt || ((x,z) => z < -135 && z > -662) : null
   const {wind,leaving,boundary} = winds(ctx)
-  const feet = body(geo,waterAt,leaving)
+  const feet = body(geo,waterAt,leaving,ctx.pond)
   const p = new Vector3(), v = new Vector3(), ride = new Vector3()
   const grade = new Vector3(), toeGrade = new Vector3()
   const nearby = [], contact = {y:0,grade:null,stairs:false}
@@ -55,7 +55,7 @@ export function createMotor(ctx) {
     cornerLeft:null, cornerRight:null, runWall:null}
   // `geo` answers what stands where, for whatever asks without moving (courses/place.js).
   const motor = {position:p, velocity:v, yaw:Math.PI, runSpeed:0, action, reset, step, cast:geo.cast, geo, street:feet.street}
-  const river = waterAt && water(waterAt,feet,p,v,action)
+  const river = waterAt && water(waterAt,feet,p,v,action,ctx.pond)
   const canopy = awning(geo,p,v)
   const rope = strand(geo,feet,p,v,action)
   const ascent = wallRide(geo,feet,p,v,action,rope)
@@ -791,7 +791,7 @@ export function createMotor(ctx) {
     }
     if (river?.contact()) {
       ascent.clear()
-      if (river.enter(dive)) {
+      if (river.enter(dive,impact)) {
         if (!action.anchor) mode('air')
       } else {
         rope.release()
@@ -1050,7 +1050,7 @@ export function createMotor(ctx) {
     if (walls.mount(result.side,intent)) {
       mode('vault')
       motor.yaw = Math.atan2(-action.wall.x,-action.wall.z)
-    } else if (result.support && result.support.y > -22.2) {
+    } else if (result.support && result.support.y > (action.water ?? -22.2)) {
       support = result.support
       mode('ground')
     } else {

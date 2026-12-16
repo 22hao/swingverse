@@ -358,7 +358,15 @@ async function desktop(){
   assert.deepEqual(kept().map(r=>[r.end_reason,r.rings]),[['strayed',3]])
 
   // R from the summit's free roam sends nothing more. Away again, and R
-  // during the run: a restart after one checkpoint.
+  // during the run: a restart after one checkpoint. The camera assist is on
+  // for that run, from the pause menu, and its record says so.
+  const assist=async()=>{
+    await key('Escape')
+    await page.locator('dialog[open] [data-do="toggleAssist"]').click()
+    await key('Escape')
+    await page.waitForFunction(()=>!document.querySelector('dialog').open)
+  }
+  await assist()
   await key('r')
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   await leave()
@@ -370,6 +378,8 @@ async function desktop(){
   await key('r')
   const restarted=await sentAttempts(2)
   assert.deepEqual([restarted.status,restarted.body.end,restarted.body.splits.length,restarted.body.number],[204,'restart',1,2])
+  assert.deepEqual([strayed.body.assist,restarted.body.assist],[0,1])
+  await assist()
   assert.notEqual(restarted.body.attempt,strayed.body.attempt)
   assert.equal(restarted.body.session,strayed.body.session)
   log('An attempt record for leaving the course and for a restart')

@@ -31,7 +31,8 @@ export const SETTINGS = [
   {do:'toggleNight', name:'Sky', choice:true,
     show:s=>({on:!!s.night, value:s.night?'Dusk':'Sunset', icon:s.night?'moon':'sun'})},
   {do:'quality', name:'Graphics', choice:true, show:s=>({value:title(s.quality||'auto'), icon:'gauge'})},
-  {do:'toggleAssist', name:'Assist', label:'Camera assist', only:['touch'], show:onOff('assist','auto','manual')},
+  // The camera assist: on, the view turns by itself to follow the player.
+  {do:'toggleAssist', name:'Auto cam', label:'Auto camera, follows you', show:onOff('assist','auto','manual')},
   // One switch for the phone's pulse and the gamepad's rumble: shown where
   // the phone can vibrate (navigator.vibrate, which an iPhone lacks) or the
   // pad in use can rumble.

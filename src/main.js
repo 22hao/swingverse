@@ -166,7 +166,7 @@ function realtime(ctx,game,wardrobe){
   const {state,race}=game
   // One record per race attempt, beside the play counts and under their switch.
   const attempts=raceAttempts(stats,race,()=>({course:chosen.version,physics:chosen.physics,input:ui.device,
-    assist:assist.on&&ui.device==='touch',tier:low?'low':'high',veteran:!!savedBest()}),looking)
+    assist:assist.on,tier:low?'low':'high',veteran:!!savedBest()}),looking)
   // A finished run goes on the board from its results card.
   const board=leaderboard()
   let card=0,tabbed=false,prize=[]
@@ -341,7 +341,7 @@ function realtime(ctx,game,wardrobe){
       courseRace=other
       courseKey=key
       if(other)courseAttempts??=raceAttempts(stats,{get elapsed(){return courseRace?.elapsed??0},get state(){return courseRace?.state??'idle'}},
-        ()=>({course:courseKey,physics:chosen.physics,input:ui.device,assist:assist.on&&ui.device==='touch',
+        ()=>({course:courseKey,physics:chosen.physics,input:ui.device,assist:assist.on,
           tier:low?'low':'high',veteran:!!courseRace?.best}),looking)
     },
     heard(news){if(courseRace)courseAttempts?.heard(news)}})).catch(()=>coming=null)
@@ -441,8 +441,8 @@ function realtime(ctx,game,wardrobe){
     let n=0
     const began=perf.now()
     while(pending+1e-8+(n<expected?slack:-slack)>=beat&&n<12){
-      // The view looks after itself for a thumb, and only for a thumb.
-      game.lens.assist=assist.on&&ui.device==='touch'
+      // The view follows by itself, when the player has asked it to.
+      game.lens.assist=assist.on
       const input=ui.read()
       if(!moved&&(input.x||input.y||input.jump||input.grip||input.dive)){
         moved=true

@@ -43,8 +43,8 @@ export function controls(canvas, config) {
   function on(target, type, fn, options) {
     target.addEventListener(type, fn, { signal:abort.signal, ...options })
   }
-  // `assist` and `haptics` are a touch screen's two settings: the view that
-  // looks after itself, and the pulse under a pressed button.
+  // `assist` is the view that follows by itself, and `haptics` the pulse
+  // under a pressed button.
   const state = { paused:false, sound:false, music:false, night:false, hide:false, boundary:false, summit:false,
     board:false, quality:'auto', assist:false, haptics:false }
   // The saved settings, so the first frame does not announce them.

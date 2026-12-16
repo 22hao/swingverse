@@ -603,8 +603,16 @@ async function desktop(page,responses){
   await page.waitForFunction(()=>document.querySelector('dialog article.panel').hidden)
   assert(await page.evaluate(()=>document.activeElement?.classList.contains('entry')),'Back should return to the Character entry')
   await city.waitFor()
-  // A touch screen's own switches are not offered to the keyboard.
-  for(const name of ['toggleAssist','toggleHaptics'])assert(await option(page,name).isHidden(),name+' shown for the keyboard')
+  // A touch screen's own switch is not offered to the keyboard.
+  assert(await option(page,'toggleHaptics').isHidden(),'toggleHaptics shown for the keyboard')
+  // The camera assist is, off until it is turned on, and the browser keeps it.
+  await pressed(page,'toggleAssist',false)
+  await option(page,'toggleAssist').click()
+  await pressed(page,'toggleAssist',true)
+  assert.equal(await page.evaluate(()=>localStorage.getItem('swing-assist')),'on')
+  await option(page,'toggleAssist').click()
+  await pressed(page,'toggleAssist',false)
+  assert.equal(await page.evaluate(()=>localStorage.getItem('swing-assist')),'off')
   // Sunset has no key: the menu's switch turns it.
   await pressed(page,'toggleNight',false)
   await option(page,'toggleNight').click()
@@ -728,8 +736,8 @@ async function mobile(page){
   await page.waitForFunction(()=>qa.audible())
   await page.locator('.pause').tap()
   await page.locator('dialog[open] .settings').waitFor()
-  // A thumb's own switches show for touch: the camera assist always, and
-  // vibration where the device has it.
+  // The camera assist shows on every device, and vibration on a touch
+  // screen where the device has it.
   assert(await option(page,'toggleAssist').isVisible())
   assert.equal(await option(page,'toggleHaptics').isVisible(),await page.evaluate(()=>typeof navigator.vibrate==='function'))
   // A phone's screen needs no Fullscreen switch.
