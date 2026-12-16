@@ -4,6 +4,7 @@
 // into squares of ground, each a mesh of its own that is left out when it
 // is behind the camera. What is drawn is the same, triangle for triangle.
 import {BufferAttribute,BufferGeometry,Mesh,MeshBasicMaterial,StaticDrawUsage} from 'three'
+import {bufferOf,pad} from '../../render/pad.js'
 
 // Meshes with fewer triangles, or narrower than two squares, stay whole.
 // A square is a draw of its own, worth about five thousand triangles.
@@ -191,8 +192,9 @@ function discard() { this.array = null }
 // material may move a vertex by, added to each square's bounds.
 // only(mesh): which meshes may be cut (default: all).
 // free: let the squares' arrays go once uploaded (default: keep them).
+// pads: those squares' fields are padded too (render/pad.js).
 // each: triangles a square holds on average, at least (0: any).
-export function chunk(root,{size = CHUNK.size,triangles = CHUNK.triangles,each = 0,margin = 0,only = null,free = false} = {}) {
+export function chunk(root,{size = CHUNK.size,triangles = CHUNK.triangles,each = 0,margin = 0,only = null,free = false,pads = false} = {}) {
   const wide = []
   root.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || Array.isArray(o.material) || o.children.length) return
@@ -213,7 +215,10 @@ export function chunk(root,{size = CHUNK.size,triangles = CHUNK.triangles,each =
     for (const g of parts) {
       g.boundingSphere.radius += margin
       // The squares are never read again: their arrays go once they are on the card.
-      if (free) for (const a of [g.index,...Object.values(g.attributes)]) a.onUpload(discard)
+      if (free) {
+        if (pads) pad(g)
+        for (const a of [g.index,...Object.values(g.attributes)]) bufferOf(a).onUpload(discard)
+      }
       const m = new Mesh(g,o.material)
       m.name = o.name
       m.castShadow = o.castShadow

@@ -1,6 +1,7 @@
 import { StaticDrawUsage } from 'three'
 import { ensureBounds } from './bounds.js'
 import { isKept } from './keep.js'
+import { bufferOf, pad } from './pad.js'
 
 // These byte fields are painted once. Traffic, skeletons and pedestrians
 // keep their pose textures on the CPU and update them during play.
@@ -22,7 +23,7 @@ function discardArray() {
   if (this.version === 0 && this.usage === StaticDrawUsage && !isKept(this)) this.array = null
 }
 
-function staticBatch(mesh, shared) {
+function staticBatch(mesh, shared, pads) {
   if (!mesh.isMesh || mesh.isSkinnedMesh || mesh.isInstancedMesh || mesh.userData.dynamic ||
       mesh.customDepthMaterial || mesh.customDistanceMaterial || Array.isArray(mesh.material) ||
       mesh.material?.defines?.IN_MOTION) return
@@ -44,7 +45,12 @@ function staticBatch(mesh, shared) {
       a.isInstancedBufferAttribute || shared.has(a) || Object.hasOwn(a, 'onUploadCallback') || isKept(a))) return
   // The renderer may request the sort centre after it has uploaded a mesh.
   ensureBounds(g)
-  for (const a of attributes) a.onUpload(discardArray)
+  if (pads) {
+    const done = new Map()
+    pad(g, done, attributes)
+    attributes = attributes.map(a => done.get(a))
+  }
+  for (const a of attributes) bufferOf(a).onUpload(discardArray)
   return true
 }
 
@@ -87,5 +93,5 @@ export function release(ctx, root = ctx.scene, {textures = true, meshes: vertice
     }
   })
   for (const texture of images.values()) if (texture) afterUpload(texture)
-  return vertices ? meshes.filter(mesh => staticBatch(mesh, shared)) : []
+  return vertices ? meshes.filter(mesh => staticBatch(mesh, shared, ctx.pads)) : []
 }

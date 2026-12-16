@@ -15,7 +15,7 @@ const prop=value=>({value})
 // The renderer on a canvas. Throws when the canvas has no live context.
 export const makeRenderer=(canvas,powerPreference='high-performance')=>
   new T.WebGLRenderer({canvas,alpha:false,antialias:false,depth:false,powerPreference,reversedDepthBuffer:true})
-export function makeStage(renderer,{sky,art={},low=false,portions=false,quality=createQuality({tier:low?'low':'high'})}){
+export function makeStage(renderer,{sky,art={},low=false,portions=false,pads=false,quality=createQuality({tier:low?'low':'high'})}){
   const canvas=renderer.domElement
   renderer.info.autoReset=false
   const camera=new T.PerspectiveCamera(44,1,.097,7800)
@@ -35,7 +35,7 @@ export function makeStage(renderer,{sky,art={},low=false,portions=false,quality=
   const u={time:prop(0),night:prop(0),sun:prop(new T.Vector3(.26,.225,-.94).normalize()),
     focus:prop(4.65),wind:prop(.55),lit:prop(1),paint:prop(1),sunRay:prop(new T.Vector3()),
     dusk:prop(0),vision:prop(0),weave:prop(swatches())}
-  const ctx={canvas,renderer,scene,camera,low,portions,u,art,quality,shapes,ticks,
+  const ctx={canvas,renderer,scene,camera,low,portions,pads,u,art,quality,shapes,ticks,
     tick(fn){ticks.push(fn)},
     solid(x,y,z,w,h,d,{yaw=0,r=0,slope=0,tag='building',grip=true,roof=true,camera=true,player=true}={}){
       shapes.push({x,y,z,w,h,d,yaw,r,tag,grip,roof,camera,player,slope})

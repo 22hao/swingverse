@@ -3,6 +3,7 @@
 // back in the same parcels the district workers use, its arrays moved
 // rather than copied.
 import {packer} from '../world/parcel.js'
+import {pad} from '../render/pad.js'
 import {decodeTile,decodeFar,decodeBase,TILE} from './format.js'
 import {buildTile,buildBase} from './build.js'
 import {wallFeet} from './far.js'
@@ -89,6 +90,12 @@ self.onmessage = async ({data}) => {
       // same blocks (the roadway is laid only with the base).
       const result = buildTile(tile,data.bands,{parks:data.detail === 'fine' ? [] : await parksNear(data.base,tile.i,tile.j),low:!!data.low,detail:data.detail,
         plan:await planOf(data.base),water:data.detail === 'mid' || data.detail === 'fine' ? null : (await shoreOf(data.base))?.near(tile.i,tile.j) ?? null})
+      // The walls, roofs and roadway join one buffer for all tiles on the
+      // page (perf/merged.js), which is written as they come: left as they are.
+      if (data.pads) {
+        const done = new Map()
+        for (const g of [result.solid,result.shade,...(result.layers ?? []).map(l => l.geometry)]) pad(g,done)
+      }
       send(id,result,{ms:performance.now()-began,fetch:fetched-began})
     } else if (kind === 'far') {
       far ??= decodeFar(await bytes(data.url))
@@ -99,6 +106,7 @@ self.onmessage = async ({data}) => {
         const r = buildFarCity(far,data.grid,data.bands,region,feet,!!data.simple)
         // The boxes' indices, which are never written again, in squares.
         if (data.simple) Object.assign(r,squared(r))
+        if (data.pads) { pad(r.walls); pad(r.decks) }
         send(id,{region,...r},{part:true})
       }
       self.postMessage({id,done:true,ms:performance.now()-began})

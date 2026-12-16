@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {isKept} from './keep.js'
+import {bufferOf,pad} from './pad.js'
 
 // Everything the scene holds reaches the card a batch a frame, before the
 // first frame draws it all at once. A phone that takes the whole island's
@@ -49,7 +50,8 @@ function weight(o,seen,read) {
 // dynamic ones, any keep(o) and any whose buffer is kept (render/keep.js).
 function discard() { this.array = null }
 const buffers = g => [...Object.values(g.attributes),...g.index ? [g.index] : []]
-export function shed(scene,keep = () => false) {
+// pads: their fields are padded first (render/pad.js).
+export function shed(scene,{keep = () => false,pads = false} = {}) {
   const meshes = []
   scene.traverse(o => { if (drawable(o)) meshes.push(o) })
   const free = o => {
@@ -66,13 +68,14 @@ export function shed(scene,keep = () => false) {
     for (const a of buffers(o.geometry)) ok.set(a,(ok.get(a) ?? true) && f)
   }
   let bytes = 0
-  const done = new Set()
+  const done = new Set(), steps = new Map()
   for (const o of meshes) {
     const g = o.geometry, list = buffers(g)
     if (!list.every(a => ok.get(a))) continue
     if (!g.boundingSphere) g.computeBoundingSphere()
     if (!g.boundingBox) g.computeBoundingBox()
-    for (const a of list) if (!done.has(a)) { done.add(a); bytes += a.array.byteLength; a.onUpload(discard) }
+    if (pads) pad(g,steps)
+    for (const a of buffers(g).map(bufferOf)) if (!done.has(a)) { done.add(a); bytes += a.array.byteLength; a.onUpload(discard) }
   }
   return bytes
 }

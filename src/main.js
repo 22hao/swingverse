@@ -18,7 +18,7 @@ import {perf} from './perf.js'
 import {firstView,atBottom,picked,probe} from './probe.js'
 import {figureShadows} from './player/shade.js'
 import {graphics,returns} from './graphics.js'
-import {vitals,refusal} from './vitals.js'
+import {vitals,refusal,family} from './vitals.js'
 import {leaderboard,ownBest} from './game/routes/board.js'
 import {savedBest} from './game/routes.js'
 import {closet} from './game/closet.js'
@@ -532,7 +532,10 @@ async function start(){
   }
   lived=true
   report?.opened(opened.tried)
-  const ctx=makeStage(opened.renderer,{sky,art,low,portions,quality})
+  // On an iPhone or iPad vertex fields are padded (render/pad.js). In the
+  // light capture build ?pads asks for it.
+  const pads=portions&&(proof?params.has('pads'):family(opened.renderer.getContext())==='apple')
+  const ctx=makeStage(opened.renderer,{sky,art,low,portions,pads,quality})
   // Where the load's time goes (vitals.js): what goes to the card while the
   // city is built counts as uploads.
   if(report){
