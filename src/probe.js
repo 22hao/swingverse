@@ -27,7 +27,7 @@ export const probe={
 // is short of graphics memory as it loads, and a page back from a loss has
 // just run out of it, so neither makes its targets anew for this.
 export const picked=({coarse,side,lost},chance=Math.random())=>
-  !lost&&!(coarse&&side>=600)&&chance<probe.pages
+  !lost&&(!coarse||side<600)&&chance<probe.pages
 
 // render() draws the view into the drawing buffer; resize(w, h) sets the
 // buffer; w, h: the buffer the page draws at. Returns {ms, fixed}: the frame

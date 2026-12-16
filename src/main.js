@@ -587,7 +587,7 @@ async function start(){
   // On some pages in Manhattan, how the first view's frame splits between work of a fixed
   // size and work that goes with pixels (probe.js), for the frame-rate tally.
   if(!proof&&mapName==='manhattan'&&picked({coarse:matchMedia('(pointer:coarse)').matches,
-    side:Math.min(screen.width,screen.height),lost:gfx.before})){
+    side:Math.min(window.screen.width,window.screen.height),lost:gfx.before})){
     // Half of them where Auto ends, then back to their own level and buffer
     // before anything is shown.
     const render=()=>game.render(0),gl=ctx.renderer.getContext(),size=(a,b)=>ctx.resize(a,b)

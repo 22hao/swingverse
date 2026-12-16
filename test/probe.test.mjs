@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {readFileSync} from 'node:fs'
 import {firstView,atBottom,probe,picked} from '../src/probe.js'
 
 // A page whose frame costs cpu ms in the render call, then fixed ms plus
@@ -62,7 +63,15 @@ test('a third of phones and desktops take the measure, never a tablet or a page 
   assert.equal(picked({coarse:false,side:800,lost:false},.34),false)
   assert.equal(picked({coarse:true,side:390,lost:false},.1),true)
   assert.equal(picked({coarse:true,side:820,lost:false},.1),false)
+  // A touch screen of unknown size counts as a tablet.
+  assert.equal(picked({coarse:true,side:NaN,lost:false},.1),false)
   assert.equal(picked({coarse:false,side:800,lost:true},.1),false)
+})
+
+test("the page asks the device's screen for its size, not the loading screen",()=>{
+  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
+  assert.match(main,/const screen=document/)
+  assert.doesNotMatch(main,/(?<!window\.)\bscreen\.(width|height)/)
 })
 
 test('half of the measured pages take it where Auto ends, and go back to their own level and buffer',()=>{
