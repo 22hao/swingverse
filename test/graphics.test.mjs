@@ -431,6 +431,25 @@ test('where nothing can be stored, a loss waits for the button',()=>{
   assert.equal(g.lost({playing:true}),false)
 })
 
+test('a page refused a context waits out what is left of the pause, however often it is opened',()=>{
+  const real=Date.now
+  let now=real(),b=browser()
+  Date.now=()=>now
+  try{
+    let g=open()
+    assert.equal(g.pause,returns.blocked,'No loss known')
+    g.lost({playing:true})
+    now+=7e3
+    g=next(b)
+    assert.equal(g.pause,returns.blocked-7e3)
+    now+=60e3
+    assert.equal(next(b).pause,returns.blocked-67e3,'Opened again')
+    assert.equal(g.pause,returns.blocked-67e3)
+    now+=60e3
+    assert.equal(next(b).pause,returns.blocked,'Over, and refused still: another loss than this tab\'s')
+  }finally{Date.now=real}
+})
+
 test('reloads of every kind share one count in a tab',()=>{
   const real=Date.now
   let now=real(),b=browser()
@@ -484,7 +503,14 @@ test('where Auto ends: its last level at that level\'s lowest scale, only where 
   assert.ok(desk.bottom(1920,1080).scale<1)
   // A phone ends at bare too, at its own floor; High and Low are not Auto's.
   browser({coarse:true,memory:4})
-  assert.equal(open().bottom(412,915).level,3)
+  const phone=open(),end=phone.bottom(412,915)
+  assert.equal(end.level,3)
+  // Whether a page draws as little as it may: both the level and the scale.
+  assert.equal(phone.lowest(412,915),false)
+  phone.quality.setLevel(end.level)
+  assert.equal(phone.lowest(412,915),false)
+  phone.quality.scale=end.scale
+  assert.equal(phone.lowest(412,915),true)
   browser()
   assert.equal(open('quality=high').bottom(1920,1080),null)
   browser()

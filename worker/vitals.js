@@ -18,8 +18,11 @@ const details={
   // more if its tab had lost one before; and
   // the pages opened right after a loss that drew the game again. On an
   // iPhone or iPad also the step of the load that failed, and the step after
-  // which the card first said it had no memory left.
-  loss:/^(?:open|build|draw|early|play) (?:manhattan|sunset) (?:hidden|back|seen|restored|again)$|^(?:manhattan|sunset) returned$|^at (?:made|sent (?:25|50|75|100)|baked|player|programs|drawn|turned|picture) (?:manhattan|sunset)(?: memory)?$/,
+  // which the card first said it had no memory left. On an Android phone or
+  // tablet in Manhattan also, for a loss in play: the seconds into play, what
+  // was last done on the card, the seconds since the page's last turn to draw
+  // and whether Auto was at its lowest.
+  loss:/^(?:open|build|draw|early|play) (?:manhattan|sunset) (?:hidden|back|seen|restored|again)$|^(?:manhattan|sunset) returned$|^at (?:made|sent (?:25|50|75|100)|baked|player|programs|drawn|turned|picture) (?:manhattan|sunset)(?: memory)?$|^in (?:0|5|10|20|30) (?:size|bake|tile|none) (?:0|0\.5|2) (?:bottom|above)$/,
   error:/^[\da-f]{8} [\x20-\x7e]{1,80}$/,
   // A page's average frame rate over its first half minute of play, by city.
   rate:/^(?:manhattan|sunset) (?:0|10|15|20|25|30|35|40|45|50|55)$/,

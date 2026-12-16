@@ -42,7 +42,7 @@ export const returns={window:10*60e3,load:1,play:2,
   // How long a page in sight waits for the context before it shows the button.
   wait:6e3,
   // Chrome gives a site no context for two minutes after its second loss.
-  // This long after the page learns of it, with a margin, it loads again.
+  // This long after it, with a margin, a page refused one loads again.
   blocked:125e3}
 
 // What this tab keeps: when its recent losses were (`at`) and its recent
@@ -144,6 +144,11 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
     })
   }
   function steady(){settled=true;clear()}
+  // The lowest scale of the last level open to this page, at w by h CSS pixels.
+  const floor=(w,h)=>{
+    const {lowest}=resolution(quality,w,h,devicePixelRatio)
+    return Math.max(lowest*.8,1-(1-lowest)*levels[quality.range[1]].floor)
+  }
 
   return {
     quality,low,recovering,step,
@@ -165,9 +170,10 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
     bottom(w,h){
       const [first,last]=quality.range
       if(quality.mode!=='auto'||first===last)return null
-      const {lowest}=resolution(quality,w,h,devicePixelRatio)
-      return {level:last,scale:Math.max(lowest*.8,1-(1-lowest)*levels[last].floor)}
+      return {level:last,scale:floor(w,h)}
     },
+    // Whether the page draws as little as it may by now, whatever the mode.
+    lowest(w,h){return quality.level===quality.range[1]&&quality.scale<=floor(w,h)+.01},
     // The first frame is up: the load counts as safe once it has run on for
     // guard.stable.
     ready(){
@@ -195,6 +201,14 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
     // Whether the page may still reload by itself: at most `most` times in
     // `window` in this tab, whatever for.
     get spare(){return losses(stored(session,lostKey),Date.now()).own.length<returns.most},
+    // How long a page refused a context waits before it loads again: until
+    // the pause that followed this tab's last loss is over. A page opened
+    // meanwhile makes the browser's pause no longer, so its own wait is only
+    // what is left. All of it where this tab knows of no loss that recent.
+    get pause(){
+      const left=(losses(stored(session,lostKey),Date.now()).at.at(-1)??0)+returns.blocked-Date.now()
+      return left>0?left:returns.blocked
+    },
     // Count one, just before it. Returns whether to go ahead: not past the
     // limit, nor where it cannot be counted.
     reload(){

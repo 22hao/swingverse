@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,earlies,steps,busies,views,fixeds,settled,phases,spans} from '../src/vitals.js'
+import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,earlies,steps,sinces,deeds,stills,busies,views,fixeds,settled,phases,spans} from '../src/vitals.js'
 import {vitals} from '../worker/vitals.js'
 
 const origin='https://example.com'
@@ -396,6 +396,52 @@ test('a lost context goes out again with what the page was doing and whether it 
     ['lost saved 2','loss draw sunset seen','loss draw sunset again','lost saved lost'])
   for(const packet of more)assert.equal((await vitals(post(packet),db,now,1)).status,204)
   for(const detail of ['play','play paris seen','frame manhattan seen','play manhattan','play manhattan seen 2','returned','sunset returned 2'])
+    assert.equal((await vitals(post(page([['loss',detail]])),db,now,1)).status,400,detail)
+})
+
+test('a loss in play in Manhattan on an Android phone says when, after what and how still the page was',async()=>{
+  const {db,rows}=memory()
+  const lose=async(run,{device='phone',city='manhattan',name='Adreno (TM) 619',seen='seen',bottom=false}={})=>{
+    const sent=[]
+    let clock=90e3
+    const report=tally({send:d=>sent.push(d),device,city,now:()=>clock,sight:()=>seen})
+    report.gpu({getExtension:()=>null,getParameter:()=>name,RENDERER:1})
+    for(const stage of ['page','scene','world'])report.stage(stage)
+    report.did('tile')
+    run(report,ms=>{clock+=ms})
+    report.lost(false,bottom)
+    report.lost(false,bottom)
+    await null
+    for(const packet of sent)assert.equal((await vitals(post(packet),db,now,1)).status,204)
+    const own=sent.filter(d=>d.events[0][1].startsWith('in '))
+    assert(own.every(d=>d.events.length===1),'In a request of its own')
+    return own.map(d=>d.events[0][1]).join()
+  }
+  // Milliseconds of steady turns in brackets, without a turn bare; '' is a turn.
+  const play=(...steps)=>(r,wait)=>{
+    r.stage('frame')
+    for(const s of steps)if(Array.isArray(s))for(let ms=0;ms<s[0];ms+=100){wait(100);r.turn()}
+    else typeof s==='number'?wait(s):s?r.did(s):r.turn()
+  }
+  // What was sent while loading is not done in play.
+  assert.equal(await lose(play()),'in 0 none 0 above')
+  assert.equal(await lose(play([6000],'tile','',30,'bake','',400)),'in 5 bake 0 above')
+  assert.equal(await lose(play([12e3],'size','',2100)),'in 10 size 2 above','It waited after the change')
+  assert.equal(await lose(play([25e3],'bake','',900,'',700),{bottom:true}),'in 20 bake 0.5 bottom')
+  assert.equal(await lose(play([40e3],'bake','',[1000],40),{device:'tablet',name:'Mali-G57'}),'in 30 none 0 above','Too long ago')
+  assert.equal(await lose(play([3000],'tea','')),'in 0 none 0 above')
+  // The wait was over and the page had turns again before it heard; or well before.
+  assert.equal(await lose(play([6000],'bake','',2300,'',30,'',20)),'in 5 bake 2 above')
+  assert.equal(await lose(play([6000],'bake','',2300,[600])),'in 5 none 0 above')
+  // Only there: not while loading, out of sight, in Sunset, on a desktop or on Apple's.
+  assert.equal(await lose(()=>{}),'')
+  for(const other of [{seen:'hidden'},{seen:'back'},{city:'sunset'},{device:'desktop'},{name:'Apple GPU'}])assert.equal(await lose(play(''),other),'')
+  assert.equal(rows().filter(r=>r.detail.startsWith('in ')).reduce((n,r)=>n+r.n,0),8)
+  // Every row there can be, few enough to read by hand.
+  const all=sinces.flatMap(a=>[...deeds,'none'].flatMap(b=>stills.flatMap(c=>['above','bottom'].map(d=>['in',a,b,c,d].join(' ')))))
+  assert.equal(all.length,120)
+  for(const detail of all)assert.equal((await vitals(post(page([['loss',detail]])),db,now,1)).status,204,detail)
+  for(const detail of ['in 5','in 5 tile 2','in 6 tile 2 above','in 5 tea 2 above','in 5 tile 1 above','in 5 tile 0x5 above','in 5 tile 2 low','in 5 tile 2 above manhattan'])
     assert.equal((await vitals(post(page([['loss',detail]])),db,now,1)).status,400,detail)
 })
 

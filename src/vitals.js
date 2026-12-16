@@ -95,6 +95,21 @@ export const settled=30,fresh=15
 // of at build. The two together stay comparable.
 export const steps=['made','sent 25','sent 50','sent 75','sent 100','baked','player','programs','drawn','turned','picture']
 
+// On an Android phone or tablet in Manhattan, once more for a loss in play
+// that the player saw, in one row:
+//   in 5 tile 2 bottom
+// the seconds since the first frame; the last thing done on the graphics card
+// out of the ordinary; the seconds since the page last had a turn to draw;
+// and whether Auto was at its lowest. Each number is its band's lower edge.
+//   size  the picture's buffers were made again at another size
+//   bake  a shadow map was drawn again
+//   tile  a tile of the city was on its way to the card
+//   none  none of them within `late` milliseconds before that last turn
+// A driver that gives up on one long piece of work leaves the page without a
+// turn for as long as it waited; a fault leaves it none to miss.
+export const sinces=['0','5','10','20','30'],deeds=['size','bake','tile'],stills=['0','0.5','2'],late=1000
+const androids=['adreno','mali','powervr','xclipse']
+
 // Thirty-two bits tell two messages apart in a tally. The text that follows
 // is cut to 80 printable characters, with every address reduced to a file
 // name and any query or fragment removed.
@@ -153,6 +168,9 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   // The step under way on a page that looks after each (null: it does not),
   // the one before and since when: word of a loss can come just after a look.
   let doing=null,done=null,begun=0,short=false
+  // The page's last turn to draw, the last long wait between two turns and
+  // when it ended, and the last thing done on the card in play.
+  let turned=0,gap=0,ended=-Infinity,deed='none',did=-Infinity
   const at=(step,more='')=>{if(cities.includes(city)&&allowed())send({version:1,device,gpu,events:[['loss','at '+step+' '+city+more]]})}
   // In a request of its own, so a Worker that does not know it refuses
   // nothing else.
@@ -211,15 +229,37 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
     // more if this tab had lost one `before` this page, so that one player
     // trying again and again can be told from many; and once more if the
     // page was one a later try had saved.
-    lost(before=false){
-      const playing=reached.has('frame')
+    // bottom: whether Auto was at its lowest.
+    lost(before=false,bottom=false){
+      const playing=reached.has('frame'),sighted=sight()
       add('lost',playing?'play':'load',true)
       if(where||!cities.includes(city))return
       where=playing?now()-drawn<settled*1000?'early':'play':gpu==='none'?'open':reached.has('world')?'draw':'build'
-      if(allowed())send({version:1,device,gpu,events:[['loss',where+' '+city+' '+sight()]]})
+      if(allowed())send({version:1,device,gpu,events:[['loss',where+' '+city+' '+sighted]]})
       if(before&&allowed())send({version:1,device,gpu,events:[['loss',where+' '+city+' again']]})
       if(saved)save('lost')
       if(doing&&!playing)at(done&&now()-begun<50?done:doing)
+      if(!playing||sighted!=='seen'||city!=='manhattan'||device==='desktop'||!androids.includes(gpu)||!allowed())return
+      // Word of a loss can come just after the turn that ended the wait for it.
+      const band=(edges,ms)=>edges.findLast(edge=>ms>=Number(edge)*1000)??'0',
+        turn=Math.max(turned,drawn),just=now()-ended<500,last=just?ended-gap:turn,still=Math.max(just?gap:0,now()-turn)
+      send({version:1,device,gpu,events:[['loss',['in',band(sinces,now()-drawn),did>drawn&&last-did<late?deed:'none',
+        band(stills,still),bottom?'bottom':'above'].join(' ')]]})
+    },
+    // The page has a turn to draw.
+    turn(){
+      const t=now(),wait=t-Math.max(turned,drawn)
+      if(wait>=500){
+        gap=wait
+        ended=t
+      }
+      turned=t
+    },
+    // One of deeds is about to be done.
+    did(name){
+      if(!deeds.includes(name))return
+      deed=name
+      did=now()
     },
     // On a page that looks for an error after each step: it looks now, and
     // what it hears is of the step under way, however short that was.

@@ -97,7 +97,7 @@ function gone(e){
   e?.preventDefault()
   if(lost)return
   lost=true
-  report?.lost(gfx.before)
+  report?.lost(gfx.before,gfx.lowest(canvas.clientWidth,canvas.clientHeight))
   // The scene's source data is released after upload, so it cannot be
   // restored in place. Reload, on the lighter tier.
   const ended=ending()
@@ -356,8 +356,9 @@ function realtime(ctx,game,wardrobe){
   const pace=gfx.pace(ctx.renderer,()=>{resize=true},()=>ctx.island?.pending>0)
 
   function fit(){
-    const {clientWidth:w,clientHeight:h}=canvas
+    const {clientWidth:w,clientHeight:h,width,height}=canvas
     ctx.resize(...pace.size(w,h))
+    if(canvas.width!==width||canvas.height!==height)report?.did('size')
     resize=refresh=false
   }
 
@@ -405,6 +406,7 @@ function realtime(ctx,game,wardrobe){
     const called=performance.now()
     requestAnimationFrame(paint)
     if(document.hidden)return
+    report?.turn()
     // The city's name shows in play and on the pause card, which draws no
     // frames, so it is asked here, before a paused frame returns.
     switcher.show(!ui.hide&&(!state.paused||ui.menu.card))
@@ -546,7 +548,13 @@ async function start(){
     const send=ctx.send
     ctx.send=meshes=>{
       const was=report.phase('uploads')
+      report.did('tile')
       try{send(meshes)}finally{report.phase(was)}
+    }
+    const {rebake}=ctx
+    ctx.rebake=part=>{
+      report.did('bake')
+      rebake(part)
     }
   }
   // There too, a loss in the load is counted under the step that failed
@@ -692,7 +700,7 @@ start().catch(error=>{
     // Chrome's two minutes after a second loss: this browser can play.
     if(refused==='blocked'){
       const again=gfx.spare
-      if(again)setTimeout(()=>inSight(anew),returns.blocked)
+      if(again)setTimeout(()=>inSight(anew),gfx.pause)
       return failed('The browser has paused the graphics for two minutes. '+
         (again?'The game starts again by itself.':'Try again after that.'),error)
     }
