@@ -42,7 +42,7 @@ let lost=false,again=false,refused='silent'
 let opening=false,lived=false,started=false,ending=()=>({})
 const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
 // In Manhattan a phone's High stays within the light tier's pixels and samples.
-const gfx=graphics(params,proof,{capPhoneHigh:island,city:mapName}),{low,quality}=gfx
+const gfx=graphics(params,proof,{capPhoneHigh:island,city:mapName}),{low,quality,portions}=gfx
 const report=proof?null:vitals()
 
 function progress(value){
@@ -517,7 +517,7 @@ async function start(){
   }
   lived=true
   report?.opened(opened.tried)
-  const ctx=makeStage(opened.renderer,{sky,art,low,quality})
+  const ctx=makeStage(opened.renderer,{sky,art,low,portions,quality})
   const w=canvas.clientWidth,h=canvas.clientHeight
   const factor=proof?1:gfx.nominal(w,h)
   ctx.resize(w*factor,h*factor)

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {inPortions} from './portions.js'
 
 // All maps share a basis. A point can lie hundreds of metres down a
 // ray from its caster. Selecting the map in light space keeps the fixed
@@ -176,7 +177,8 @@ function makeMap(ctx, name, nx, ny, type=T.UnsignedIntType) {
 // Keep references to the real transforms and GPU buffers. This scene never
 // updates them itself. In particular the small moving pass reuses the exact
 // skeleton and bind matrices without traversing the rest of the scene.
-function casters(root,material,staticOnly) {
+// after: what to call after each draw, if anything.
+function casters(root,material,staticOnly,after) {
   const pass=new T.Scene()
   pass.matrixWorldAutoUpdate=false
   root.traverseVisible(o=>{
@@ -202,6 +204,7 @@ function casters(root,material,staticOnly) {
       proxy=new T.Mesh(o.geometry,mat)
     }
     proxy.matrixWorld=o.matrixWorld
+    if (after) proxy.onAfterRender=after
     pass.add(proxy)
   })
   return pass
@@ -290,7 +293,7 @@ export function makeShadows(ctx) {
   function bake(part) {
     const sun=caster(u)
     scene.updateMatrixWorld()
-    const blocks=casters(scene,material,true)
+    const blocks=casters(scene,material,true,ctx.portions ? inPortions() : null)
     // A streamed world frames its own maps around the player.
     const own=ctx.shadowFrame?.()
     const bounds=own?.core??cityFrame(ctx)

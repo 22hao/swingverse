@@ -464,3 +464,13 @@ test('reloads of every kind share one count in a tab',()=>{
     assert.equal(open().reload(),false)
   }finally{Date.now=real}
 })
+
+test('only the light tier of a phone or tablet gets the city a piece at a time',()=>{
+  const none=new URLSearchParams()
+  browser({coarse:true})
+  assert.equal(graphics(none,null).portions,true)
+  for(const b of [{},{memory:4},{saved:{'swing-quality':'low'}}]){
+    browser(b)
+    assert.equal(graphics(none,null).portions,false,'A desktop: '+JSON.stringify(b))
+  }
+})

@@ -77,6 +77,9 @@ export function shed(scene,keep = () => false) {
   return bytes
 }
 
+// What a batch holds at most, in bytes and in meshes.
+export const BATCH = {bytes:12e6,count:200}
+
 // `each` hears the share of the batches sent, after each one. A batch's
 // pictures go up on their own. Its buffers, the index with them, go up as
 // a stand-in for each mesh is set up to draw: a set of no copies of the

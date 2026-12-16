@@ -29,6 +29,7 @@ import {sidewalk} from './world/sidewalk.js'
 import {pack} from './render/pack.js'
 import {palette} from './render/palette.js'
 import {release} from './render/release.js'
+import {BATCH,trickle} from './render/trickle.js'
 import {perf} from './perf.js'
 import {Group} from 'three'
 import {offscreen,warm,workshop} from './world/offload.js'
@@ -110,6 +111,12 @@ export async function city(ctx,progress){
   ctx.readbacks=null
   release(ctx)
   began=perf.span('readbacks and release',began)
+  // A phone or tablet takes the atlases and what is left of the buffers a
+  // batch a frame, not all in the shadow bake and the first picture.
+  if(ctx.portions){
+    await trickle(ctx,BATCH)
+    began=perf.span('send in batches',began)
+  }
   ctx.finish()
   perf.span('shadow bake',began)
   freeze(ctx)

@@ -22,7 +22,7 @@ import {kinds} from './dress/index.js'
 import {grounds} from './ground/index.js'
 import {facadeMaterials} from './facade/materials.js'
 import {pools} from './perf/pool.js'
-import {shed,trickle} from '../render/trickle.js'
+import {BATCH,shed,trickle} from '../render/trickle.js'
 import {release as letGo} from '../render/release.js'
 import {lodsOf,reachOf} from './perf/lods.js'
 import {chunk,CHUNK,SQUARE} from './perf/chunks.js'
@@ -102,8 +102,6 @@ export const ARRIVE_MS = 3, SEND_BYTES = {high:3e6,low:1.2e6}, URGENT = 120
 export const CLOSE_BELOW = 70, CLOSE_ABOVE = 150, CLOSE_EVERY = 1.5
 // The plan (which tiles and layers to ask for, show and let go) is made
 // again when the player has moved this far.
-// What a phone sends to the card in one frame while loading: bytes, meshes.
-const TRICKLE = {bytes:12e6,count:200}
 // On a phone, its workers start again this long apart once play has begun.
 const GROW_AFTER = 4000
 const REPLAN = 24
@@ -1452,7 +1450,7 @@ export async function island(ctx,progress) {
   if (low) letGo(ctx,scene,{meshes:false})
   // And the vertex arrays of what is only drawn (render/trickle.js).
   if (low) shed(scene)
-  if (low) await trickle(ctx,TRICKLE,f => step(.92+.08*f))
+  if (low) await trickle(ctx,BATCH,f => step(.92+.08*f))
   await progress?.(1)
   ctx.finish()
 }
