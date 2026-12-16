@@ -8,7 +8,7 @@ An open-world, third-person rope-swinging game in a painterly Brooklyn at dusk. 
 
 [![Swinging through the city](docs/preview.webp)](https://swingverse.app/)
 
-[Watch the 30-second trailer](https://x.com/earthtojake/status/2131870709098107222)
+[Watch the 30-second trailer](https://x.com/earthtojake/status/2131870709098107222) · [Join the Discord](https://discord.gg/WaTgK5aXce)
 
 ## Controls
 
@@ -45,7 +45,7 @@ Keyboard shortcuts:
 | P or Esc | Pause |
 | M | Music on or off (also the note beside Pause) |
 
-Sound and music are on from your first key or tap, and one **Sound** switch in the pause menu turns both off and on again; the note beside Pause, on every device, turns off the music alone. The browser remembers both. The city's name at the top right opens to the two cities, Manhattan and Sunset City, in play and in the pause menu alike: choosing the other loads it, ending a run under way, and the browser remembers it. The pause menu offers each setting only where it does something; on a keyboard or gamepad the controls themselves are on the strip shown at the start, a longer one on a wide desktop screen; a phone shows only its buttons. In the pause menu, use the D-pad to move, A to select and B to resume. On a gamepad, View restarts on the summit, as R does. **Character** in the pause menu chooses who plays (Rook, Tam, Nia or Kai, each in an outfit of their own), the outfit and the rope color; the rope is white until you pick another, and the browser remembers what you pick. A gamepad that can rumble gives a short pulse on a catch, a corner, a launch, a hard landing and each checkpoint; **Vibration** in the pause menu, the same switch as on a phone, turns it off.
+Sound and music are on from your first key or tap, and one **Sound** switch in the pause menu turns both off and on again; the note beside Pause, on every device, turns off the music alone. The browser remembers both. Discord, Music and Pause end the row of pills at the top right, and the Discord mark opens the game's [Discord server](https://discord.gg/WaTgK5aXce) in a new tab. The city's name at the top right opens to the two cities, Manhattan and Sunset City, in play and in the pause menu alike: choosing the other loads it, ending a run under way, and the browser remembers it. The pause menu offers each setting only where it does something; on a keyboard or gamepad the controls themselves are on the strip shown at the start, a longer one on a wide desktop screen; a phone shows only its buttons. In the pause menu, use the D-pad to move, A to select and B to resume. On a gamepad, View restarts on the summit, as R does. **Character** in the pause menu chooses who plays (Rook, Tam, Nia or Kai, each in an outfit of their own), the outfit and the rope color; the rope is white until you pick another, and the browser remembers what you pick. A gamepad that can rumble gives a short pulse on a catch, a corner, a launch, a hard landing and each checkpoint; **Vibration** in the pause menu, the same switch as on a phone, turns it off.
 
 ### The race
 

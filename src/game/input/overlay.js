@@ -33,6 +33,8 @@ function markup(options) {
         ${touch('jump','Jump')}${touch('dive','Dive')}${touch('grip','Hold and drag to swing')}
       </div>
       <div class="corner">
+        <a class="discord" href="https://discord.gg/WaTgK5aXce" target="_blank" rel="noopener"
+           aria-label="Discord" title="Discord">${ring}${icon('discord')}</a>
         <button class="music" type="button" data-do="toggleMusic" aria-label="Music" title="Music (M)"
                 aria-keyshortcuts="M" aria-pressed="true">${ring}${icon('music')}</button>
         <button class="pause" type="button" data-do="togglePause" aria-label="Pause" title="Pause (Esc)"
@@ -199,8 +201,11 @@ export function overlay(on, state, invoke, canPulse=false) {
       if (e.target.closest('.actions .entry')) return openPanel()
       const hit = e.target.closest('[data-do]'), action = hit?.dataset.do
       if (action) invoke(action,e)
-      // The focus leaves the Music button, so Space jumps again.
+      // The focus leaves the Music button, so Space jumps again, and the
+      // Discord link, so Enter cannot open it again unseen.
       if (hit === music && e.detail) music.blur()
+      const link = e.target.closest('.corner .discord')
+      if (link && e.detail) link.blur()
     }
   })
   on(menu,'cancel',e=>{

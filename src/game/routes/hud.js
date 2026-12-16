@@ -5,6 +5,7 @@ import { Vector3 } from 'three'
 const style = `
 .ink-route {
   --left:env(safe-area-inset-left,0px);
+  --right:env(safe-area-inset-right,0px);
   --top:env(safe-area-inset-top,0px);
   --paper:#ffedcf;
   --light:#ffbd75;
@@ -24,6 +25,7 @@ const style = `
   top:calc(var(--top) + clamp(12px, 2.4vh, 28px));
   left:calc(var(--left) + clamp(12px, 2vw, 36px));
   white-space:nowrap;
+  transform-origin:top left;
 }
 .ink-route {--map:clamp(84px,11vw,124px)}
 .ink-route .map {
@@ -36,6 +38,38 @@ const style = `
   filter:drop-shadow(0 3px 0 #161328a0);
 }
 .ink-route.mapped .watch {left:calc(var(--left) + clamp(12px, 2vw, 36px) + var(--map) + 10px)}
+/* Out of a frame the clock is at the right, under the top row (live.js),
+   its notes under it and the split to its left. */
+body:not(:has(>#open-full)) .ink-route :is(.watch,.watch.watch) {
+  top:calc(var(--top) + 60px);
+  left:auto;
+  right:calc(var(--right) + 14px);
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  transform-origin:top right;
+}
+body:not(:has(>#open-full)) .ink-route .split {left:auto;right:158px}
+body:not(:has(>#open-full)) .ink-route .note {margin:-3px 5px 0 0}
+/* A phone on its side has the action buttons down its right edge: the clock
+   stays by the map, top left, as in a frame. */
+@media(max-height:480px) and (min-aspect-ratio:3/2){
+  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route :is(.watch,.watch.watch) {
+    top:calc(var(--top) + clamp(12px, 2.4vh, 28px));
+    right:auto;
+    left:calc(var(--left) + clamp(12px, 2vw, 36px));
+    align-items:flex-start;
+    transform-origin:top left;
+  }
+  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route.mapped :is(.watch,.watch.watch) {left:calc(var(--left) + clamp(12px, 2vw, 36px) + var(--map) + 10px)}
+  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route .split {right:auto;left:158px}
+  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route .note {margin:-3px 0 0 5px}
+}
+/* A narrow screen wraps the course list under the row: the clock goes
+   under it. */
+@media (max-width:599px) and (min-height:481px),(max-width:599px) and (max-aspect-ratio:1499/1000) {
+  body:not(:has(>#open-full)) .ink-route :is(.watch,.watch.watch) {top:calc(var(--top) + 100px)}
+}
 .ink-route .face {
   width:164px;
   box-sizing:border-box;
@@ -160,6 +194,13 @@ body:has(.ink-controls dialog[open]) .ink-route :is(.hint,.tip) {visibility:hidd
   --t:87px;
 }
 .ink-route .tip.by-watch {--t:142px}
+body:not(:has(>#open-full)) .ink-route .tip.by-clock {--t:192px}
+@media (max-width:599px) and (min-height:481px),(max-width:599px) and (max-aspect-ratio:1499/1000) {
+  body:not(:has(>#open-full)) .ink-route .tip.by-clock {--t:232px}
+}
+@media(max-height:480px) and (min-aspect-ratio:3/2){
+  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route .tip.by-clock {--t:87px}
+}
 @media(max-aspect-ratio:1/1),(max-width:500px) {
   .ink-route .tip.thumbs {--l:29px;--r:29px;--b:calc(var(--base) + 276px)}
 }
@@ -185,11 +226,11 @@ body:has(.ink-controls dialog[open]) .ink-route :is(.hint,.tip) {visibility:hidd
   clip-path:polygon(0 8%,100% 0,96% 91%,3% 100%);
 }
 @media(max-height:480px),(max-width:450px){
-  .ink-route .watch {transform-origin:top left;transform:scale(.9)}
+  .ink-route .watch {transform:scale(.9)}
   .ink-route .hint {font-size:18px}
 }
-/* A phone held upright: the card goes below the top row, the map, the
-   pause button and the city and count under it (live.js). */
+/* A phone held upright: the card goes below the top row (live.js), the
+   course list and the clock under it. */
 @media(max-aspect-ratio:3/4){
   .ink-route .hint {top:calc(var(--top) + max(20vh,168px))}
 }
@@ -200,9 +241,14 @@ body:has(.ink-controls dialog[open]) .ink-route :is(.hint,.tip) {visibility:hidd
 }
 @media(max-width:720px) {
   body:has(.ink-route:not([hidden])) .ink-controls.touch :is(.cue,output) {
-    top:calc(150px + var(--top));
+    top:calc(160px + var(--top));
     left:50%;
   }
+}
+/* Narrower, the course list is under the row, and in a race the clock. */
+@media (max-width:599px) and (min-height:481px),(max-width:599px) and (max-aspect-ratio:1499/1000) {
+  body:not(:has(>#open-full)) .ink-controls.touch :is(.cue,output) {top:calc(104px + var(--top))}
+  body:not(:has(>#open-full)):has(.ink-route:not([hidden])) .ink-controls.touch :is(.cue,output) {top:calc(200px + var(--top))}
 }
 `
 
@@ -361,6 +407,7 @@ export function hud(blocks,water,north) {
     controls ??= document.querySelector('.ink-controls')
     tip.classList.toggle('thumbs',!!controls?.classList.contains('touch'))
     tip.classList.toggle('by-watch',px*innerWidth<246)
+    tip.classList.toggle('by-clock',px*innerWidth>innerWidth-246)
     tip.classList.toggle('past',inView)
     tip.classList.toggle('ready',ready && inView)
     arrow.style.display=inView?'none':''
