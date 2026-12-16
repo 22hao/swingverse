@@ -124,7 +124,7 @@ const CELL = 32
 // The named downtown towers keep clear air against the sun (look/keep.js).
 const air = keepAir([
   'mix(100.,190.,deckB)','rgb = mix(rgb,flatB,mix(.9,.6,lateB)*','float depthB=distanceB*','float burnB = mist.x*sunsetB',
-  'return mix(washedB,emberB,'
+  'return burntB;'
 ].reduce((text,part) => {
   if (!text.includes(part)) throw new Error('The air changed: '+part)
   return text
@@ -136,7 +136,7 @@ const air = keepAir([
   .replace('float burnB = mist.x*sunsetB','float burnB = .3*mist.x*sunsetB')
   // Past half a kilometre the blocks keep deep, saturated bodies, as the
   // far skyline does, instead of fading to pastel.
-  .replace('return mix(washedB,emberB,','vec3 outB = mix(washedB,emberB,')
+  .replace('return burntB;','vec3 outB = burntB;')
   .replace(/\n}\n?$/,`
   float deepB = smoothstep(500.,1500.,reachB)*(1.-night);
   float greyB = dot(outB,vec3(.3,.55,.15));
