@@ -27,7 +27,7 @@ import {webs,swatch} from './game/fiber/webs.js'
 import {racePanel} from './game/routes/panel.js'
 import {island,remember,linkedMap,mapName} from './map.js'
 import {splitMode} from './island/perf/runs.js'
-import {earlyMode} from './island/perf/early.js'
+import {earlyMode,androidPhone} from './island/perf/early.js'
 import {livePill,citySwitch,hold} from './game/live.js'
 
 let canvas=document.getElementById('scene')
@@ -49,9 +49,10 @@ const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
 const gfx=graphics(params,proof,{capPhoneHigh:island,city:mapName}),{low,quality,portions}=gfx
 const report=proof?null:vitals()
 // Whether the island starts its workers with the page (island/perf/early.js):
-// chosen once, here, before they could be; half of pages each way,
-// counted.
-const early=island?earlyMode(params.get('early'),matchMedia('(pointer:coarse)').matches,proof):null
+// chosen once, here, before they could be: always on an Android phone, else
+// half of pages each way, counted.
+const early=island?earlyMode(params.get('early'),androidPhone({agent:navigator.userAgent,
+  coarse:matchMedia('(pointer:coarse)').matches,width:window.screen.width,height:window.screen.height}),proof):null
 if(early?.drawn)report?.early(early.on?'on':'off')
 // Each city's builder is a module of its own, and a page loads only its
 // city's, asked for as the page starts: it arrives beside the scene. Started
