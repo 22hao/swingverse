@@ -1491,7 +1491,11 @@ export async function island(ctx,progress) {
   if (low) letGo(ctx,scene,{meshes:false})
   // And the vertex arrays of what is only drawn (render/trickle.js).
   if (low) shed(scene)
-  if (low) await trickle(ctx,BATCH,f => step(.92+.08*f))
+  if (low) {
+    const was = ctx.phase?.('uploads')
+    await trickle(ctx,BATCH,f => step(.92+.08*f))
+    ctx.phase?.(was)
+  }
   await progress?.(1)
   ctx.finish()
 }

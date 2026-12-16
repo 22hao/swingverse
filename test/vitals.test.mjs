@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,earlies,busies,views,fixeds,settled} from '../src/vitals.js'
+import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,earlies,busies,views,fixeds,settled,phases,spans} from '../src/vitals.js'
 import {vitals} from '../worker/vitals.js'
 
 const origin='https://example.com'
@@ -85,7 +85,8 @@ test('a page left while loading sends what it reached',async()=>{
 
 test('the frame rate of play goes out once, on its own, after half a minute',async()=>{
   const sent=[]
-  const report=tally({send:d=>sent.push(d),device:'desktop',city:'manhattan',now:()=>4000})
+  // Where the load's time went is tested on its own below.
+  const report=tally({send:d=>{if(d.events[0][0]!=='took')sent.push(d)},device:'desktop',city:'manhattan',now:()=>4000})
   report.gpu({getExtension:()=>null,getParameter:()=>'Intel(R) Iris(R) Xe Graphics'})
   report.stage('page')
   report.stage('frame')
@@ -398,18 +399,20 @@ test('a lost context goes out again with what the page was doing and whether it 
     assert.equal((await vitals(post(page([['loss',detail]])),db,now,1)).status,400,detail)
 })
 
-test('in Manhattan, the early arm a page drew is counted as chosen, at world and at the first frame with its time',async()=>{
+test('in Manhattan, the early arm a page drew is counted as drawn, as chosen, at world and at the first frame with its time',async()=>{
   const {db,rows}=memory()
   for(const [city,how] of [['manhattan','on'],['manhattan','off'],['manhattan','sideways'],['manhattan',null],['sunset','on']]){
     const sent=[]
     let clock=0
     const report=tally({send:d=>sent.push(d),device:'phone',city,now:()=>clock})
-    // Chosen before the page has a GPU: counted once it is known, under it.
+    // Drawn before the page has a GPU: counted as drawn at once, with no
+    // GPU family, and as chosen once it is known, under it.
     report.early(how)
     // Drawn once: a second draw changes nothing.
     if(earlies.includes(how))report.early(how==='on'?'off':'on')
-    assert.deepEqual(sent,[],'nothing before the GPU family is known')
-    report.gpu(null)
+    const counted=earlies.includes(how)&&city==='manhattan'
+    assert.deepEqual(sent.map(d=>[d.gpu,d.events]),counted?[['none',[['early',how+' drawn']]]]:[],'only the draw before the GPU family is known')
+    report.gpu({getExtension:()=>null,getParameter:()=>'Mali-G57'})
     report.stage('page')
     report.stage('scene')
     report.stage('world')
@@ -418,14 +421,14 @@ test('in Manhattan, the early arm a page drew is counted as chosen, at world and
     report.stage('frame')
     report.flush()
     const early=sent.filter(d=>d.events.some(e=>e[0]==='early'))
-    const drawn=earlies.includes(how)&&city==='manhattan'
-    assert.deepEqual(early.map(d=>d.events),drawn?[[['early',how+' chosen']],[['early',how+' world']],[['early',how+' frame 40']]]:[],city+' '+how)
+    assert.deepEqual(early.map(d=>d.events),counted?[[['early',how+' drawn']],[['early',how+' chosen']],[['early',how+' world']],[['early',how+' frame 40']]]:[],city+' '+how)
+    if(counted)assert.ok(early.slice(1).every(d=>d.gpu!=='none'),'the later counts under the GPU family')
     // Each in a request of its own, beside the stages.
     for(const d of sent)assert.equal((await vitals(post(d),db,now,1)).status,204)
   }
   assert.deepEqual(rows().filter(r=>r.kind==='early').map(r=>[r.device,r.gpu,r.detail,r.n]),
-    [['phone','none','off chosen',1],['phone','none','off frame 40',1],['phone','none','off world',1],
-      ['phone','none','on chosen',1],['phone','none','on frame 40',1],['phone','none','on world',1]])
+    [['phone','mali','off chosen',1],['phone','none','off drawn',1],['phone','mali','off frame 40',1],['phone','mali','off world',1],
+      ['phone','mali','on chosen',1],['phone','none','on drawn',1],['phone','mali','on frame 40',1],['phone','mali','on world',1]])
   // Nothing in them tells one page from another.
   for(const r of rows())assert.deepEqual(Object.keys(r),['day','device','gpu','kind','detail','n'])
 })
@@ -435,11 +438,85 @@ test('an early arm drawn after the GPU family is known is counted at once',()=>{
   const report=tally({send:d=>sent.push(d),device:'tablet',city:'manhattan'})
   report.gpu(null)
   report.early('off')
-  assert.deepEqual(sent.map(d=>d.events),[[['early','off chosen']]])
+  assert.deepEqual(sent.map(d=>d.events),[[['early','off drawn']],[['early','off chosen']]])
   const quiet=[]
   const blocked=tally({send:d=>quiet.push(d),device:'tablet',city:'manhattan',allowed:()=>false})
   blocked.gpu(null)
   blocked.early('on')
   blocked.stage('world')
   assert.deepEqual(quiet,[])
+})
+
+test('at the first frame, where the load\'s time went goes out once, a phase an event, in seconds',async()=>{
+  const {db,rows}=memory()
+  const sent=[]
+  // The page's own script took 1.5 s before the tally began.
+  let clock=1500
+  const report=tally({send:d=>sent.push(d),device:'desktop',city:'manhattan',now:()=>clock})
+  report.gpu({getExtension:()=>null,getParameter:()=>'Intel(R) UHD Graphics'})
+  clock=4000;report.phase('city')
+  // Uploads inside the build, and back to it; a wait for the scene's download.
+  clock=10000;assert.equal(report.phase('uploads'),'city')
+  clock=12500;report.phase('city')
+  clock=30000;const was=report.phase('download')
+  clock=33000;report.phase(was)
+  clock=40000;report.phase('download')
+  report.phase('nowhere')
+  clock=41000;report.phase('rest')
+  clock=43000;report.phase('draws')
+  clock=52000;report.stage('frame')
+  // After the first frame nothing moves the phases or sends them again.
+  clock=60000;report.phase('rest');report.stage('frame');report.hid()
+  const took=sent.filter(d=>d.events.some(e=>e[0]==='took'))
+  assert.equal(took.length,1)
+  // download 1.5 + 3 + 1 s, stage 2.5, city 6 + 17.5 + 7, uploads 2.5, rest 2, draws 9.
+  assert.deepEqual(took[0].events,[['took','manhattan 80 download 5'],['took','manhattan 80 stage 2'],['took','manhattan 80 city 15'],
+    ['took','manhattan 80 uploads 2'],['took','manhattan 80 draws 5'],['took','manhattan 80 rest 2']])
+  assert.equal(took[0].gpu,'intel')
+  assert.ok(!sent.some(d=>d.events.some(e=>e[0]==='wait')))
+  for(const d of sent)assert.equal((await vitals(post(d),db,now,1)).status,204)
+  assert.equal(rows().filter(r=>r.kind==='took').length,6)
+  for(const r of rows())assert.deepEqual(Object.keys(r),['day','device','gpu','kind','detail','n'])
+})
+
+test('a page hidden while loading counts where it was and how long it had waited, and its time only as hidden',async()=>{
+  const {db,rows}=memory()
+  const sent=[]
+  let clock=900
+  const report=tally({send:d=>sent.push(d),device:'phone',city:'sunset',now:()=>clock})
+  clock=3000;report.phase('city')
+  clock=26000;report.hid()
+  // Once only, however often it is hidden.
+  clock=27000;report.hid()
+  assert.deepEqual(sent.map(d=>d.events),[[['wait','sunset city 40']]])
+  clock=50000;report.stage('frame')
+  assert.deepEqual(sent.filter(d=>d.events.some(e=>e[0]==='took')).map(d=>d.events),[[['took','sunset 80 hidden']]])
+  for(const d of sent)assert.equal((await vitals(post(d),db,now,1)).status,204)
+  assert.deepEqual(rows().filter(r=>['took','wait'].includes(r.kind)).map(r=>[r.kind,r.detail,r.n]),
+    [['took','sunset 80 hidden',1],['wait','sunset city 40',1]])
+  // Not where it is not allowed, and only for the cities.
+  const quiet=[]
+  const blocked=tally({send:d=>quiet.push(d),city:'manhattan',allowed:()=>false})
+  blocked.hid();blocked.stage('frame')
+  const elsewhere=tally({send:d=>quiet.push(d),city:'paris'})
+  elsewhere.hid();elsewhere.stage('frame')
+  assert.ok(!quiet.some(d=>d.events.some(e=>['took','wait'].includes(e[0]))))
+})
+
+test('the worker takes every phase and band, and nothing else, for took and wait',async()=>{
+  const {db}=memory()
+  const good=[]
+  for(const city of cities)for(const total of times){
+    good.push(['took',city+' '+total+' hidden'])
+    for(const p of phases){
+      for(const s of spans)good.push(['took',city+' '+total+' '+p+' '+s])
+      good.push(['wait',city+' '+p+' '+total])
+    }
+  }
+  // Few enough rows a day for a device and family.
+  assert.ok(good.length<500,String(good.length))
+  for(const e of good)assert.equal((await vitals(post(page([e])),db,now,1)).status,204,e.join(' '))
+  for(const detail of [['took','manhattan 80 city 3'],['took','paris 80 city 5'],['took','manhattan 7 city 5'],['took','manhattan 80 scene 5'],
+    ['took','manhattan 80'],['took','manhattan 80 hidden city'],['wait','manhattan city'],['wait','manhattan frame 40'],['wait','sunset city 40 hidden']])
+    assert.equal((await vitals(post(page([detail])),db,now,1)).status,400,detail.join(' '))
 })

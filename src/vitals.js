@@ -19,10 +19,12 @@ export const starts=['kept','lower','top']
 // random.
 export const splits=['view','reach']
 // Whether Manhattan started its workers with the page (island/perf/early.js),
-// where chosen at random: counted as chosen (sent once the GPU family is
-// known, with the page stage, so that all three counts share it), again at
-// world (the city built) and again at the first frame, with its load-time
-// bucket.
+// where chosen at random: counted as drawn the moment it is chosen, before
+// any module or graphics context (its GPU family 'none'), so that a page
+// lost before its context opens is counted too; as chosen (sent once the
+// GPU family is known, with the page stage, so that the next counts share
+// it), again at world (the city built) and again at the first frame, with
+// its load-time bucket.
 export const earlies=['on','off']
 // The main thread's own milliseconds per drawn frame of that half minute,
 // from the start of the game's frame callback to its end, in bands named
@@ -35,6 +37,22 @@ export const busies=['0','5','10','20','30','45']
 // fixed share was not measured.
 export const views=['0','8','16','32','64','128']
 export const fixeds=['0','20','40','60','80']
+// Where a load's time went, sent once at its first frame (kind `took`):
+//   download  the page's own script, and waiting for the scene's download
+//   stage     the graphics context, the stage and its materials
+//   city      the city's build (its module's download with it)
+//   uploads   sending the city to the graphics card while it is built
+//   draws     the hidden first draws: programs compiled and linked, and
+//             what is still to go to the card
+//   rest      the rest: the player, the outfit, the menus
+// Each in seconds, in bands named by their lower edge, with the city and
+// the load's own time band, one event a phase, in one request. A page that
+// was hidden for part of its load sends only that (`hidden`): a tab in the
+// background loads slowly for its own reasons. A page hidden or closed
+// before its first frame counts where it was and how long it had waited
+// (kind `wait`), once.
+export const phases=['download','stage','city','uploads','draws','rest']
+export const spans=['0','2','5','15','40']
 
 export function family(gl){
   if(!gl)return 'none'
@@ -96,6 +114,11 @@ export function refusal(reason){
 export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>performance.now(),
   sight=()=>'seen'}){
   const reached=new Set(),seen=new Set()
+  // The phase the load is in, since when, and the time each has taken; the
+  // time before this tally, the page's own script, is download.
+  let phase='stage',since=now(),hidden=false,waited=false
+  const spent=Object.fromEntries(phases.map(p=>[p,0]))
+  spent.download=since
   const urgent=new Set(['frame','input','failed'])
   let gpu='none',queue=[],pending=false
   // Drawn frames of play and the seconds they took, until the rate is sent.
@@ -103,7 +126,7 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   // The early arm this page drew, if it drew one, and whether the GPU
   // family is known.
   let arm=null,known=false
-  const early=detail=>{if(arm&&allowed())send({version:1,device,gpu,events:[['early',arm+' '+detail]]})}
+  const early=(detail,family=gpu)=>{if(arm&&allowed())send({version:1,device,gpu:family,events:[['early',arm+' '+detail]]})}
   // Whether this page's first graphics context was lost as it was made, and
   // a later try gave it one.
   let saved=false
@@ -144,6 +167,9 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
         const seconds=drawn/1000
         const band=times.find(limit=>seconds<Number(limit))??'more'
         add('time',band,true)
+        spent[phase]+=drawn-since
+        if(cities.includes(city)&&allowed())send({version:1,device,gpu,events:hidden?[['took',city+' '+band+' hidden']]:
+          phases.map(p=>['took',city+' '+band+' '+p+' '+spans.findLast(edge=>spent[p]/1000>=Number(edge))])})
         early('frame '+band)
         if(saved)save('drawn')
         if(after&&cities.includes(city)&&allowed())send({version:1,device,gpu,events:[['loss',city+' returned']]})
@@ -175,6 +201,27 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
     // This page was opened right after a loss, by itself or by the button:
     // it counts at its first frame, as a player back in the game.
     returned(){after=true},
+    // The load moves on to a phase (one of phases); returns the one it
+    // leaves, to come back to.
+    phase(name){
+      const was=phase
+      if(!phases.includes(name)||reached.has('frame')||name===phase)return was
+      const t=now()
+      spent[phase]+=t-since
+      phase=name
+      since=t
+      return was
+    },
+    // The page is hidden, or was before this tally began: while loading,
+    // counted once with where it was and how long it had waited.
+    hid(){
+      if(reached.has('frame'))return
+      hidden=true
+      if(waited||!cities.includes(city))return
+      waited=true
+      const band=times.find(limit=>now()/1000<Number(limit))??'more'
+      if(allowed())send({version:1,device,gpu,events:[['wait',city+' '+phase+' '+band]]})
+    },
     // The browser gave the lost context back.
     restored(){
       if(where&&allowed())send({version:1,device,gpu,events:[['loss',where+' '+city+' restored']]})
@@ -186,11 +233,12 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
     // rate the same way.
     split(how){if(splits.includes(how)&&city==='manhattan')split=how},
     // Which early arm this page drew (on or off), in Manhattan: counted as
-    // chosen once the GPU family is known, each count in a request of its
-    // own for the same reason.
+    // drawn at once, with no GPU family, and as chosen once the family is
+    // known, each count in a request of its own for the same reason.
     early(how){
       if(arm||!earlies.includes(how)||city!=='manhattan')return
       arm=how
+      early('drawn','none')
       if(known)early('chosen')
     },
     // {ms, fixed} from probe.js, or null; at: 'bottom' where it was taken
@@ -252,10 +300,14 @@ export function vitals(){
   })
   addEventListener('error',e=>report.error(e.error??e.message))
   addEventListener('unhandledrejection',e=>report.error(e.reason))
-  addEventListener('pagehide',report.flush)
+  addEventListener('pagehide',()=>{report.hid();report.flush()})
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden)report.flush()
+    if(document.hidden){report.hid();report.flush()}
     else shown=performance.now()
   })
+  // Hidden before this script ran: opened in a background tab, or put there.
+  let before=[]
+  try{before=performance.getEntriesByType('visibility-state')}catch{/* Not every browser keeps them. */}
+  if(document.visibilityState!=='visible'||before.some(e=>e.name==='hidden'))report.hid()
   return report
 }

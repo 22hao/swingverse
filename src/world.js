@@ -114,7 +114,9 @@ export async function city(ctx,progress){
   // A phone or tablet takes the atlases and what is left of the buffers a
   // batch a frame, not all in the shadow bake and the first picture.
   if(ctx.portions){
+    const was=ctx.phase?.('uploads')
     await trickle(ctx,BATCH)
+    ctx.phase?.(was)
     began=perf.span('send in batches',began)
   }
   ctx.finish()

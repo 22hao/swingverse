@@ -533,6 +533,16 @@ async function start(){
   lived=true
   report?.opened(opened.tried)
   const ctx=makeStage(opened.renderer,{sky,art,low,portions,quality})
+  // Where the load's time goes (vitals.js): what goes to the card while the
+  // city is built counts as uploads.
+  if(report){
+    ctx.phase=name=>report.phase(name)
+    const send=ctx.send
+    ctx.send=meshes=>{
+      const was=report.phase('uploads')
+      try{send(meshes)}finally{report.phase(was)}
+    }
+  }
   // How the island draws its squares; half of pages each way, counted.
   const split=splitMode(params.get('split'),!!opened.renderer.getContext().getExtension('WEBGL_multi_draw'),proof?0:Math.random(),
     matchMedia('(pointer:coarse)').matches)
@@ -546,17 +556,24 @@ async function start(){
   mark=perf.span('stage',mark)
   await checkpoint()
   ctx.early=!!early?.on
+  report?.phase('city')
   const build=await builder
   await build(ctx,async n=>{
     built=.06+n*.60
     progress(built+downloaded)
     // The last checkpoint precedes source release and the shadow bake.
-    if(n===1)await loading
+    if(n===1){
+      const was=report?.phase('download')
+      await loading
+      report?.phase(was)
+    }
     await checkpoint()
   })
   mark=perf.span('city',mark)
   report?.stage('world')
+  report?.phase('download')
   const {asset}=await loading
+  report?.phase('rest')
   progress(.87);await later()
   mark=perf.now()
   const first=await joining
@@ -567,6 +584,7 @@ async function start(){
   game.web(wardrobe.web)
   ctx.shapes.length=0
   if(!proof)game.summit()
+  report?.phase('draws')
   ctx.prime()
   release(ctx,game.actor.root)
   mark=perf.span('player',mark)
