@@ -525,15 +525,24 @@ export async function island(ctx,progress) {
   // hide and let go. spans: where each tile's blocks lie in the two
   // indices (farCity.js); given, the indices are kept to be written again
   // as near tiles come and go (uncover).
+  // Each square of a far mesh as a ground of its own, where several runs
+  // can be drawn at once; without, the far tier is drawn whole.
+  const alone = c => runs.multi ? Array.from({length:c.length/SQUARE},(_,k) =>
+    ({sphere:Array.from(c.subarray(k*SQUARE+2,k*SQUARE+6)),members:[k]})) : null
   const farMesh = (r,name,spans = null) => {
     const m = mesh(r.walls ?? r.decks,r.walls ? material.farWalls : material.farDecks,name,false)
     if (!m) return null
     const parts = [{mesh:m,geometry:m.geometry,at:r.walls ? 1 : 3}]
+    // The boxes come sorted by square, and draw only those in view: each
+    // square its own ground, so the page that draws by reach does too.
+    const squares = r.walls ? r.wallCells : r.deckCells
+    if (squares) runs.attach(m,squares,null,alone(squares))
     if (r.walls && r.decks) {
       const d = new T.Mesh(r.decks,material.farDecks)
       d.name = name+' roofs'
       d.matrixAutoUpdate = d.matrixWorldAutoUpdate = false
       d.userData.dynamic = false
+      if (r.deckCells) runs.attach(d,r.deckCells,null,alone(r.deckCells))
       m.add(d)
       parts.push({mesh:d,geometry:r.decks,at:3})
     }

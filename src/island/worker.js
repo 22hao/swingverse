@@ -8,6 +8,7 @@ import {buildTile,buildBase} from './build.js'
 import {wallFeet} from './far.js'
 import {buildFarCity} from './farCity.js'
 import {farSolids} from './perf/solid.js'
+import {cells,FAR} from './perf/chunks.js'
 import {heightAt} from './scale.js'
 import {dressers} from './dress/index.js'
 import {landmarks} from './landmarks/index.js'
@@ -94,7 +95,12 @@ self.onmessage = async ({data}) => {
       if (data.towers) send(id,{towers:towers(far)},{part:true})
       // Walls no eye can reach are left out: found once for the island.
       feet ??= wallFeet(far,suppressor())
-      for (const region of data.regions) send(id,{region,...buildFarCity(far,data.grid,data.bands,region,feet,!!data.simple)},{part:true})
+      for (const region of data.regions) {
+        const r = buildFarCity(far,data.grid,data.bands,region,feet,!!data.simple)
+        // The boxes' indices, which are never written again, in squares.
+        if (data.simple) Object.assign(r,squared(r))
+        send(id,{region,...r},{part:true})
+      }
       self.postMessage({id,done:true,ms:performance.now()-began})
     } else if (kind === 'solid') {
       // A tile that could not be built: the far tier's boxes for its buildings.
@@ -115,5 +121,14 @@ self.onmessage = async ({data}) => {
   } catch (error) {
     self.postMessage({id,error:String(error?.stack || error)})
   }
+}
+// The far tier's walls and roofs sorted by square, each its own run
+// (perf/runs.js): wallCells and deckCells, or nothing where one would not pay.
+function squared({walls,decks}) {
+  const out = {}
+  const w = walls && cells(walls,FAR), d = decks && cells(decks,FAR)
+  if (w) out.wallCells = w
+  if (d) out.deckCells = d
+  return out
 }
 self.postMessage({ready:true})

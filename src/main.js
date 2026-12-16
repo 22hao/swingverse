@@ -17,6 +17,7 @@ import {course as chosen} from './game/routes/chosen.js'
 import {lookOf} from './game/look.js'
 import {perf} from './perf.js'
 import {firstView,picked} from './probe.js'
+import {figureShadows} from './player/shade.js'
 import {graphics,returns} from './graphics.js'
 import {vitals,refusal} from './vitals.js'
 import {leaderboard,ownBest} from './game/routes/board.js'
@@ -594,6 +595,10 @@ async function start(){
   report?.started(gfx.started)
   if(lost)return
   started=true
+  // The figures' shadows from fewer triangles, now that loading is over:
+  // in Manhattan, where the city's shade hides most of the difference, and
+  // never in a capture, which must draw the same every time.
+  if(!proof&&mapName==='manhattan')figureShadows.begin()
   // From here a shadow bake is small enough to go to the card in one piece
   // again (render/portions.js).
   ctx.portions=false

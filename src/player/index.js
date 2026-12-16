@@ -14,6 +14,7 @@ import { droplets } from './wet.js'
 import { wallContacts } from './climb.js'
 import { cadence, poseHold } from './cadence.js'
 import { director } from './phases.js'
+import { figureShadows } from './shade.js'
 
 const u = value => ({value})
 
@@ -81,6 +82,8 @@ export function makePlayer(asset, shared = {}, look = {}) {
     flow:u(new T.Vector3()), curlLag:u(new T.Vector3()), damp:u(new T.Vector2(-1e4,0))
   }
   const {actor,bones,bind,exits} = assemble(asset,uniforms,look)
+  // Its own shadow from fewer triangles, once play has begun (shade.js).
+  figureShadows.add(actor)
   const feet = [new T.Vector3(), new T.Vector3()]
   const eyes = new T.Vector3()
   const table = {bones,bind}

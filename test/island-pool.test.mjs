@@ -192,6 +192,12 @@ test('a mesh kilometres wide is cut into squares that draw the same triangles',a
   assert.equal(split(live.geometry,2500).length,2)
   live.geometry.index.setUsage(35048)
   assert.equal(chunk(live,{size:2500,triangles:2}),0)
+  // A mesh drawn by its squares in view (perf/runs.js) is cut already.
+  live.geometry.index.setUsage(35044)
+  live.userData.runs = true
+  assert.equal(chunk(live,{size:2500,triangles:2}),0)
+  delete live.userData.runs
+  assert.equal(chunk(live,{size:2500,triangles:2}),2)
 })
 
 test('the tiles\' small meshes are drawn as one and close up when tiles leave',async () => {

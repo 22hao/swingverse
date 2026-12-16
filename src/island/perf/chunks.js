@@ -109,6 +109,9 @@ function nest(column,row) {
 
 // Numbers a square in what cells() returns.
 export const SQUARE = 12
+// The far tier's squares: wider, as its buildings are fewer and smaller on
+// screen, so that a view keeps a few dozen runs of them.
+export const FAR = 256
 
 export function cells(geometry,size,least = CELLS.triangles) {
   const index = geometry.index?.array, position = geometry.attributes.position?.array
@@ -160,7 +163,8 @@ export function chunk(root,{size = CHUNK.size,triangles = CHUNK.triangles,each =
   const wide = []
   root.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || Array.isArray(o.material) || o.children.length) return
-    if (o.userData.dynamic === true || only && !only(o)) return
+    // A mesh drawn by its squares in view (runs.js) is cut already.
+    if (o.userData.dynamic === true || o.userData.runs || only && !only(o)) return
     const g = o.geometry
     if (!g?.index || g.index.count/3 < triangles || g.groups.length || Object.keys(g.morphAttributes).length) return
     // A geometry that is written again as the game runs is left alone.

@@ -48,8 +48,10 @@ export function runner(gl,mode = 'view') {
     gl.drawElements = function (mode,count,type,offset) {
       const r = next
       next = null
-      if (!r) return plain.call(this,mode,count,type,offset)
       const size = type === gl.UNSIGNED_INT ? 4 : type === gl.UNSIGNED_SHORT ? 2 : 1
+      // Only the draw the runs were worked out for takes them: one of the
+      // range they set. Any other is drawn as asked.
+      if (!r || count !== r.count || offset !== r.start*size) return plain.call(this,mode,count,type,offset)
       for (let k = 0; k < r.n; k++) r.bytes[k] = r.starts[k]*size
       if (ext) {
         // A browser that refuses a draw of several runs it should take
@@ -75,7 +77,9 @@ export function runner(gl,mode = 'view') {
     seen = camera
     frame = now
     view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
-    frustum.setFromProjectionMatrix(view,camera.coordinateSystem)
+    // As the renderer's own: a camera drawn into a reversed depth buffer
+    // has its near and far planes the other way round.
+    frustum.setFromProjectionMatrix(view,camera.coordinateSystem,camera.reversedDepth)
   }
   const inView = (x,y,z,radius) => {
     sphere.center.set(x,y,z)
@@ -88,11 +92,14 @@ export function runner(gl,mode = 'view') {
   // members: [square, ...]}]. The mesh stands where its vertices are.
   function attach(mesh,cells,on = null,groups = null) {
     const n = cells.length/SQUARE
-    const r = {n:0,starts:new Int32Array(n),counts:new Int32Array(n),bytes:new Int32Array(n)}
+    const r = {n:0,start:0,count:0,starts:new Int32Array(n),counts:new Int32Array(n),bytes:new Int32Array(n)}
     const picked = new Uint8Array(n)
+    // The squares are of this mesh's index: chunk() leaves it whole, and
+    // the hook does nothing for any other geometry it is handed.
+    mesh.userData.runs = true
     mesh.onBeforeRender = (renderer,scene,camera,geometry) => {
       next = null
-      if (out.mode === 'reach' && !groups) return
+      if (out.mode === 'reach' && !groups || geometry !== mesh.geometry) return
       look(renderer,camera)
       let runs = 0
       if (out.mode === 'view') {
@@ -120,6 +127,8 @@ export function runner(gl,mode = 'view') {
       const range = geometry.drawRange
       range.start = runs ? r.starts[0] : 0
       range.count = runs ? r.starts[runs-1]+r.counts[runs-1]-range.start : 0
+      r.start = range.start
+      r.count = range.count
       next = runs > 1 ? r : null
     }
     mesh.onAfterRender = (renderer,scene,camera,geometry) => {

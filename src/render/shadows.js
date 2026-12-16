@@ -187,7 +187,8 @@ function casters(root,material,staticOnly,after) {
       (Array.isArray(o.material) ? o.material.map(material) : material(o.material))
     let proxy
     if (o.isSkinnedMesh) {
-      proxy=new T.SkinnedMesh(o.geometry,mat)
+      // A figure may cast from a lighter geometry of its own (player/shade.js).
+      proxy=new T.SkinnedMesh(o.userData.shadow ?? o.geometry,mat)
       proxy.bindMatrix=o.bindMatrix
       proxy.bindMatrixInverse=o.bindMatrixInverse
       proxy.skeleton=o.skeleton

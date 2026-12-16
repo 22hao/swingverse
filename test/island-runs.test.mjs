@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {BufferGeometry,BufferAttribute,Mesh,MeshBasicMaterial,PerspectiveCamera} from 'three'
 import {runner,splitMode} from '../src/island/perf/runs.js'
-import {SQUARE} from '../src/island/perf/chunks.js'
+import {SQUARE,FAR,cells} from '../src/island/perf/chunks.js'
 
 // Five squares along x, 64 m apart, each a run of 30 corners.
 function squares(){
@@ -124,4 +124,72 @@ test('a browser that refuses a draw of several runs draws the page by reach, eac
   assert.deepEqual([runs.multi,runs.mode],[false,'reach'])
   assert.deepEqual(draw(m,camera(160),gl),[0,150])
   assert.deepEqual(calls.pop(),['one',150,0])
+})
+
+test('the far tier, sorted by its wider squares, draws only the squares in view, and all by reach',()=>{
+  // A row of boxes 1 km long: four far squares, one triangle in each 64 m.
+  const n=16,position=new Float32Array(9*n),index=new Uint16Array(3*n)
+  for(let t=0;t<n;t++){
+    const x=1024-64*t-32
+    position.set([x-5,0,10,x+5,0,10,x,30,10],9*t)
+    index.set([3*t,3*t+1,3*t+2],3*t)
+  }
+  const g=new BufferGeometry()
+  g.setAttribute('position',new BufferAttribute(position,3))
+  g.setIndex(new BufferAttribute(index,1))
+  const c=cells(g,FAR,1)
+  assert.equal(c.length/SQUARE,4)
+  assert.deepEqual(Array.from({length:4},(_,k)=>[c[k*SQUARE],c[k*SQUARE+1]]),[[0,12],[12,12],[24,12],[36,12]])
+  const m=new Mesh(g,new MeshBasicMaterial())
+  const view=context(true),runs=runner(view.gl)
+  runs.attach(m,c)
+  // A narrow view of the second square: its run alone, no multi-draw needed.
+  assert.deepEqual(draw(m,camera(384,10),view.gl),[c[SQUARE],12])
+  assert.deepEqual(view.calls.pop(),['one',12,2*c[SQUARE]])
+  // Without multi-draw the far tier is drawn whole, as before.
+  const reach=context(false),whole=runner(reach.gl)
+  whole.attach(m,c)
+  assert.deepEqual(draw(m,camera(384,10),reach.gl),[0,Infinity])
+  // A page that draws by reach, each square its own ground: the same square.
+  const joined=context(true),byReach=runner(joined.gl,'reach')
+  byReach.attach(m,c,null,Array.from({length:4},(_,k)=>({sphere:Array.from(c.subarray(k*SQUARE+2,k*SQUARE+6)),members:[k]})))
+  assert.deepEqual(draw(m,camera(384,10),joined.gl),[c[SQUARE],12])
+})
+
+test('the view is worked out as the renderer does, with a reversed depth buffer too',()=>{
+  // Two squares, one 50 m ahead, one 30 km ahead: past the far plane.
+  const c=new Float32Array(2*SQUARE)
+  c.set([0,30,0,0,-50,5,-5,-55,5,-45,0,0],0)
+  c.set([30,30,0,0,-30000,5,-5,-30005,5,-29995,0,1],SQUARE)
+  for(const reversed of [false,true]){
+    const cam=new PerspectiveCamera(45,1,.1,26000)
+    cam._reversedDepth=reversed
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+    const {gl,calls}=context(true),runs=runner(gl),m=mesh()
+    runs.attach(m,c)
+    assert.deepEqual(draw(m,cam,gl),[0,30],'reversed '+reversed)
+    assert.deepEqual(calls.pop(),['one',30,0])
+  }
+})
+
+test('runs go only to the draw they were worked out for, and only for the mesh\'s own index',()=>{
+  const {gl,calls}=context(true),runs=runner(gl),m=mesh()
+  runs.attach(m,squares())
+  assert.equal(m.userData.runs,true)
+  // Another draw between the hook and the mesh's own is drawn as asked.
+  m.onBeforeRender(null,null,camera(64*2.5,60),m.geometry)
+  const r=m.geometry.drawRange
+  gl.drawElements(4,12,gl.UNSIGNED_SHORT,0)
+  assert.deepEqual(calls.pop(),['one',12,0])
+  gl.drawElements(4,r.count,gl.UNSIGNED_SHORT,2*r.start)
+  assert.deepEqual(calls.pop()[0],'one','the runs were let go')
+  m.onAfterRender(null,null,null,m.geometry)
+  // The hook handed another geometry, as a copy of the mesh would, leaves it.
+  const other=new BufferGeometry()
+  other.setIndex(new BufferAttribute(new Uint16Array(60),1))
+  m.onBeforeRender(null,null,camera(64*2.5,60),other)
+  assert.deepEqual([other.drawRange.start,other.drawRange.count],[0,Infinity])
+  gl.drawElements(4,60,gl.UNSIGNED_SHORT,0)
+  assert.deepEqual(calls.pop(),['one',60,0])
 })
