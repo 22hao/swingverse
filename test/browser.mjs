@@ -479,7 +479,10 @@ async function visit(touch){
     assert.equal(await page.locator('#dawn-percent').textContent(),'100%')
     assert.equal(await page.locator('#dawn').getAttribute('data-type'),'ready')
     assert.equal(await page.locator('#poster,#open-full').count(),0,'Poster or full-game link shown outside a frame')
-    assert.equal(await page.locator('a[href]:not(.credit a,.renderboy),img,.mark,.watermark').count(),0)
+    assert.equal(await page.locator('a[href]:not(.credit a,.renderboy,.discord),img,.mark,.watermark').count(),0)
+    // The one other link: the game's Discord server, in a tab of its own.
+    assert.deepEqual(await page.locator('a.discord').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel])),
+      [['https://discord.gg/WaTgK5aXce','_blank','noopener']])
     assert.equal(await page.locator('svg.logo:not(.renderboy svg)').count(),0)
     // "Made with RenderBoy" in the corner and on the pause menu and race
     // card, each leaving for its page in a tab of its own.

@@ -239,6 +239,12 @@ body:not(:has(>#open-full)) .ink-route .tip.by-clock {--t:192px}
 @media(max-height:480px) and (min-aspect-ratio:3/2){
   .ink-route .hint {top:calc(var(--top) + 14px)}
 }
+/* The X card's frame: the map holds the row's left end and the pause button
+   and the link to the full game its right, so the card is smaller, to fit
+   between them. */
+@media (max-width:419px) and (max-height:300px) {
+  body:has(>#open-full) .ink-route .hint {scale:.72;transform-origin:0 0}
+}
 @media(max-width:720px) {
   body:has(.ink-route:not([hidden])) .ink-controls.touch :is(.cue,output) {
     top:calc(160px + var(--top));

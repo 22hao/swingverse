@@ -190,10 +190,12 @@ body:has(>#open-full) .ink-live .chip {padding:7px 11px 7px 10px}
 }
 /* The X card's own size is too short for a pill under the pause button: the
    jump button is there. It goes left of the pause button on the top row,
-   which is clear before a run, and gives way to the race clock during one. */
+   which is clear before a run, and gives way to the race clock during one,
+   and to the title card while it shows. */
 @media (max-width:419px) and (max-height:300px) {
   body:has(>#open-full) .ink-live {top:calc(var(--top) + 6px);right:calc(var(--right) + 94px)}
-  body:has(>#open-full):has(.ink-route .watch:not([hidden])) .ink-live {opacity:0;visibility:hidden}
+  body:has(>#open-full):has(.ink-route .watch:not([hidden])) .ink-live,
+  body:has(>#open-full):has(.ink-route .hint:not([hidden])) .ink-live {opacity:0;visibility:hidden}
 }
 /* A short frame (a phone on its side) has the jump button high on the right:
    the pill goes beside Pause and Music, to their left. */

@@ -1421,7 +1421,13 @@ async function liveTouch(){
       assert(Math.abs(t.x+t.width-(w-14))<=1.5,`${what}: the city is not at the right edge ${JSON.stringify(t)}`)
     }
   }
-  const under=async (what,beside)=>{
+  const under=async (what,beside,w,h)=>{
+    // The X card's own size: the title card takes the count's place while
+    // it shows.
+    if(w<=419&&h<=300&&await page.locator('.ink-route .hint:not([hidden])').count()>0){
+      await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ink-live')).visibility==='hidden')
+      return
+    }
     const p=await pause.boundingBox(),c=await inView(chip,what),b=await node.boundingBox()
     assert(b.height>=44,`${what}: a ${b.height}px target`)
     if(beside){
@@ -1446,7 +1452,7 @@ async function liveTouch(){
       for(const full of [true,false]){
         const what=`${w}x${h}${framed?' framed':''} summit ${full?'full':'folded'}`
         await pill.hold(page,full)
-        if(framed)await under(what,h<=575&&w>=420||h<=300)
+        if(framed)await under(what,h<=575&&w>=420||h<=300,w,h)
         else await row(what,w,h)
         await pill.apart(game,what,['.ink-live .chip','.ink-live'],[...pill.hud,...pill.thumbs])
         await pill.apart(game,what,pill.intro,pill.top)
@@ -1495,7 +1501,7 @@ async function liveTouch(){
         continue
       }
       assert(await node.evaluate(e=>getComputedStyle(e).visibility==='visible'),what+': hidden during a run')
-      if(framed)await under(what,h<=575&&w>=420)
+      if(framed)await under(what,h<=575&&w>=420,w,h)
       else await row(what,w,h)
       await pill.apart(game,what,['.ink-live .chip','.ink-live'],[...pill.hud,...pill.thumbs])
       if(!framed&&!side){
