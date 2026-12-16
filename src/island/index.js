@@ -438,11 +438,16 @@ export async function island(ctx,progress) {
   }
 
   shop ??= staff(low)
-  // The land, the water and the parks.
-  const base = shop.run({kind:'base',url:String(path(index.files.base))}).then(({parcel}) => {
+  // The land, the water and the parks. The water waits for the grounds and
+  // the landmarks, one of which may bring its own harbour (sea), however
+  // soon the land comes.
+  let seaKnown
+  const seaFound = new Promise(resolve => { seaKnown = resolve })
+  const base = shop.run({kind:'base',url:String(path(index.files.base))}).then(async ({parcel}) => {
     const b = unpack(parcel)
     mesh(b.ground,material.ground,'Island · land')
     mesh(b.parks,material.ground,'Island · parks')
+    await seaFound
     // A registry that brings its own harbour replaces the island's water.
     if (sea !== undefined) {
       for (const item of sea) scene.add(place(item,'Island · harbour'))
@@ -504,6 +509,7 @@ export async function island(ctx,progress) {
     standing.get(key).push(entry)
     if (r.start) start = r.start
   }
+  seaKnown()
   // On the phone tier, what is made the city's way (its Batch layout: the
   // parks, the bridges, the tram) holds its colours in bytes and its
   // surfaces in half floats, as the city's own does (render/pack.js).

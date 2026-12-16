@@ -48,8 +48,8 @@ const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
 const gfx=graphics(params,proof,{capPhoneHigh:island,city:mapName}),{low,quality,portions}=gfx
 const report=proof?null:vitals()
 // Whether the island starts its workers with the page (island/perf/early.js):
-// chosen once, here, before they could be; half of phones and tablets each
-// way, counted.
+// chosen once, here, before they could be; half of computers each way,
+// counted.
 const early=island?earlyMode(params.get('early'),matchMedia('(pointer:coarse)').matches,proof):null
 if(early?.drawn)report?.early(early.on?'on':'off')
 // Each city's builder is a module of its own, and a page loads only its
