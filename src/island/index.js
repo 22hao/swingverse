@@ -32,6 +32,7 @@ import {sure,settled} from './perf/sure.js'
 import {fading,FADE} from './perf/fade.js'
 import {REACH as TIER,LOW as TIER_LOW} from './facade/kit.js'
 import {merged} from './perf/merged.js'
+import {foremost,under} from './perf/order.js'
 import {islandLook} from './look/index.js'
 import {islandLights} from './look/lights.js'
 import {lawnFinish,ROAD_SHADE} from './look/road.js'
@@ -453,12 +454,12 @@ export async function island(ctx,progress) {
   const seaFound = new Promise(resolve => { seaKnown = resolve })
   const base = shop.run(ask.base()).then(async ({parcel}) => {
     const b = unpack(parcel)
-    mesh(b.ground,material.ground,'Island · land')
-    mesh(b.parks,material.ground,'Island · parks')
+    under(mesh(b.ground,material.ground,'Island · land'),'land')
+    under(mesh(b.parks,material.ground,'Island · parks'),'land')
     await seaFound
     // A registry that brings its own harbour replaces the island's water.
     if (sea !== undefined) {
-      for (const item of sea) scene.add(place(item,'Island · harbour'))
+      for (const item of sea) scene.add(under(place(item,'Island · harbour'),'water'))
       return landMask(b.land,index.bounds)
     }
     const water = new T.PlaneGeometry(60000,60000,1,1).rotateX(-Math.PI/2)
@@ -467,6 +468,7 @@ export async function island(ctx,progress) {
     water.setAttribute('surface',new T.BufferAttribute(new Float32Array(n*3).map((_,k) => [8,0,1][k%3]),3))
     const plain = mesh(water,ctx.material({name:'Island water',side:T.FrontSide,aerial:air}),'Island · water',false)
     plain.position.set((index.bounds[0]+index.bounds[2])/2,WATER,(index.bounds[1]+index.bounds[3])/2)
+    under(plain,'water')
     plain.updateMatrix()
     plain.matrixWorldAutoUpdate = true
     return landMask(b.land,index.bounds)
@@ -1490,6 +1492,10 @@ export async function island(ctx,progress) {
   // streamed tiers have their own pieces.
   if (low) pack(ctx,{loose:true})
   chunk(scene,cutting)
+  // A landmark goes first while the viewer stands at it (perf/order.js):
+  // worked out here, cut as it will be drawn and with its vertices at hand.
+  const landmarksFirst = foremost([...standing.values()].flat().map(l => l.near))
+  ctx.tick((t,dt,camera) => { if (camera) landmarksFirst(camera.position) })
   // A development view of the collision, only with ?hits=1 in the address.
   if (/[?&]hits=1(&|$)/.test(location.search)) {
     const statics = ctx.shapes.map((s,k) => prepare({},s,k,false))
