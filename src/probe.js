@@ -17,7 +17,10 @@ export const probe={
   frames:3,share:1/16,
   // It takes up to that long under the loading screen, so only this share of
   // pages does it.
-  pages:1/3
+  pages:1/3,
+  // Of those, this share takes it where Auto ends (graphics.js, bottom), and
+  // goes back to its own level before the first frame is shown.
+  bottom:1/2
 }
 
 // Whether this page is one of them: phones and desktops, at random. A tablet
@@ -31,8 +34,8 @@ export const picked=({coarse,side,lost},chance=Math.random())=>
 // at the page's buffer, and the fixed part's share of it, 0 to 1, or null
 // where the small frames did not fit in probe.most; cpu: the render call's
 // share of the frame at the page's buffer, 0 to 1.
-export function firstView(render,gl,resize,w,h,{now=()=>performance.now(),most=probe.most}={}){
-  const pixel=new Uint8Array(4),start=now()
+export function firstView(render,gl,resize,w,h,{now=()=>performance.now(),most=probe.most,start=now()}={}){
+  const pixel=new Uint8Array(4)
   const read=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
   const calls=[]
   const frame=()=>{const a=now();render();calls.push(now()-a);read();return now()-a}
@@ -60,4 +63,26 @@ export function firstView(render,gl,resize,w,h,{now=()=>performance.now(),most=p
   const ratio=sw*sh/(Math.round(w)*Math.round(h))
   const fixed=(median(small)-ratio*ms)/(1-ratio)
   return {ms,fixed:ms>0?Math.min(1,Math.max(0,fixed/ms)):null,cpu}
+}
+
+// The measure at Auto's last level and lowest scale. level(l, scale) puts
+// the page there and resize(w, h) sets the buffer; w, h: the page's buffer
+// now, at full scale; was: its own {level, scale}. Whatever happens, the
+// page returns to both. One frame at the bottom is drawn and waited for before the
+// measure, so the new targets are not timed; all of it, the switches
+// included, stays within probe.most. Returns firstView's {ms, fixed, cpu},
+// or null where not even that frame fits.
+export function atBottom(render,gl,resize,level,w,h,bottom,was,{now=()=>performance.now(),most=probe.most}={}){
+  const start=now(),pixel=new Uint8Array(4)
+  try{
+    level(bottom.level,bottom.scale)
+    resize(w*bottom.scale,h*bottom.scale)
+    render()
+    gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+    if(now()-start>=most/2)return null
+    return firstView(render,gl,resize,w*bottom.scale,h*bottom.scale,{now,most,start})
+  }finally{
+    level(was.level,was.scale)
+    resize(w,h)
+  }
 }

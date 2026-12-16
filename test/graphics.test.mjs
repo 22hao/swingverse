@@ -474,3 +474,19 @@ test('only the light tier of a phone or tablet gets the city a piece at a time',
     assert.equal(graphics(none,null).portions,false,'A desktop: '+JSON.stringify(b))
   }
 })
+
+test('where Auto ends: its last level at that level\'s lowest scale, only where Auto moves the level',()=>{
+  browser()
+  const desk=open()
+  // A desktop at 1920 by 1080: bare, at its floor.
+  const {lowest}=resolution(desk.quality,1920,1080,1)
+  assert.deepEqual(desk.bottom(1920,1080),{level:3,scale:Math.max(lowest*.8,1-(1-lowest)*levels[3].floor)})
+  assert.ok(desk.bottom(1920,1080).scale<1)
+  // A phone ends at bare too, at its own floor; High and Low are not Auto's.
+  browser({coarse:true,memory:4})
+  assert.equal(open().bottom(412,915).level,3)
+  browser()
+  assert.equal(open('quality=high').bottom(1920,1080),null)
+  browser()
+  assert.equal(open('quality=low').bottom(1920,1080),null)
+})

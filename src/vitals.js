@@ -93,7 +93,7 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   const urgent=new Set(['frame','input','failed'])
   let gpu='none',queue=[],pending=false
   // Drawn frames of play and the seconds they took, until the rate is sent.
-  let frames=0,seconds=0,busy=0,rate=cities.includes(city),start=null,split=null,view=null
+  let frames=0,seconds=0,busy=0,rate=cities.includes(city),start=null,split=null,view=null,viewKind='view'
   // Whether this page's first graphics context was lost as it was made, and
   // a later try gave it one.
   let saved=false
@@ -168,13 +168,15 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
     // How Manhattan drew its squares, if chosen at random: sent with the
     // rate the same way.
     split(how){if(splits.includes(how)&&city==='manhattan')split=how},
-    // {ms, fixed} from probe.js, or null.
-    probe(how){
+    // {ms, fixed} from probe.js, or null; at: 'bottom' where it was taken
+    // at Auto's last level and lowest scale, sent as the kind `floor`.
+    probe(how,at='start'){
       if(!how||!(how.ms>=0)||city!=='manhattan')return
       const share=typeof how.fixed==='number'&&how.fixed>=0&&how.fixed<=1?fixeds.findLast(edge=>how.fixed*100>=Number(edge)):'cut'
       const cpu=typeof how.cpu==='number'&&how.cpu>=0&&how.cpu<=1?fixeds.findLast(edge=>how.cpu*100>=Number(edge)):null
       if(!cpu)return
       view=views.findLast(edge=>how.ms>=Number(edge))+' '+share+' '+cpu
+      viewKind=at==='bottom'?'floor':'view'
     },
     // Once per drawn frame of play: the seconds since the last one. A gap
     // of a second or more is a pause or a hidden page, not a frame. After
@@ -194,7 +196,7 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       send({version:1,device,gpu,events:[['rate',city+' '+band]]})
       if(start)send({version:1,device,gpu,events:[['start',city+' '+start+' '+band]]})
       if(split)send({version:1,device,gpu,events:[['split',split+' '+band]]})
-      if(view)send({version:1,device,gpu,events:[['view',view+' '+band]]})
+      if(view)send({version:1,device,gpu,events:[[viewKind,view+' '+band]]})
       // With the rate again, the main thread's average time per frame.
       const own=busies.findLast(edge=>busy/frames>=Number(edge))
       send({version:1,device,gpu,events:[['busy',city+' '+band+' '+own]]})

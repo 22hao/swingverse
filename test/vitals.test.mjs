@@ -299,6 +299,20 @@ test('in Manhattan, the first view\'s frame, its fixed share and its main thread
   assert.deepEqual([views.length,fixeds.length],[6,5])
 })
 
+test('the first view taken where Auto ends goes out as its own kind, `floor`',async()=>{
+  const {db,rows}=memory()
+  const sent=[]
+  const report=tally({send:d=>sent.push(d),device:'desktop',city:'manhattan'})
+  report.probe({ms:40,fixed:.6,cpu:.1},'bottom')
+  for(let t=0;t<=rated+1;t+=1/16)report.played(1/16,4)
+  assert.deepEqual(sent.map(d=>d.events[0]),[['rate','manhattan 15'],['floor','32 60 0 15'],['busy','manhattan 15 0']])
+  for(const d of sent)assert.equal((await vitals(post(d),db,now,1)).status,204)
+  assert.deepEqual(rows().filter(r=>r.kind==='floor').map(r=>[r.device,r.detail,r.n]),[['desktop','32 60 0 15',1]])
+  assert.deepEqual(rows().filter(r=>r.kind==='view'),[])
+  for(const bad of ['32 60 0','bottom 32 60 0 15','32 60 0 12'])
+    assert.equal((await vitals(post(page([['floor',bad]])),db,now,1)).status,400,bad)
+})
+
 test('a context saved by a later try is told apart from a loss the player saw',async()=>{
   const open=()=>{
     const sent=[],report=tally({send:d=>sent.push(d),device:'tablet',now:()=>9000})

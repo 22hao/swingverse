@@ -160,6 +160,14 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
     get started(){return started},
     // Drawing-buffer pixels per CSS pixel at full scale.
     nominal(w,h){return resolution(quality,w,h,devicePixelRatio).nominal},
+    // Where Auto ends for a canvas of w by h CSS pixels: its last level at
+    // that level's lowest scale. Null where the level is not Auto's to move.
+    bottom(w,h){
+      const [first,last]=quality.range
+      if(quality.mode!=='auto'||first===last)return null
+      const {lowest}=resolution(quality,w,h,devicePixelRatio)
+      return {level:last,scale:Math.max(lowest*.8,1-(1-lowest)*levels[last].floor)}
+    },
     // The first frame is up: the load counts as safe once it has run on for
     // guard.stable.
     ready(){

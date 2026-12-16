@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {firstView,probe,picked} from '../src/probe.js'
+import {firstView,atBottom,probe,picked} from '../src/probe.js'
 
 // A page whose frame costs cpu ms in the render call, then fixed ms plus
 // perPixel ms a pixel of its buffer on the card, on a clock that only moves
@@ -63,4 +63,33 @@ test('a third of phones and desktops take the measure, never a tablet or a page 
   assert.equal(picked({coarse:true,side:390,lost:false},.1),true)
   assert.equal(picked({coarse:true,side:820,lost:false},.1),false)
   assert.equal(picked({coarse:false,side:800,lost:true},.1),false)
+})
+
+test('half of the measured pages take it where Auto ends, and go back to their own level and buffer',()=>{
+  assert.equal(probe.bottom,1/2)
+  const p=page(6,18/5e5),levels=[]
+  const level=(l,scale)=>levels.push([l,scale])
+  const r=atBottom(p.render,p.gl,p.resize,level,2000,1000,{level:3,scale:.5},{level:0,scale:1},{now:p.now})
+  // At half the side: the same 1000 by 500 as above, so the same split.
+  assert.ok(Math.abs(r.ms-24)<1e-9&&Math.abs(r.fixed-.25)<1e-9,JSON.stringify(r))
+  assert.deepEqual(levels,[[3,.5],[0,1]])
+  assert.deepEqual(p.sizes,['1000x500','250x125','1000x500','2000x1000'])
+  // One frame at the bottom before the measure, so its new targets are not timed.
+  assert.equal(p.frames.length,2*probe.frames+2)
+  assert.ok(p.elapsed()<=probe.most)
+  // A bottom frame that takes half the time or more: nothing measured, and back.
+  const slow=page(800,0),back=[]
+  assert.equal(atBottom(slow.render,slow.gl,slow.resize,(l,s)=>back.push([l,s]),2000,1000,{level:3,scale:.5},{level:1,scale:.9},{now:slow.now}),null)
+  assert.deepEqual([back,slow.sizes.at(-1)],[[[3,.5],[1,.9]],'2000x1000'])
+  // Everything within the one limit, the frame at the bottom included.
+  const mid=page(300,0)
+  const m=atBottom(mid.render,mid.gl,mid.resize,()=>{},2000,1000,{level:3,scale:.5},{level:0,scale:1},{now:mid.now})
+  assert.ok(mid.elapsed()<=probe.most,String(mid.elapsed()))
+  assert.equal(m.fixed,null)
+  // Back even when a frame throws.
+  const lost=page(5,1e-5),again=[]
+  let n=0
+  const render=()=>{if(++n===3)throw new Error('lost');lost.render()}
+  assert.throws(()=>atBottom(render,lost.gl,lost.resize,(l,s)=>again.push([l,s]),2000,1000,{level:3,scale:.5},{level:0,scale:1},{now:lost.now}))
+  assert.deepEqual([again.at(-1),lost.sizes.at(-1)],[[0,1],'2000x1000'])
 })

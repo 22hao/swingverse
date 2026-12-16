@@ -16,7 +16,7 @@ import {raceAttempts} from './game/attempts.js'
 import {course as chosen} from './game/routes/chosen.js'
 import {lookOf} from './game/look.js'
 import {perf} from './perf.js'
-import {firstView,picked} from './probe.js'
+import {firstView,atBottom,picked,probe} from './probe.js'
 import {figureShadows} from './player/shade.js'
 import {graphics,returns} from './graphics.js'
 import {vitals,refusal} from './vitals.js'
@@ -588,7 +588,16 @@ async function start(){
   // size and work that goes with pixels (probe.js), for the frame-rate tally.
   if(!proof&&mapName==='manhattan'&&picked({coarse:matchMedia('(pointer:coarse)').matches,
     side:Math.min(screen.width,screen.height),lost:gfx.before})){
-    report?.probe(firstView(()=>game.render(0),ctx.renderer.getContext(),(a,b)=>ctx.resize(a,b),w*factor,h*factor))
+    // Half of them where Auto ends, then back to their own level and buffer
+    // before anything is shown.
+    const render=()=>game.render(0),gl=ctx.renderer.getContext(),size=(a,b)=>ctx.resize(a,b)
+    const bottom=Math.random()<probe.bottom?gfx.bottom(w,h):null
+    if(bottom){
+      const was={level:quality.level,scale:quality.scale}
+      const level=(l,scale)=>{quality.setLevel(l);quality.scale=scale}
+      report?.probe(atBottom(render,gl,size,level,w*factor,h*factor,bottom,was),'bottom')
+    }
+    else report?.probe(firstView(render,gl,size,w*factor,h*factor))
     ctx.cut?.()
   }
   if(!proof)gfx.measure(()=>game.render(0),ctx.renderer.getContext(),w,h)
