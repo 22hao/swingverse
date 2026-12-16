@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,busies,settled} from '../src/vitals.js'
+import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,busies,views,fixeds,settled} from '../src/vitals.js'
 import {vitals} from '../worker/vitals.js'
 
 const origin='https://example.com'
@@ -276,6 +276,27 @@ test('with the rate goes the main thread\'s own time per drawn frame, in bands',
   for(const bad of ['manhattan 15','manhattan 15 7','paris 20 10','manhattan 12 10','manhattan 15 10 x'])
     assert.equal((await vitals(post(page([['busy',bad]])),db,now,1)).status,400,bad)
   assert.equal(busies.length,6)
+})
+
+test('in Manhattan, the first view\'s frame, its fixed share and its main thread\'s go out again with the rate',async()=>{
+  const {db,rows}=memory()
+  const run=(how,city='manhattan')=>{
+    const sent=[]
+    const report=tally({send:d=>sent.push(d),device:'phone',city})
+    report.probe(how)
+    for(let t=0;t<=rated+1;t+=1/16)report.played(1/16,4)
+    return sent
+  }
+  assert.deepEqual(run({ms:40,fixed:.3,cpu:.5}).map(d=>d.events[0]),[['rate','manhattan 15'],['view','32 20 40 15'],['busy','manhattan 15 0']])
+  assert.deepEqual([[0,0,0],[7.9,.199,.2],[8,.2,.199],[100,.8,1],[300,1,.9],[20,null,.1]].map(([ms,fixed,cpu])=>run({ms,fixed,cpu})[1].events[0][1]),
+    ['0 0 0 15','0 0 20 15','8 20 0 15','64 80 80 15','128 80 80 15','16 cut 0 15'])
+  for(const how of [null,{ms:NaN,fixed:.5,cpu:.1},{ms:-1,fixed:.5,cpu:.1},{ms:20,fixed:.5},{ms:20,fixed:.5,cpu:1.5}])assert.equal(run(how).length,2,JSON.stringify(how))
+  assert.equal(run({ms:20,fixed:.5,cpu:.1},'sunset').length,2)
+  for(const d of run({ms:20,fixed:.5,cpu:.3}))assert.equal((await vitals(post(d),db,now,1)).status,204)
+  assert.deepEqual(rows().filter(r=>r.kind==='view').map(r=>[r.device,r.detail,r.n]),[['phone','16 40 20 15',1]])
+  for(const bad of ['16 40 20','16 40 15','16 50 20 15','17 40 20 15','16 cut 20 12','16 40 cut 15','16 40 20 15 x'])
+    assert.equal((await vitals(post(page([['view',bad]])),db,now,1)).status,400,bad)
+  assert.deepEqual([views.length,fixeds.length],[6,5])
 })
 
 test('a context saved by a later try is told apart from a loss the player saw',async()=>{

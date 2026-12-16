@@ -16,6 +16,7 @@ import {raceAttempts} from './game/attempts.js'
 import {course as chosen} from './game/routes/chosen.js'
 import {lookOf} from './game/look.js'
 import {perf} from './perf.js'
+import {firstView,picked} from './probe.js'
 import {graphics,returns} from './graphics.js'
 import {vitals,refusal} from './vitals.js'
 import {leaderboard,ownBest} from './game/routes/board.js'
@@ -581,6 +582,13 @@ async function start(){
   }
   progress(.985);await later()
   game.render(0,proof)
+  // On some pages in Manhattan, how the first view's frame splits between work of a fixed
+  // size and work that goes with pixels (probe.js), for the frame-rate tally.
+  if(!proof&&mapName==='manhattan'&&picked({coarse:matchMedia('(pointer:coarse)').matches,
+    side:Math.min(screen.width,screen.height),lost:gfx.before})){
+    report?.probe(firstView(()=>game.render(0),ctx.renderer.getContext(),(a,b)=>ctx.resize(a,b),w*factor,h*factor))
+    ctx.cut?.()
+  }
   if(!proof)gfx.measure(()=>game.render(0),ctx.renderer.getContext(),w,h)
   report?.started(gfx.started)
   if(lost)return
