@@ -122,8 +122,10 @@ test('a message is the same whatever the order of its keys; an array keeps its o
   assert.notEqual(keyOf({kind:'tile',grid:{id:7}},'id'),keyOf({kind:'tile',grid:{}}),'only the message\'s own key is left out')
 })
 
-test('half of computers start the island\'s workers early, counted; phones and tablets never',() => {
-  for (const chance of [.2,.9]) assert.deepEqual(earlyMode(null,true,false,chance),{on:false,drawn:false})
+test('half of pages start the island\'s workers early, counted, whatever the device',() => {
+  // Phones and tablets as computers: half each way, counted.
+  assert.deepEqual(earlyMode(null,true,false,.2),{on:true,drawn:true})
+  assert.deepEqual(earlyMode(null,true,false,.9),{on:false,drawn:true})
   assert.deepEqual(earlyMode(null,false,false,.2),{on:true,drawn:true})
   assert.deepEqual(earlyMode(null,false,false,.7),{on:false,drawn:true})
   for (const asked of arms) for (const coarse of [true,false]) for (const proof of [true,false])
