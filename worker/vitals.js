@@ -68,7 +68,10 @@ function reply(status){
   return new Response(null,{status,headers:{'Cache-Control':'no-store'}})
 }
 
-export async function vitals(request,db,now=Date.now(),chance=Math.random()){
+// `send` (tally.js), when given, takes the tallies to be added a few seconds
+// later with others, and the request is answered at once. The 90 days are
+// kept by the schedule (sweep, below), not here.
+export async function vitals(request,db,now=Date.now(),{send}={}){
   const size=Number(request.headers.get('Content-Length'))
   if(!db||request.method!=='POST'||request.headers.get('Origin')!==new URL(request.url).origin||
     request.headers.get('Content-Type')?.split(';')[0]!=='application/json'||
@@ -77,13 +80,21 @@ export async function vitals(request,db,now=Date.now(),chance=Math.random()){
   if(!valid(p))return reply(400)
   try{
     const today=date(now)
+    if(send){
+      send(p.events.map(([kind,detail])=>({table:'count',row:{day:today,device:p.device,gpu:p.gpu,kind,detail,n:1}})))
+      return reply(204)
+    }
     const add=db.prepare(count)
     await db.batch(p.events.map(([kind,detail])=>add.bind(today,p.device,p.gpu,kind,detail)))
-    // Keep 90 days. The table is small, so an occasional sweep is enough.
-    if(chance<.01)await db.prepare('DELETE FROM load_counts WHERE day<?').bind(date(now-89*day)).run()
     return reply(204)
   }catch(error){
     trouble('vitals',error)
     return reply(503)
   }
+}
+
+// Keeps 90 days of tallies: run on the schedule, it takes off the days
+// before them, through the key's first column.
+export function sweep(db,now=Date.now()){
+  return db.prepare('DELETE FROM load_counts WHERE day<?').bind(date(now-89*day)).run()
 }

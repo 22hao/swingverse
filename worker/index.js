@@ -2,10 +2,16 @@ import {identity,agree,context} from '../src/delivery.js'
 import {activity} from './activity.js'
 import {live} from './live.js'
 import {attempts} from './attempts.js'
-import {vitals} from './vitals.js'
+import {vitals,sweep} from './vitals.js'
 import {race,recount} from './race.js'
 import {archive} from './history.js'
 import {community} from './community.js'
+import {sender,Tally} from './tally.js'
+import {trouble} from './trouble.js'
+
+// The Durable Object the play records wait in (tally.js): Cloudflare finds
+// its class here.
+export {Tally}
 
 // Scene blocks are only served to same-origin POSTs carrying an ephemeral
 // public key, encrypted per request. Each response is one bounded block.
@@ -97,13 +103,38 @@ export function moved(request,home){
   }})
 }
 
+// The databases. PLAY holds the race: boards, names, tickets, published
+// courses. The play records (sessions, attempts, load tallies) and their
+// totals go to STATS when it is bound, else to PLAY as well, so a burst of
+// them never holds up a race time. With the TALLY Durable Object bound they
+// wait there a few seconds and go in batches (tally.js); BUFFER=off writes
+// them one request at a time, as before.
+export const statsOf=env=>env.STATS??env.PLAY
+async function telemetry(request,env,ctx,path){
+  const stats=statsOf(env),send=sender(env,ctx)
+  if(path==='/play')return activity(request,stats,Date.now(),{send})
+  if(path==='/play/attempt')return attempts(request,stats,Date.now(),{send,play:env.PLAY,remember:true})
+  if(path==='/vitals')return vitals(request,stats,Date.now(),{send})
+  return live(request,stats,undefined,undefined,{store:env.STATS?'live_stats':'race_stats'})
+}
+const telemetryPaths=new Set(['/play','/play/live','/play/attempt','/vitals'])
+
+// The schedule's pass: the totals kept up from the play records changed
+// since the last one, the two counts the leaderboard shows copied to the
+// race's database, then, with an archive bound, the oldest day of raw
+// records moved into it (history.js), and load tallies past 90 days swept.
+export async function tend(env,now=Date.now()){
+  const stats=statsOf(env)
+  const counts=await recount(env.PLAY,now,stats)
+  if(counts)await archive(stats,env.ARCHIVE,now)
+  if(stats)await sweep(stats,now).catch(error=>trouble('sweep',error))
+  return counts
+}
+
 export default {
-  async fetch(request,env){
+  async fetch(request,env,ctx){
     const url=new URL(request.url),path=url.pathname
-    if(path==='/play')return activity(request,env.PLAY)
-    if(path==='/play/live')return live(request,env.PLAY)
-    if(path==='/play/attempt')return attempts(request,env.PLAY)
-    if(path==='/vitals')return vitals(request,env.PLAY)
+    if(telemetryPaths.has(path))return telemetry(request,env,ctx,path)
     if(path.startsWith('/race/'))return race(request,env)
     if(path.startsWith('/courses/'))return community(request,env)
     const move=moved(request,env.HOME)
@@ -119,14 +150,8 @@ export default {
     }
     return response
   },
-  // On the schedule in the Worker config (triggers.crons): the totals kept
-  // up from what changed, among them the leaderboard's counts of players,
-  // all of them and those who have started a race, then, with an archive
-  // bound, the oldest day of raw records moved into it (history.js).
+  // On the schedule in the Worker config (triggers.crons): tend, above.
   async scheduled(controller,env,ctx){
-    ctx.waitUntil(recount(env.PLAY).then(async counts=>{
-      if(counts)await archive(env.PLAY,env.ARCHIVE,Date.now())
-      return counts
-    }))
+    ctx.waitUntil(tend(env))
   }
 }

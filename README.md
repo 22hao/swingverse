@@ -200,6 +200,15 @@ npx wrangler d1 execute swing-play --remote --file worker/look.sql
 
 Each race attempt also leaves one record, sent to `/play/attempt` when it ends ([`attempts.js`](worker/attempts.js)). An attempt runs from the moment the clock starts to the finish, a restart (**R**, Restart, Retry), the race calling it off (too far from the next checkpoint, or too long without one), a minute with no input and no checkpoint, or the page being hidden or closed (sent as a beacon). The record holds the time at each checkpoint reached, in hundredths of a second from the start, how the attempt ended, the time on its clock then, how many times it was left and taken up again, how many rings it flew past outside the rim (a course of spheres has none), the course and movement versions, the input type, whether camera assist was on, the graphics tier, the attempt's number in the play session, whether the browser had finished the course before and the look it was run in. An attempt left and taken up again keeps its ID, and its later record replaces the first. The IDs are hashed as for the play counts, with the attempt's own random ID, so an attempt joins its session. There are no positions, keystrokes or network addresses, nothing about the player's path between checkpoints, and no read endpoint. Records are kept for good (see what is kept, above). A database without the `race_attempts` table drops the records until `worker/attempts.sql` is applied.
 
+### A busy site
+
+Two optional bindings keep the play records from crowding out the race:
+
+- **STATS**, a second D1 database for the play records and their totals (`play_sessions`, `race_attempts`, `load_counts` and the tables of `history.sql`), while the first keeps the race (boards, names, tickets, published courses). Create it and apply `worker/play.sql`, `worker/vitals.sql`, `worker/attempts.sql`, `worker/history.sql` and `worker/stats.sql`. The schedule keeps the totals there and copies the two counts the leaderboard shows into the race's database. To move the records of a database that already has them, follow [docs/stats.md](docs/stats.md).
+- **TALLY**, a Durable Object ([`tally.js`](worker/tally.js)). Reports to `/play`, `/play/attempt` and `/vitals` are checked as before and answered at once; the records wait in one of a few objects (by session) for about five seconds, merged as the database would merge them, and go in as one batch per table. At most 400 different error messages a day are kept, as before, without counting them on every request. A few seconds of records may be lost when an object restarts (a deploy). Race times never go this way. Set `"BUFFER": "off"` in `vars` to write each report as it comes, as without the object.
+
+Without either, everything works as above, in one database. The load tallies' 90 days are kept by the schedule.
+
 ### Race leaderboard
 
 With a database bound, every finished run goes on today's board and the all-time board from its results card, and the pause menu gains a **Leaderboard**. Without one, the leaderboard is hidden and best times stay in the browser.

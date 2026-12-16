@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,earlies,steps,sinces,deeds,stills,busies,views,fixeds,settled,phases,spans} from '../src/vitals.js'
-import {vitals} from '../worker/vitals.js'
+import {vitals,sweep} from '../worker/vitals.js'
 
 const origin='https://example.com'
 const now=Date.UTC(2026,11,12,8)
@@ -207,7 +207,7 @@ test('the Worker refuses anything else',async()=>{
   assert.equal((await vitals(post(good),broken,now,1)).status,503)
 })
 
-test('a flood of invented messages is capped, and old days are swept',async()=>{
+test('a flood of invented messages is capped, and old days are swept on the schedule',async()=>{
   const {db,rows,sql}=memory()
   for(let i=0;i<420;i++){
     const hash=i.toString(16).padStart(8,'0')
@@ -219,11 +219,14 @@ test('a flood of invented messages is capped, and old days are swept',async()=>{
   assert.equal(rows().find(r=>r.detail==='00000000 invented').n,2)
   await vitals(post(page([['stage','page']])),db,now,1)
   assert.equal(rows().filter(r=>r.kind==='stage').length,1)
+  // Days past the 90 go on the schedule, never on a request.
   sql.prepare("INSERT INTO load_counts VALUES ('2026-09-01','phone','mali','stage','page',5)").run()
-  await vitals(post(page([['stage','page']])),db,now,.5)
+  sql.prepare("INSERT INTO load_counts VALUES ('2026-09-14','phone','mali','stage','page',5)").run()
+  for(let i=0;i<50;i++)await vitals(post(page([['stage','page']])),db,now)
   assert.equal(rows().some(r=>r.day==='2026-09-01'),true)
-  await vitals(post(page([['stage','page']])),db,now,.001)
+  await sweep(db,now)
   assert.equal(rows().some(r=>r.day==='2026-09-01'),false)
+  assert.equal(rows().some(r=>r.day==='2026-09-14'),true)
   assert.deepEqual([stages.length,families.length,devices.length,times.length,rates.length,cities.length],[6,11,3,6,11,2])
 })
 

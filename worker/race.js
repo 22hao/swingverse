@@ -154,16 +154,28 @@ const whole=n=>Number.isSafeInteger(n)?n:null
 const counts=db=>db.prepare(`SELECT (SELECT value FROM race_stats WHERE key='racers') AS racers,
   (SELECT value FROM race_stats WHERE key='players') AS players`).first()
   .then(row=>({racers:whole(row?.racers),players:whole(row?.players)}),()=>({racers:null,players:null}))
-export async function recount(db,now=Date.now()){
+// The play records and their totals may be kept in a database of their own
+// (`stats`, the Worker's STATS): the totals are kept up there, and the two
+// counts copied here, where the boards are read.
+export async function recount(db,now=Date.now(),stats=db){
   if(!db)return null
   // A database made before history.sql stops here and keeps the numbers it
   // has; one where it has not finished changes nothing.
-  if(await fold(db,now)){
+  if(stats&&await fold(stats,now)){
+    const at=Math.floor(now/1000)
     // Never below the numbers stored before.
-    await db.prepare(`INSERT INTO race_stats (key,value,at)
-      SELECT t.key,MAX(t.value,COALESCE(r.value,0)),?1 FROM play_totals t LEFT JOIN race_stats r ON r.key=t.key
-      WHERE t.key IN ('players','racers')
-      ON CONFLICT(key) DO UPDATE SET value=excluded.value,at=excluded.at`).bind(Math.floor(now/1000)).run()
+    if(stats===db){
+      await db.prepare(`INSERT INTO race_stats (key,value,at)
+        SELECT t.key,MAX(t.value,COALESCE(r.value,0)),?1 FROM play_totals t LEFT JOIN race_stats r ON r.key=t.key
+        WHERE t.key IN ('players','racers')
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value,at=excluded.at`).bind(at).run()
+    }else{
+      const {results}=await stats.prepare("SELECT key,value FROM play_totals WHERE key IN ('players','racers')").all()
+      const store=db.prepare(`INSERT INTO race_stats (key,value,at) VALUES (?1,?2,?3)
+        ON CONFLICT(key) DO UPDATE SET value=MAX(race_stats.value,excluded.value),at=excluded.at`)
+      const rows=results.filter(r=>Number.isSafeInteger(r.value))
+      if(rows.length)await db.batch(rows.map(r=>store.bind(r.key,r.value,at)))
+    }
   }
   return counts(db)
 }
@@ -174,7 +186,9 @@ async function read(request,db,now,cache){
   // (the other city's tab, from a page that has only its own course).
   const named=url.searchParams.has('city')?cities.get(url.searchParams.get('city')):null
   const route=named?named.version:url.searchParams.get('route')
-  if(!named&&!await courseOf(db,route))return json(400,{error:'version',route:kin(route)})
+  // On the edge (with a cache), a published course found is kept a little while.
+  const edge=cache?now:undefined
+  if(!named&&!await courseOf(db,route,edge))return json(400,{error:'version',route:kin(route)})
   const mine=(url.searchParams.get('mine')||'').split(',').map(Number)
   const asked=url.searchParams.has('mine')
   if(asked&&(mine.length!==2||!mine.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=slowest)))return json(400)
@@ -345,7 +359,7 @@ export async function race(request,env,now=Date.now(),cache=globalThis.caches?.d
       return json(200,{token:await issue(db,now,made.code)})
     }
     if(pathname==='/race/start'){
-      if(!await courseOf(db,p.route))return json(400,{error:'version',route:kin(p.route)})
+      if(!await courseOf(db,p.route,cache?now:undefined))return json(400,{error:'version',route:kin(p.route)})
       if(p.v!==1||Object.keys(p).length!==2)return json(400,{error:'run'})
       return json(200,{token:await issue(db,now,p.route)})
     }

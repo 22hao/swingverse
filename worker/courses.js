@@ -23,11 +23,30 @@ export const kin=route=>[...courses.keys()].find(k=>family(k)===family(route))??
 // published course still on show, as its stored link reads (code.js), with
 // floors on its runs made as the cities' are (courses/course.js). A database
 // without the table has none.
-export async function courseOf(db,route){
+//
+// With `now` (the Worker's own requests), a published course found is kept
+// in this instance's memory for `remembered` milliseconds, so the boards,
+// tickets and attempts of a busy course read it once in that time. A course
+// hidden or deleted meanwhile is still found for at most that long; one not
+// found is asked for again each time.
+export const remembered=30000
+const found=new WeakMap
+export async function courseOf(db,route,now){
   if(courses.has(route))return courses.get(route)
   const id=idOf(typeof route==='string'?route:'')
   if(!id||!db)return null
+  const kept=Number.isFinite(now)?found.get(db)?.get(route):null
+  if(kept&&now>=kept.at&&now-kept.at<remembered)return kept.course
   const row=await db.prepare('SELECT code,name FROM community_courses WHERE id=? AND hidden=0 AND deleted=0').bind(id).first().catch(()=>null)
   const made=row&&decode(row.code)
-  return made?{version:route,title:row.name,city:made.city,made:id,...floors(made)}:null
+  const course=made?{version:route,title:row.name,city:made.city,made:id,...floors(made)}:null
+  if(course&&Number.isFinite(now)){
+    if(!found.has(db))found.set(db,new Map)
+    const map=found.get(db)
+    // A bounded memory: the oldest goes first.
+    if(map.size>=500)map.delete(map.keys().next().value)
+    map.delete(route)
+    map.set(route,{course,at:now})
+  }
+  return course
 }

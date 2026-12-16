@@ -68,21 +68,30 @@ function reply(status){
   return new Response(null,{status,headers:{'Cache-Control':'no-store'}})
 }
 
-export async function attempts(request,db,now=Date.now()){
+// `send` (tally.js), when given, takes the record to be written a few
+// seconds later with others. `play`: the database published courses are
+// read from, when it is not `db`; `remember`, to keep those found for a
+// little while (courses.js).
+export async function attempts(request,db,now=Date.now(),{send,play=db,remember=false}={}){
   const size=Number(request.headers.get('Content-Length'))
   if(!db||request.method!=='POST'||request.headers.get('Origin')!==new URL(request.url).origin||
     request.headers.get('Content-Type')?.split(';')[0]!=='application/json'||
     !within(size,1024)||!size)return reply(404)
   const p=await request.json().catch(()=>null)
   // A published course's attempts are kept as the cities' are, under its key.
-  const course=await courseOf(db,p?.course).catch(()=>null)
+  const course=await courseOf(play,p?.course,remember?now:undefined).catch(()=>null)
   if(!valid(p,course))return reply(400)
   try{
     const [attempt,session,player]=await Promise.all([digest(p.attempt),digest(p.session),digest(p.player)])
     const last=p.splits.at(-1)||0,finished=p.end==='finish',look=lookIn(p)
-    await db.prepare(upsert).bind(attempt,session,player,date(now),Math.floor(now/1000),p.course,p.physics,p.input,
+    const values=[attempt,session,player,date(now),Math.floor(now/1000),p.course,p.physics,p.input,
       p.assist,p.tier,p.number,p.veteran,p.end,p.splits.length,JSON.stringify(p.splits),finished?last:null,
-      p.elapsed_cs,p.elapsed_cs-last,p.breaks,p.missed,p.revision,look.person,look.outfit,look.rope).run()
+      p.elapsed_cs,p.elapsed_cs-last,p.breaks,p.missed,p.revision,look.person,look.outfit,look.rope]
+    if(send){
+      send([{table:'attempt',row:Object.fromEntries(fields.map((k,i)=>[k,values[i]]))}])
+      return reply(204)
+    }
+    await db.prepare(upsert).bind(...values).run()
     return reply(204)
   }catch(error){
     // A database without the table yet: drop the record, quietly.

@@ -8,10 +8,11 @@ export function database(file=':memory:',schemas=['play','race','attempts','hist
   for(const schema of schemas)sql.exec(readFileSync(new URL('../worker/'+schema+'.sql',import.meta.url),'utf8'))
   const run=(query,args)=>({success:true,meta:{changes:Number(sql.prepare(query).run(...args).changes)}})
   const db={
-    prepare(query){
-      let args=[]
+    // As D1 does, bind gives a new statement: one prepared statement may be
+    // bound to different values within a batch.
+    prepare(query,args=[]){
       const statement={
-        bind(...values){args=values;return statement},
+        bind(...values){return db.prepare(query,values)},
         async run(){return run(query,args)},
         async all(){return {success:true,results:sql.prepare(query).all(...args)}},
         async first(){return sql.prepare(query).get(...args)??null},

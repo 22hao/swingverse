@@ -24,8 +24,15 @@ export const counted = (total,rows)=>!Number.isSafeInteger(total) || total < 1 ?
 export const everyone = players=>!Number.isSafeInteger(players) || players < 1 ? '' :
   players.toLocaleString('en-US')+(players === 1 ? ' total player' : ' total players')
 // While the board is out of reach, look again this often; sooner while a
-// run the player has asked to send is waiting for it.
-const slow = 30000, soon = 10000
+// run the player has asked to send is waiting for it. Each look that finds
+// it still out of reach doubles the wait, up to the longest, and every wait
+// is drawn a little either side, so pages that lost the board together do
+// not all come back at the same moment.
+const slow = 30000, soon = 10000, slowest = 300000, soonest = 30000
+export function later(misses,waiting,random = Math.random()) {
+  const base = waiting ? soon : slow, most = waiting ? soonest : slowest
+  return Math.round(Math.min(most,base * 2 ** Math.min(misses,10)) * (0.75 + 0.5 * random))
+}
 
 function read(key) {
   try { return JSON.parse(localStorage.getItem(key)) } catch { return null }
@@ -87,7 +94,7 @@ export function leaderboard(subject = course) {
   // undefined until the first answer, then 'on', 'none' (the site has no
   // board), 'down' (a board that cannot be reached right now) or 'stale'
   // (this page is older than the Worker).
-  let status, racer, seen = 0, mine, probing, timer = 0, latest = null
+  let status, racer, seen = 0, mine, probing, timer = 0, latest = null, misses = 0
   // The fastest finished run of this visit not yet on the board. `wanted`
   // holds the name once it has been sent: it is sent again by itself when
   // the board can be reached again.
@@ -118,6 +125,9 @@ export function leaderboard(subject = course) {
   }
 
   function become(next) {
+    // The waits start again from the shortest once the board is back and no
+    // run waits to go (a run that went clears it before this).
+    if (next !== 'down' && !held?.wanted) misses = 0
     if (next !== status) {
       status = next
       emit({type:'status',status})
@@ -137,10 +147,12 @@ export function leaderboard(subject = course) {
     timer = 0
     const waiting = held?.wanted && status !== 'stale' && status !== 'none'
     if (status !== 'down' && !waiting) return
+    const wait = later(misses,waiting)
     timer = setTimeout(async ()=>{
       timer = 0
+      misses++
       if (await probe() && status === 'on' && held?.wanted) send(held.wanted,held.result,held.input)
-    },waiting ? soon : slow)
+    },wait)
   }
 
   // One small read tells the menu whether there is a board at all. Only a
