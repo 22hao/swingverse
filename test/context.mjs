@@ -41,7 +41,9 @@ function lossy(rule){
     const power=options?.powerPreference
     asks.push(power)
     window.ext=gl.getExtension('WEBGL_lose_context')
-    if(rule==='all'||rule==='high'&&power==='high-performance'||rule==='first two'&&asks.length<3)window.ext.loseContext()
+    if(rule==='all'||rule==='high'&&power==='high-performance'||rule==='refused'&&power==='high-performance'||rule==='first two'&&asks.length<3)window.ext.loseContext()
+    // Handed out alive, and lost at its first work.
+    else if(rule==='refused')later(()=>this.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(),20)
     return gl
   }
 }
@@ -110,6 +112,17 @@ try{
     assert.equal(s.asks.length,4)
     assert.match(s.message,/Close the browser completely, then open it again\.$/)
     assert(s.error&&s.button&&s.canvases===1)
+    assert.equal(loads.length,1)
+  })
+  // The second connection is lost at its first work: passed over before the
+  // city is built on it, and the same word at once.
+  await visit('refused',async({page,error,state,loads})=>{
+    await error()
+    const s=await state()
+    assert.deepEqual(s.asks,['high-performance','default','high-performance','default'])
+    assert.match(s.message,/Close the browser completely, then open it again\.$/)
+    await page.waitForTimeout(3000)
+    assert((await state()).button)
     assert.equal(loads.length,1)
   })
   // Lost once the load is under way: word of a new start, the button if the

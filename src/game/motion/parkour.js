@@ -6,7 +6,7 @@ const VAULT = .38
 export function parkour(geo,body,p,v,action,wind) {
   const start = new Vector3(), end = new Vector3()
   const point = new Vector3(), normal = new Vector3(), across = new Vector3()
-  let bypass, fireEscape, lowCanopy, ceiling, wall, crest, climb, side, kicked, short, corner, bay, back
+  let bypass, fireEscape, lowCanopy, ceiling, wall, crest, climb, side = 0, kicked, short, corner, bay, back
   const facade = new Vector3()
   const kickNormal = new Vector3(), adjacent = []
 

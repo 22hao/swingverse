@@ -1,7 +1,7 @@
 import {Texture} from 'three'
 import {load,person} from './load.js'
 import {makeStage,makeRenderer} from './render/index.js'
-import {openContext} from './render/open.js'
+import {openContext,stillborn} from './render/open.js'
 import {release} from './render/release.js'
 import {city} from './world.js'
 import {play,beat} from './game/play.js'
@@ -38,7 +38,8 @@ const live=proof&&params.has('live')
 let lost=false,again=false,refused='silent'
 // Whether a context has lived, whether the game has drawn its first frame, and
 // what a loss now would end (realtime): a run under way, the course maker.
-let lived=false,started=false,ending=()=>({})
+// While the first one is being opened, its loss is not the page's.
+let opening=false,lived=false,started=false,ending=()=>({})
 const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
 // In Manhattan a phone's High stays within the light tier's pixels and samples.
 const gfx=graphics(params,proof,{capPhoneHigh:island,city:mapName}),{low,quality}=gfx
@@ -62,9 +63,9 @@ function failed(reason,error){
 
 function watch(scene){
   scene.addEventListener('webglcontextlost',e=>{
-    // A canvas given up while opening (render/open.js). Nothing else hears of
-    // it either, or the browser would go on trying to restore its context.
-    if(scene!==canvas)return e.stopImmediatePropagation()
+    // A canvas tried or given up while opening (render/open.js). Nothing else
+    // hears of it either, or the browser would go on trying to restore it.
+    if(opening||scene!==canvas)return e.stopImmediatePropagation()
     gone(e)
   })
   scene.addEventListener('webglcontextcreationerror',e=>{refused=refusal(e.statusMessage)})
@@ -77,7 +78,7 @@ function watch(scene){
   })
 }
 function gone(e){
-  e.preventDefault()
+  e?.preventDefault()
   if(lost)return
   lost=true
   report?.lost(gfx.before)
@@ -506,8 +507,10 @@ async function start(){
   let mark=perf.span('boot')
   let opened
   try{
+    opening=true
     opened=await openContext(canvas,makeRenderer,fresh)
   }finally{
+    opening=false
     // Tally the visit with its GPU family, or with none when WebGL 2 is missing.
     report?.gpu(opened?.renderer.getContext())
     report?.stage('page')
@@ -600,6 +603,9 @@ async function start(){
 
 start().catch(error=>{
   console.error(error)
+  // No try gave a context that works. Its own word of that may have come, and
+  // been passed over, while it was being tried.
+  if(!lived&&stillborn(canvas))gone()
   if(lost)return
   // With no context at all, tally why, beside the error itself.
   if(String(error).includes('Error creating WebGL')){
