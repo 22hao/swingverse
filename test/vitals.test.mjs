@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,settled} from '../src/vitals.js'
+import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,settled} from '../src/vitals.js'
 import {vitals} from '../worker/vitals.js'
 
 const origin='https://example.com'
@@ -187,7 +187,8 @@ test('the Worker refuses anything else',async()=>{
     {...good,device:'watch'},{...good,gpu:'voodoo'},{...good,version:2},{...good,agent:'Mozilla'},
     page([['user','x']]),page('stage'),
     page([['rate','manhattan 12']]),page([['rate','paris 30']]),page([['rate','sunset']]),page([['rate','sunset  30']]),page([['rate','30 sunset']]),
-    page([['start','manhattan kept']]),page([['start','manhattan low 30']]),page([['start','paris top 30']]),page([['start','sunset lower 12']])
+    page([['start','manhattan kept']]),page([['start','manhattan low 30']]),page([['start','paris top 30']]),page([['start','sunset lower 12']]),
+    page([['split','view']]),page([['split','sideways 30']]),page([['split','manhattan view 30']]),page([['split','reach 12']])
   ]
   for(const body of bad)assert.equal((await vitals(post(body),db,now,1)).status,400,JSON.stringify(body))
   assert.equal((await vitals(post('{'),db,now,1)).status,400)
@@ -235,6 +236,22 @@ test('where Auto chose its start, the rate goes out again with how it started',a
   }
   assert.deepEqual(rows().filter(r=>r.kind==='start').map(r=>[r.device,r.detail,r.n]),
     [['phone','manhattan kept 15',1],['phone','manhattan lower 15',1],['phone','manhattan top 15',1]])
+})
+
+test('in Manhattan, how the squares were drawn goes out again with the rate, where chosen at random',async()=>{
+  const {db,rows}=memory()
+  for(const [city,how] of [['manhattan','view'],['manhattan','reach'],['manhattan','sideways'],['manhattan',null],['sunset','view']]){
+    const sent=[]
+    const report=tally({send:d=>sent.push(d),device:'phone',city})
+    report.split(how)
+    for(let i=0;i<16*(rated+1);i++)report.played(1/16)
+    const want=[[['rate',city+' 15']]]
+    if(splits.includes(how)&&city==='manhattan')want.push([['split',how+' 15']])
+    assert.deepEqual(sent.map(d=>d.events),want,city+' '+how)
+    for(const d of sent)assert.equal((await vitals(post(d),db,now,1)).status,204)
+  }
+  assert.deepEqual(rows().filter(r=>r.kind==='split').map(r=>[r.device,r.detail,r.n]),
+    [['phone','reach 15',1],['phone','view 15',1]])
 })
 
 test('a context saved by a later try is told apart from a loss the player saw',async()=>{

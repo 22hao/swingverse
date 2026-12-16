@@ -70,27 +70,28 @@ export function split(geometry,size = CHUNK.size) {
   return out
 }
 
-// A layer drawn only close by, sorted so it can be drawn by the square.
-// A tile's detail layer is 256 m across but seen within 50 to 300 m: drawn
-// whole, most of its triangles are past the distance they were made for.
-// Here the triangles are put in order of the ground square their centre
-// lies in (the index is rewritten in place; nothing else changes), and the
-// squares come back ten numbers each: where the square's run starts in the
-// index and how long it is, the centre and radius of a sphere round its
-// triangles (for the view), and the ground they stand on, x0 z0 x1 z1 (for
-// the reach). The page draws each run as a mesh of its own on the same
-// buffers, within the layer's reach of the player and inside the view.
-// Null when one square holds everything, or the layer is small.
-// A square is a draw of its own, which costs about as much as five
-// thousand triangles, so a layer is cut only where that pays: the farther
-// a layer is seen from, the more of its squares are in reach at once and
-// the heavier it must be to be worth cutting.
+// A tile's layer sorted so it can be drawn by the square. A tile is 256 m
+// across, but a view takes in only part of it, and a detail layer is seen
+// within 50 to 400 m: drawn whole, most of its triangles are outside the
+// view or past the distance they were made for. Here the triangles are put
+// in order of the ground square their centre lies in (the index is
+// rewritten in place; nothing else changes), squares in nested blocks
+// (below), and the
+// squares come back twelve numbers each: where the square's run starts in
+// the index and how long it is, the centre and radius of a sphere round its
+// triangles (for the view), the ground they stand on, x0 z0 x1 z1 (for the
+// reach), and the square's column and row. The page draws the runs of the
+// squares in reach and in the view in one draw where the browser can
+// (perf/runs.js), so a square costs no draw of its own there. Null when one
+// square holds everything, or the layer is small.
 export const CELLS = {triangles:1500}
-// The square for a layer of so many triangles seen within `reach` metres:
-// 0 leaves it whole. Within 120 m about a third of a tile's half-tile
-// squares are in reach at a time (a quarter of its 64 m squares, worth
-// their sixteen draws only for the heaviest layers); within 200 m about
-// two thirds; within 320 m most.
+// The side of a square, metres: a sixteenth of a tile.
+export const CELL = 64
+
+// The ground by which a layer of so many triangles seen within `reach`
+// metres is judged in or out of reach: squares of that side, or 0 for the
+// tile as a whole. Within 120 m about a third of a tile's half-tile squares
+// are in reach at a time; within 200 m about two thirds; within 320 m most.
 export function cellFor(reach,triangles = Infinity) {
   if (reach <= 120) return triangles >= 140e3 ? 64 : triangles >= 6e3 ? 128 : 0
   if (reach <= 200) return triangles >= 20e3 ? 128 : 0
@@ -98,8 +99,16 @@ export function cellFor(reach,triangles = Infinity) {
   return 0
 }
 
+// A square's place in nested blocks: the bits of its column and row,
+// interleaved (columns and rows from -4096 to 4095).
+function nest(column,row) {
+  let at = 0
+  for (let bit = 12; bit >= 0; bit--) at = at*4+((row+4096) >> bit & 1)*2+((column+4096) >> bit & 1)
+  return at
+}
+
 // Numbers a square in what cells() returns.
-export const SQUARE = 10
+export const SQUARE = 12
 
 export function cells(geometry,size,least = CELLS.triangles) {
   const index = geometry.index?.array, position = geometry.attributes.position?.array
@@ -114,8 +123,14 @@ export function cells(geometry,size,least = CELLS.triangles) {
   }
   if (runs.size < 2) return null
   const sorted = new index.constructor(index.length), out = new Float32Array(SQUARE*runs.size)
+  // In nested blocks: each two by two block of squares, aligned on even
+  // columns and rows, then each two by two block of those, and so on, so
+  // the squares of any larger ground a layer is judged by lie in one run.
+  const place = key => key.split(',').map(Number)
+  const order = [...runs.keys()].map(key => [key,...place(key)]).sort((a,b) => nest(a[1],a[2])-nest(b[1],b[2]))
   let at = 0, k = 0
-  for (const list of runs.values()) {
+  for (const [key,column,row] of order) {
+    const list = runs.get(key)
     const start = at
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity
     for (const t of list) for (let v = 0; v < 3; v++) {
@@ -125,7 +140,7 @@ export function cells(geometry,size,least = CELLS.triangles) {
       if (y < y0) y0 = y; if (y > y1) y1 = y
       if (z < z0) z0 = z; if (z > z1) z1 = z
     }
-    out.set([start,at-start,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,Math.hypot(x1-x0,y1-y0,z1-z0)/2,x0,z0,x1,z1],SQUARE*k++)
+    out.set([start,at-start,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,Math.hypot(x1-x0,y1-y0,z1-z0)/2,x0,z0,x1,z1,column,row],SQUARE*k++)
   }
   index.set(sorted)
   return out

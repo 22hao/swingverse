@@ -256,7 +256,7 @@ test('the tiles\' small meshes are drawn as one and close up when tiles leave',a
 })
 
 test('a close layer is sorted into ground squares that together draw every triangle',async () => {
-  const {cells,cellFor,SQUARE} = await import('../src/island/perf/chunks.js')
+  const {cells,cellFor,CELL,SQUARE} = await import('../src/island/perf/chunks.js')
   const {BufferGeometry,BufferAttribute} = await import('three')
   // Quads scattered over a 256 m tile, up to 60 m high.
   const n = 900, position = new Float32Array(12*n), index = new Uint16Array(6*n)
@@ -273,7 +273,7 @@ test('a close layer is sorted into ground squares that together draw every trian
   const before = Array.from(index)
   const triangles = a => { const out = []; for (let t = 0; t < a.length; t += 3) out.push(a[t]+','+a[t+1]+','+a[t+2]); return out.sort() }
   const c = cells(g,64)
-  assert.equal(SQUARE,10)
+  assert.equal(SQUARE,12)
   assert.equal(c.length/SQUARE,16,'a quarter of a tile a square')
   // The runs follow one another and cover the index; the triangles are the same, in another order.
   let at = 0
@@ -293,15 +293,31 @@ test('a close layer is sorted into ground squares that together draw every trian
   }
   assert.equal(at,index.length)
   assert.deepEqual(triangles(index),triangles(before))
-  // Small layers, and layers seen from afar, stay whole.
+  // Small layers stay whole.
   assert.equal(cells(g,64,5000),null)
   assert.equal(cells(g,0),null)
   assert.equal(cells(g,1000),null)
+  assert.equal(CELL,64)
+  // Each square knows its column and row, and its ground lies about them.
+  for (let k = 0; k < c.length; k += SQUARE) {
+    const [column,row] = [c[k+10],c[k+11]]
+    assert.ok(Math.abs((c[k+6]+c[k+8])/2-(column+.5)*64) < 36 && Math.abs((c[k+7]+c[k+9])/2-(row+.5)*64) < 36)
+  }
+  // The ground a layer is judged in reach by, as before.
   assert.deepEqual([50,90,160,190,300,480,700,Infinity].map(r => cellFor(r)),[64,64,128,128,128,0,0,0])
-  // A square is a draw: the farther a layer is seen from, the heavier it must be to be cut.
   assert.deepEqual([200e3,140e3,139e3,6e3,5e3].map(n => cellFor(90,n)),[64,64,128,128,0])
   assert.deepEqual([200e3,20e3,19e3].map(n => cellFor(190,n)),[128,128,0])
   assert.deepEqual([200e3,50e3,49e3].map(n => cellFor(300,n)),[128,128,0])
+  // Squares in nested blocks: the squares of each aligned two by two block,
+  // and of each four by four, follow one another.
+  for (const side of [2,4]) {
+    const blocks = []
+    for (let k = 0; k < c.length; k += SQUARE) {
+      const b = Math.floor(c[k+10]/side)+','+Math.floor(c[k+11]/side)
+      if (blocks.at(-1) !== b) blocks.push(b)
+    }
+    assert.equal(new Set(blocks).size,blocks.length,'blocks of '+side)
+  }
 })
 
 test('a tile part comes with its close layers in squares, and the same triangles',async () => {

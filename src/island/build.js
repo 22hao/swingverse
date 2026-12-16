@@ -17,7 +17,7 @@ import {massing,frame} from './facade/massing.js'
 import {crownSite} from './facade/crowns.js'
 import {lotStrips,pave} from './plazas.js'
 import {medianPieces,paveMedian} from './dress/median.js'
-import {cells,cellFor} from './perf/chunks.js'
+import {cells,cellFor,CELL} from './perf/chunks.js'
 import {buildWater} from './water/walk.js'
 import {blockEngine,sheetLayer} from './facade/blocks.js'
 import {REACH,LOW} from './facade/kit.js'
@@ -439,11 +439,11 @@ export function buildTile(t,bands,{parks = [],low = false,plain = false,detail =
   const extra = city ? city.finish(L.solid) : {layers:[],solids:[]}
   extra.layers.push(...engineLayers)
   extra.solids.push(...made.solids)
-  // A layer seen only close by is put in order of ground squares, so the
-  // page can draw the squares within its reach and leave the rest.
+  // The tile's layers are put in order of ground squares, so the page can
+  // draw the squares in view and within reach and leave the rest.
   if (squares) for (const l of extra.layers) {
-    const c = cells(l.geometry,cellFor(l.reach ?? Infinity,l.geometry.index.count/3))
-    if (c) l.cells = c
+    const n = l.geometry.index.count/3, c = cells(l.geometry,CELL)
+    if (c) { l.cells = c; l.judge = cellFor(l.reach ?? Infinity,n) }
   }
   if (added) {
     // Only the richer layers; what they stand on is already there.
@@ -504,7 +504,8 @@ export function buildTile(t,bands,{parks = [],low = false,plain = false,detail =
   const strolls = quay ? {paths:new Float32Array(quay.paths.flat()),seats:new Float32Array(quay.seats.flat())} : null
   // The walk's lanterns [x, y, z, colour], lit as the city lights its own.
   const lanterns = quay ? new Float32Array(quay.lanterns) : null
-  return {strolls,quays,lanterns,walls:L.walls.geometry(),decks:L.decks.geometry(),solid:L.solid.geometry(),shade:L.shade.geometry(),road:road.geometry(),shapes:solid,owners,dress,shops,glows,contacts,layers:extra.layers,
+  const trim = L.solid.geometry(), trimCells = squares && trim ? cells(trim,CELL) : null
+  return {strolls,quays,lanterns,walls:L.walls.geometry(),decks:L.decks.geometry(),solid:trim,trimCells,shade:L.shade.geometry(),road:road.geometry(),shapes:solid,owners,dress,shops,glows,contacts,layers:extra.layers,
     vertices:L.walls.n+L.decks.n+L.solid.n+road.n+extra.layers.reduce((n,l) => n+l.geometry.attributes.position.count,0)}
 }
 

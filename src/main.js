@@ -24,6 +24,7 @@ import {closet} from './game/closet.js'
 import {webs,swatch} from './game/fiber/webs.js'
 import {racePanel} from './game/routes/panel.js'
 import {island,remember,linkedMap,mapName} from './map.js'
+import {splitMode} from './island/perf/runs.js'
 import {livePill,citySwitch,hold} from './game/live.js'
 
 let canvas=document.getElementById('scene')
@@ -518,6 +519,10 @@ async function start(){
   lived=true
   report?.opened(opened.tried)
   const ctx=makeStage(opened.renderer,{sky,art,low,portions,quality})
+  // How the island draws its squares; half of pages each way, counted.
+  const split=splitMode(params.get('split'),!!opened.renderer.getContext().getExtension('WEBGL_multi_draw'),proof?0:Math.random())
+  ctx.split=split.mode
+  if(split.drawn)report?.split(split.mode)
   const w=canvas.clientWidth,h=canvas.clientHeight
   const factor=proof?1:gfx.nominal(w,h)
   ctx.resize(w*factor,h*factor)

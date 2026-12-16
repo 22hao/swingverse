@@ -25,7 +25,8 @@ import {pools} from './perf/pool.js'
 import {BATCH,shed,trickle} from '../render/trickle.js'
 import {release as letGo} from '../render/release.js'
 import {lodsOf,reachOf} from './perf/lods.js'
-import {chunk,CHUNK,SQUARE} from './perf/chunks.js'
+import {chunk,CHUNK,SQUARE,CELL as SIDE} from './perf/chunks.js'
+import {runner} from './perf/runs.js'
 import {sure,settled} from './perf/sure.js'
 import {fading,FADE} from './perf/fade.js'
 import {REACH as TIER,LOW as TIER_LOW} from './facade/kit.js'
@@ -242,6 +243,8 @@ export async function island(ctx,progress) {
   // is made.
   choose(course)
   const {scene,u,camera} = ctx
+  // A tile's trim and layers draw only their squares in view (perf/runs.js).
+  const runs = runner(ctx.renderer?.getContext(),ctx.split)
   islandLook(ctx)
   // How far the island has come, for the loading screen. Each stage takes
   // about its share of the time the island takes to build, so the number
@@ -720,8 +723,8 @@ export async function island(ctx,progress) {
     }
     if (part) { flush(); yield 'sent' }
   }
-  // A layer's meshes, hidden: one, or one a ground square where the worker
-  // sorted it into squares (perf/chunks.js), all on the layer's buffers.
+  // A layer's mesh, hidden, in a list. Where the worker sorted the layer
+  // into squares (perf/chunks.js) it draws only those in reach and view.
   function layerMeshes(l,name) {
     const g = l.geometry
     if (!g) return []
@@ -729,27 +732,50 @@ export async function island(ctx,progress) {
     const mat = extra[l.name] ?? detailFor(reach)
     // A named layer's material never ends short of what a layer asks.
     const end = ends.get(mat)
-    if (end && Number.isFinite(reach) && reach > end.z) end.z = reach
+    if (end && Number.isFinite(reach) && reach > end.z) {
+      end.z = reach
+      // The squares the material had ended before are looked at again.
+      shownFrom.x = Infinity
+    }
     release(g)
-    const add = (geometry,at) => {
-      const m = mesh(geometry,mat,name,l.shadow ?? false)
-      m.userData.bytes = out.length ? 0 : bytes
-      m.userData.reach = reach
-      m.userData.fades = !!end
-      if (at) m.userData.at = at
-      m.visible = false
-      out.push(m)
-    }
+    const m = mesh(g,mat,name,l.shadow ?? false)
+    m.userData.bytes = bytes
+    m.userData.reach = reach
+    m.userData.fades = !!end
+    m.visible = false
+    // A layer sorted into squares draws those within reach (within()) and
+    // in view.
     const c = l.cells
-    if (!c) add(g,null)
-    else for (let k = 0; k < c.length; k += SQUARE) {
-      const square = new T.BufferGeometry()
-      square.setIndex(g.index)
-      for (const [n,a] of Object.entries(g.attributes)) square.setAttribute(n,a)
-      square.setDrawRange(c[k],c[k+1])
-      square.boundingSphere = new T.Sphere(new T.Vector3(c[k+2],c[k+3],c[k+4]),c[k+5])
-      add(square,[c[k+6],c[k+7],c[k+8],c[k+9]])
+    if (c) {
+      // The view's test of the whole layer, before its sources are let go.
+      if (!g.boundingSphere) {
+        const all = new T.Sphere(), one = new T.Sphere()
+        for (let k = 0; k < c.length; k += SQUARE) all.union(one.set(one.center.set(c[k+2],c[k+3],c[k+4]),c[k+5]))
+        g.boundingSphere = all
+      }
+      const on = m.userData.on = new Uint8Array(c.length/SQUARE).fill(1)
+      m.userData.squares = c
+      m.userData.end = end ?? null
+      // The ground the layer is judged in reach by, as when each square of
+      // that side was a mesh of its own: the squares in each, and the
+      // ground of all their triangles.
+      const judge = l.judge ?? 0
+      if (judge) {
+        const groups = new Map()
+        for (let k = 0, i = 0; i < c.length; k++, i += SQUARE) {
+          const key = Math.floor(c[i+10]*SIDE/judge)+','+Math.floor(c[i+11]*SIDE/judge)
+          let g = groups.get(key)
+          if (!g) groups.set(key,g = {ground:[Infinity,Infinity,-Infinity,-Infinity],members:[],all:new T.Sphere()})
+          g.ground = [Math.min(g.ground[0],c[i+6]),Math.min(g.ground[1],c[i+7]),Math.max(g.ground[2],c[i+8]),Math.max(g.ground[3],c[i+9])]
+          g.members.push(k)
+          g.all.union(new T.Sphere(new T.Vector3(c[i+2],c[i+3],c[i+4]),c[i+5]))
+        }
+        m.userData.judge = judge
+        m.userData.groups = [...groups.values()].map(({ground,members,all}) => ({ground,members,sphere:[...all.center.toArray(),all.radius]}))
+      }
+      runs.attach(m,c,on,m.userData.groups ?? null)
     }
+    out.push(m)
     return out
   }
   // Whether a tile's mesh is within its reach of p: by the tile's distance
@@ -758,11 +784,28 @@ export async function island(ctx,progress) {
   // distance the player moves between two looks are to spare, so a mesh
   // is on before its first pixel shows.
   const within = (m,d,p) => {
-    const at = m.userData.at
-    const reach = (m.userData.reach ?? Infinity)+(m.userData.fades ? FADE+RESHOW : at ? RESHOW : 0)
+    const c = m.userData.squares, groups = m.userData.groups
+    const reach = (m.userData.reach ?? Infinity)+(m.userData.fades ? FADE+RESHOW : groups ? RESHOW : 0)
     if (d > reach) return false
-    return !at || Math.hypot(Math.max(at[0]-p.x,0,p.x-at[2]),Math.max(at[1]-p.z,0,p.z-at[3])) <= reach
+    if (!c) return true
+    const on = m.userData.on
+    // In reach by the tile as a whole, or by the ground it is judged by.
+    if (!groups) on.fill(1)
+    else for (const {ground:g,members} of groups) {
+      const near = away(p,g[0],g[1],g[2],g[3]) <= reach ? 1 : 0
+      for (const k of members) on[k] = near
+    }
+    // A fading layer leaves out each square whose ground lies wholly past
+    // where its material has ended: no pixel of it would show.
+    const end = runs.mode === 'view' ? m.userData.end : null
+    if (end) {
+      const limit = end.z+FADE+RESHOW
+      for (let k = 0, i = 0; i < c.length; k++, i += SQUARE) if (on[k] && away(p,c[i+6],c[i+7],c[i+8],c[i+9]) > limit) on[k] = 0
+    }
+    return on.includes(1)
   }
+  // How far p is from the ground x0 z0 x1 z1, across the ground.
+  const away = (p,x0,z0,x1,z1) => Math.hypot(Math.max(x0-p.x,0,p.x-x1),Math.max(z0-p.z,0,p.z-z1))
   // Which layers and squares are on, looked at again every RESHOW metres.
   const shownFrom = new T.Vector3(Infinity,0,0)
   function reshow(p) {
@@ -802,6 +845,7 @@ export async function island(ctx,progress) {
       const shade = m === unseen
       const made = mesh(g,m,'Island '+tile.key+' · '+name,!shade)
       made.userData.bytes = bytes
+      if (!shade && r.trimCells) runs.attach(made,r.trimCells)
       if (shade) made.userData.shade = true
       made.visible = false
       tile.meshes.push(made)
