@@ -12,16 +12,34 @@ import {BufferAttribute,BufferGeometry,Mesh,MeshBasicMaterial,StaticDrawUsage} f
 // them), the square doubled until they do.
 export const CHUNK = {size:2500,triangles:20000,each:10000}
 
+// The square a triangle's centre lies in, as one number where its column
+// and row allow (as most do), else as the text "column,row": a key either
+// way, the same square always the same key.
+function squareOf(position,a,b,c,size) {
+  const i = Math.floor((position[a]+position[b]+position[c])/3/size), j = Math.floor((position[a+2]+position[b+2]+position[c+2])/3/size)
+  return i > -32768 && i < 32767 && j > -32768 && j < 32767 ? (i+32768)*65536+j+32768 : i+','+j
+}
+
 // How many squares of `size` metres the geometry's triangles lie in.
 export function spread(geometry,size = CHUNK.size) {
   const index = geometry.index?.array, position = geometry.attributes.position?.array
   if (!index || !position) return 0
   const cells = new Set()
-  for (let t = 0; t < index.length; t += 3) {
-    const a = 3*index[t], b = 3*index[t+1], c = 3*index[t+2]
-    cells.add(Math.floor((position[a]+position[b]+position[c])/3/size)+','+Math.floor((position[a+2]+position[b+2]+position[c+2])/3/size))
-  }
+  for (let t = 0; t < index.length; t += 3) cells.add(squareOf(position,3*index[t],3*index[t+1],3*index[t+2],size))
   return cells.size
+}
+
+// Vertex k of `to` is vertex order[k] of `from`, `width` words each;
+// vertices that follow one another in both go over in one piece.
+function gather(to,from,order,width) {
+  for (let k = 0; k < order.length;) {
+    let run = 1
+    while (k+run < order.length && order[k+run] === order[k]+run) run++
+    const at = k*width, start = order[k]*width, end = start+run*width
+    if (run > 16) to.set(from.subarray(start,end),at)
+    else for (let i = start, j = at; i < end; i++, j++) to[j] = from[i]
+    k += run
+  }
 }
 
 // The geometry as one geometry a square of `size` metres (by where each
@@ -31,34 +49,49 @@ export function split(geometry,size = CHUNK.size) {
   const index = geometry.index?.array, position = geometry.attributes.position?.array
   if (!index || !position || geometry.attributes.position.isInterleavedBufferAttribute) return null
   const cells = new Map()
+  let most = 0
   for (let t = 0; t < index.length; t += 3) {
-    const a = 3*index[t], b = 3*index[t+1], c = 3*index[t+2]
-    const key = Math.floor((position[a]+position[b]+position[c])/3/size)+','+Math.floor((position[a+2]+position[b+2]+position[c+2])/3/size)
+    const key = squareOf(position,3*index[t],3*index[t+1],3*index[t+2],size)
     let list = cells.get(key)
     if (!list) cells.set(key,list = [])
     list.push(t)
+    most = Math.max(most,index[t],index[t+1],index[t+2])
   }
   if (cells.size < 2) return null
   const names = Object.keys(geometry.attributes)
   if (names.some(n => geometry.attributes[n].isInterleavedBufferAttribute || !geometry.attributes[n].array)) return null
+  // Each attribute's bytes, a vertex's of them copied as they are, in
+  // words as wide as the vertex's bytes and the array's place allow.
+  const sources = names.map(name => {
+    const src = geometry.attributes[name], a = src.array
+    if (!ArrayBuffer.isView(a)) return {name,src,words:null,width:0}
+    const bytes = src.itemSize*a.BYTES_PER_ELEMENT
+    const Word = bytes%4 === 0 && a.byteOffset%4 === 0 ? Uint32Array : bytes%2 === 0 && a.byteOffset%2 === 0 ? Uint16Array : Uint8Array
+    return {name,src,Word,words:new Word(a.buffer,a.byteOffset,a.byteLength/Word.BYTES_PER_ELEMENT),width:bytes/Word.BYTES_PER_ELEMENT}
+  })
+  // Where each old vertex went in the square being made (-1: not yet).
+  const remap = new Int32Array(most+1).fill(-1)
   const out = []
   for (const list of cells.values()) {
     // The vertices this square uses, in the order they are met.
-    const remap = new Map(), order = []
+    const order = []
     const corners = new (list.length*3 > 65535 ? Uint32Array : Uint16Array)(list.length*3)
-    list.forEach((t,k) => {
+    for (let k = 0; k < list.length; k++) {
+      const t = list[k]
       for (let v = 0; v < 3; v++) {
         const old = index[t+v]
-        let at = remap.get(old)
-        if (at === undefined) { at = order.length; remap.set(old,at); order.push(old) }
+        let at = remap[old]
+        if (at < 0) { at = order.length; remap[old] = at; order.push(old) }
         corners[3*k+v] = at
       }
-    })
+    }
+    for (const old of order) remap[old] = -1
     const g = new BufferGeometry()
-    for (const name of names) {
-      const src = geometry.attributes[name], n = src.itemSize
+    for (const {name,src,Word,words,width} of sources) {
+      const n = src.itemSize
       const array = new src.array.constructor(order.length*n)
-      order.forEach((old,k) => { for (let c = 0; c < n; c++) array[k*n+c] = src.array[old*n+c] })
+      if (words) gather(new Word(array.buffer),words,order,width)
+      else order.forEach((old,k) => { for (let c = 0; c < n; c++) array[k*n+c] = src.array[old*n+c] })
       const attribute = new src.constructor(array,n,src.normalized)
       attribute.gpuType = src.gpuType
       g.setAttribute(name,attribute)

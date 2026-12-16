@@ -3,7 +3,6 @@ import {load,person} from './load.js'
 import {makeStage,makeRenderer} from './render/index.js'
 import {openContext,stillborn} from './render/open.js'
 import {release} from './render/release.js'
-import {city} from './world.js'
 import {play,beat} from './game/play.js'
 import {controls} from './game/controls.js'
 import {outfitPanel} from './game/input/outfits.js'
@@ -28,6 +27,10 @@ import {racePanel} from './game/routes/panel.js'
 import {island,remember,linkedMap,mapName} from './map.js'
 import {splitMode} from './island/perf/runs.js'
 import {livePill,citySwitch,hold} from './game/live.js'
+
+// Each city's builder is a module of its own, and a page loads only its
+// city's, asked for as the page starts: it arrives beside the scene.
+const builder=island?import('./island/index.js').then(m=>m.island):import('./world.js').then(m=>m.city)
 
 let canvas=document.getElementById('scene')
 const screen=document.getElementById('dawn')
@@ -534,8 +537,7 @@ async function start(){
   progress(built+downloaded)
   mark=perf.span('stage',mark)
   await checkpoint()
-  // The island is its own module, loaded only when chosen.
-  const build=island?(await import('./island/index.js')).island:city
+  const build=await builder
   await build(ctx,async n=>{
     built=.06+n*.60
     progress(built+downloaded)

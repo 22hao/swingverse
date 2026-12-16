@@ -147,6 +147,9 @@ const air = keepAir([
 // count workers, of which start begin at once; grow() starts the rest.
 function pool(count,start = count) {
   const workers = [], queue = [], waiting = new Map()
+  // Jobs asked ahead of the page (ahead()), by their message, until the
+  // page asks for the same message (run()) and takes them over.
+  const early = new Map()
   let serial = 0
   function add() {
     const worker = new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
@@ -185,12 +188,40 @@ function pool(count,start = count) {
       worker.postMessage(job.message)
     }
   }
+  function run(message,{priority = () => 0,part,pin = null} = {}) {
+    const key = early.size ? JSON.stringify(message) : null
+    const asked = key && early.get(key)
+    if (asked) {
+      early.delete(key)
+      return asked.take(part)
+    }
+    return new Promise((resolve,reject) => {
+      queue.push({message:{...message,id:serial++},priority,part,pin,resolve,reject})
+      next()
+    })
+  }
   return {
-    run(message,{priority = () => 0,part,pin = null} = {}) {
-      return new Promise((resolve,reject) => {
-        queue.push({message:{...message,id:serial++},priority,part,pin,resolve,reject})
-        next()
-      })
+    run,
+    // Start a job the page will ask for later with the same message: its
+    // parts wait for whoever takes it over.
+    ahead(message,options = {}) {
+      const key = JSON.stringify(message)
+      if (early.has(key)) return
+      const parts = []
+      let to = null
+      const answer = run(message,{...options,part:data => to ? to(data) : parts.push(data)})
+      answer.catch(() => {})
+      early.set(key,{take(part) {
+        to = part ?? null
+        for (const data of parts.splice(0)) to?.(data)
+        return answer
+      }})
+    },
+    // Let go of jobs asked ahead that the page never asked for.
+    forget() {
+      const keys = new Set(early.keys())
+      early.clear()
+      if (keys.size) this.drop(message => keys.has(JSON.stringify({...message,id:undefined})))
     },
     // Start the rest, or one more (one: true); whether all have started.
     grow(one = false) {
@@ -447,6 +478,25 @@ export async function island(ctx,progress) {
   const facing = new T.Vector3(0,0,-1), last = new T.Vector3(Infinity,0,0)
   let lastT = 0
 
+  // The far outlines, by regions of eight by eight tiles (below).
+  const regions = [], regionRows = Math.ceil(grid.rows/8)
+  for (let i = grid.i0; i < grid.i0+grid.cols; i += 8) for (let j = grid.j0; j < grid.j0+grid.rows; j += 8)
+    regions.push({cells:[i,i+8,j,j+8],box:[i*TILE,j*TILE,(i+8)*TILE,(j+8)*TILE],simple:null,full:null,state:null})
+  const farJob = {kind:'far',url:String(path(index.files.far)),grid,bands}
+  const span = (r,p) => Math.hypot(Math.max(r.box[0]-p.x,0,p.x-r.box[2]),Math.max(r.box[1]-p.z,0,p.z-r.box[3]))
+  // How far a tile is from p, across the ground.
+  const distance = (i,j,p) => {
+    const x0 = i*TILE, z0 = j*TILE
+    const dx = Math.max(x0-p.x,0,p.x-x0-TILE), dz = Math.max(z0-p.z,0,p.z-z0-TILE)
+    return Math.hypot(dx,dz)
+  }
+  // Nearest first, counting the way ahead; behind the camera last.
+  function rank(i,j) {
+    const d = Math.min(distance(i,j,player),distance(i,j,ahead)*.8)
+    const dx = (i+.5)*TILE-player.x, dz = (j+.5)*TILE-player.z
+    return d+(d > 150 && dx*facing.x+dz*facing.z < 0 ? BEHIND : 0)
+  }
+
   // The land, the water and the parks.
   const base = shop.run({kind:'base',url:String(path(index.files.base))}).then(({parcel}) => {
     const b = unpack(parcel)
@@ -467,6 +517,23 @@ export async function island(ctx,progress) {
     plain.matrixWorldAutoUpdate = true
     return landMask(b.land,index.bounds)
   })
+  // What the first plan (below) will ask of the workers, asked now, so they
+  // build it while this thread makes the grounds and the landmarks: the far
+  // outlines, those round the start in full, and the tiles in reach of it.
+  // The answers wait for the plan, which takes them over as its own. Not on
+  // a phone, which holds less: there they are asked for when the plan is
+  // made, as they always were.
+  if (!low) {
+    shop.ahead({...farJob,regions:regions.map(r => r.cells),simple:true,towers:true},{pin:0,priority:() => -1})
+    for (const region of regions) if (span(region,player) <= FAR_FULL.high)
+      shop.ahead({...farJob,regions:[region.cells]},{pin:0,priority:() => REACH.high+span(region,player)})
+    const n = Math.ceil(reach/TILE)+1, at = new Map(index.tiles.map(e => [e[0]+','+e[1],e]))
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      const e = at.get(i+','+j)
+      if (e && distance(i,j,player) <= reach)
+        shop.ahead({kind:'tile',url:String(path(e[2])),bands,base:String(path(index.files.base)),low,detail:'base'},{priority:() => rank(i,j)})
+    }
+  }
   // Supplied grounds: always shown, their colliders always live.
   const still = [], beyond = []
   // undefined: the island's own water; else the items that replace it.
@@ -515,9 +582,6 @@ export async function island(ctx,progress) {
   // The far outlines, by regions of eight by eight tiles: every region as
   // plain boxes at once, and those round the player in full outline as
   // they come within FAR_FULL. One worker keeps the far data.
-  const regions = [], regionRows = Math.ceil(grid.rows/8)
-  for (let i = grid.i0; i < grid.i0+grid.cols; i += 8) for (let j = grid.j0; j < grid.j0+grid.rows; j += 8)
-    regions.push({cells:[i,i+8,j,j+8],box:[i*TILE,j*TILE,(i+8)*TILE,(j+8)*TILE],simple:null,full:null,state:null})
   const regionOf = cells => regions.find(r => r.cells.every((v,k) => v === cells[k]))
   let regionsDone = 0, farBytes = 0, nearBytes = 0
   const towers = []
@@ -559,7 +623,6 @@ export async function island(ctx,progress) {
     m.userData.spans = spans
     return m
   }
-  const farJob = {kind:'far',url:String(path(index.files.far)),grid,bands}
   const far = shop.run({...farJob,regions:regions.map(r => r.cells),simple:true,towers:true},{pin:0,priority:() => -1,part:({parcel}) => {
     const r = unpack(parcel)
     if (r.towers) {
@@ -604,7 +667,6 @@ export async function island(ctx,progress) {
       index.needsUpdate = true
     }
   }
-  const span = (r,p) => Math.hypot(Math.max(r.box[0]-p.x,0,p.x-r.box[2]),Math.max(r.box[1]-p.z,0,p.z-r.box[3]))
   // Regions near the player in full outline; let go again well past.
   function farPlan(p) {
     const near = low ? FAR_FULL.low : FAR_FULL.high
@@ -647,17 +709,6 @@ export async function island(ctx,progress) {
   for (const c of still) admit(fixed,c)
   collide = shapes => { for (let k = 0; k+6 < shapes.length; k += 7) admit(fixed,shapes.subarray(k,k+7)); version++ }
   for (const shapes of held.splice(0)) collide(shapes)
-  const distance = (i,j,p) => {
-    const x0 = i*TILE, z0 = j*TILE
-    const dx = Math.max(x0-p.x,0,p.x-x0-TILE), dz = Math.max(z0-p.z,0,p.z-z0-TILE)
-    return Math.hypot(dx,dz)
-  }
-  // Nearest first, counting the way ahead; behind the camera last.
-  function rank(i,j) {
-    const d = Math.min(distance(i,j,player),distance(i,j,ahead)*.8)
-    const dx = (i+.5)*TILE-player.x, dz = (j+.5)*TILE-player.z
-    return d+(d > 150 && dx*facing.x+dz*facing.z < 0 ? BEHIND : 0)
-  }
   // A tile's build is asked again once if it fails; failing again, the
   // tile stays drawn by the far tier and takes the far tier's boxes for
   // its buildings as its colliders (perf/sure.js), until it is let go.
@@ -1355,6 +1406,7 @@ export async function island(ctx,progress) {
   // Start on the tallest roof at the origin.
   player.set(0,0,0)
   plan(player)
+  shop.forget()
   const total = tiles.size
   while (tiles.size && [...tiles.values()].some(t => !settled(t))) {
     await new Promise(resolve => setTimeout(resolve,16))
