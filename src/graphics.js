@@ -147,7 +147,8 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
 
   return {
     quality,low,recovering,step,
-    // Whether the card gets the city a piece at a time (render/portions.js):
+    // Whether the card gets the city a piece at a time while the page loads
+    // (render/portions.js):
     // on the light tier of a phone or tablet, and in the light capture build.
     portions:low&&(coarse||!!proof),
     // On the first page after a loss, what it ended: {run, maker}, a run

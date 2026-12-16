@@ -585,6 +585,9 @@ async function start(){
   report?.started(gfx.started)
   if(lost)return
   started=true
+  // From here a shadow bake is small enough to go to the card in one piece
+  // again (render/portions.js).
+  ctx.portions=false
   perf.span('first frames',mark)
   perf.span('ready')
   report?.stage('frame')
