@@ -17,7 +17,11 @@
 //     holes: [[x,z,...], ...],         optional: rings cut out of the island's land (a
 //                                      sunken plaza, a pool); the cut shows stone walls
 //                                      down to below the water line
-//     build(api) {                     called once on the page, when the island loads
+//     build(api) {                     called on the page when the island loads, and for a
+//                                      landmark listed in late.js again, with api.again
+//                                      set, each time its near model is wanted: then only
+//                                      `near` is read, and it must be the same as before
+//                                      and register nothing with the page a second time
 //       return {
 //         near: [...items],            shown while the tile holding `at` is near
 //         far: [...items],             shown otherwise (a cheap silhouette)
@@ -53,7 +57,8 @@
 // bins, contains, suppress and holes: keep its top level free of page globals
 // (document, window, canvas); do page work inside build.
 //
-// api: {T (three.js), ctx, STREET, WATER, heightAt, materials, paint(geometry, color, kind, glow)}
+// api: {T (three.js), ctx, STREET, WATER, heightAt, materials, paint(geometry, color, kind, glow),
+// again (true when the near model is built again)}
 import {entries as midtown} from './mid.js'
 import {entries as downtown} from './down.js'
 import {entry as lawns} from '../park/lifted.js'

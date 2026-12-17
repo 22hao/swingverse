@@ -55,11 +55,14 @@ function packSurface(g, values) {
 // Visibility culling can still rewrite the separate index buffer each frame.
 // loose: also meshes with a fragment shader of their own; their UVs stay, as
 // their own finish may read them.
-export function pack(ctx, {loose = false} = {}) {
+// meshes: only these, which have joined the scene since (default: all of it).
+export function pack(ctx, {loose = false, meshes = null} = {}) {
   const unique = new Map()
-  ctx.scene.traverse(o => {
+  const see = o => {
     if (o.geometry) unique.set(o.geometry, unique.has(o.geometry) ? null : o)
-  })
+  }
+  if (meshes) meshes.forEach(see)
+  else ctx.scene.traverse(see)
   const standard = ctx.material()
   for (const [g, mesh] of unique) {
     if (!mesh || !eligible(mesh, standard, loose)) continue

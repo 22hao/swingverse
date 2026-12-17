@@ -13,10 +13,11 @@
 // parts go until the city fits or none is left: first those that cannot be
 // seen where they are (a tile's mid and fine layers, whose materials end
 // short of the distance they are asked for at), then those that can (a
-// tile, a far block in full: each is drawn as it would be to a player
-// coming the other way, who has not had it yet). Of each kind the one
-// farthest through its linger goes first. Nothing that is asked for is ever
-// let go for room.
+// tile: it is drawn as it would be to a player coming the other way, who
+// has not had it yet). Of each kind the one farthest through its linger
+// goes first. Nothing that is asked for is ever let go for room. (A far
+// region lingers in full outline too, but holds no more for it: its boxes
+// are let go while it does.)
 
 // A part this few metres past the distance it is asked for at is never let
 // go for room: a player stepping back and forth across a ring's edge would
@@ -45,11 +46,13 @@ export function surplus(spares,over) {
 
 const MB = 1048576
 // The room a device gives the streamed city, in bytes: what index.js counts
-// of tiles, their layers and the far tier, the whole-island boxes included.
+// of tiles, their layers and the far tier, its boxes included.
 // Asked for alone, standing still, the city is 180-200 MB at the median
 // place on the light tier and 240 MB on the full one, 250-280 MB and 355 MB
-// at one place in ten. The room leaves a phone about half of what it kept
-// behind the player, and a computer nearly all of it.
+// at one place in ten (with every region's boxes held: those under a full
+// outline have since been let go, 14 MB at the median place on the light
+// tier and 20 MB on the full one). The room leaves a phone about half of
+// what it kept behind the player, and a computer nearly all of it.
 //   low     the light tier
 //   coarse  a phone or tablet
 //   memory  navigator.deviceMemory in GB, where the browser tells

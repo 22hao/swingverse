@@ -8,8 +8,9 @@ export function asks({index,path,low,pads = false}) {
   return {
     base:() => ({kind:'base',url:base}),
     // The far outlines of regions of tiles, whole; simple: their boxes
-    // only, with the towers.
-    far:(regions,simple = false) => ({kind:'far',url:far,grid,bands,pads,regions:regions.map(r => r.cells),...simple ? {simple:true,towers:true} : {}}),
+    // only, with the island's towers unless the page has them (towers).
+    far:(regions,simple = false,towers = simple) => ({kind:'far',url:far,grid,bands,pads,regions:regions.map(r => r.cells),
+      ...simple ? {simple:true} : {},...towers ? {towers:true} : {}}),
     // entry: a tile's, from the index; detail: which of its layers.
     tile:(entry,detail = 'base') => ({kind:'tile',url:String(path(entry[2])),bands,base,low,pads,detail}),
     // A tile that could not be built: its boxes from the far tier.

@@ -28,8 +28,9 @@ export function entry(e) {
     id:e.key,name:e.name,at:e.at ?? e.center,bins:e.bins.map(Number),suppress:!e.adds,
     build(api) {
       const r = e.build()
-      // Light it throws into the air and onto passers-by, after dark.
-      if (e.lights && api?.ctx) e.lights(api.ctx)
+      // Light it throws into the air and onto passers-by, after dark: once,
+      // not each time its near model is built again (late.js).
+      if (e.lights && api?.ctx && !api.again) e.lights(api.ctx)
       return {
         near:[{geometry:r.near.walls,material:'walls'},{geometry:r.near.trim,material:'trim'},
           {geometry:r.near.detail,material:'trim'},
