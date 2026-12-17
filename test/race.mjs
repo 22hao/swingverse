@@ -428,6 +428,17 @@ async function desktop(){
   // The focus starts on Retry, so Enter retries.
   assert(await card('.again').evaluate(e=>e===document.activeElement),'Retry should hold the focus')
   await shot('card')
+  // The results stand in the middle of the screen: the move to make is the player's.
+  const middle=await page.locator('dialog').evaluate(d=>{const r=d.getBoundingClientRect();return r.left+r.width/2-innerWidth/2})
+  assert(Math.abs(middle)<=1,`The results are ${middle}px off the middle`)
+  // On a wider screen the credit shows under the results, never over Retry
+  // and Free roam: with no room for both the card scrolls.
+  await page.setViewportSize({width:1280,height:720})
+  await frames(4)
+  const [foot,credit]=await page.evaluate(()=>['.results footer','.race .credit'].map(q=>document.querySelector(q).getBoundingClientRect().toJSON()))
+  assert(credit.height>0&&foot.bottom<=credit.top+1,`The credit covers the results' buttons ${JSON.stringify([foot,credit])}`)
+  await page.setViewportSize({width:960,height:540})
+  await frames(4)
 
   // Change the name in place. Only the allowed characters stay, bad names
   // are turned away, and the old name stays.
@@ -812,28 +823,28 @@ async function touch(){
   await page.locator('.ink-controls.touch').waitFor()
   // Pause and Music are the buttons in the corner, with the Discord link
   // before them. Restart is in Pause's menu.
-  const pause=await inView(page.locator('.play .pause'),'Pause')
+  const pause=await inView(page.locator('.corner .pause'),'Pause')
   assert(pause.width>=40&&pause.height>=44,'Pause should be a full tap target')
-  const music=await inView(page.locator('.play .music'),'Music')
+  const music=await inView(page.locator('.corner .music'),'Music')
   assert(music.width>=40&&music.height>=44,'Music should be a full tap target')
   assert(apart(music,pause)&&music.x+music.width<=pause.x&&Math.abs(music.y-pause.y)<1,'Music should be beside Pause')
-  const discord=await inView(page.locator('.play .discord'),'Discord')
+  const discord=await inView(page.locator('.corner .discord'),'Discord')
   assert(discord.width>=40&&discord.height>=44,'Discord should be a full tap target')
   assert(apart(discord,music)&&discord.x+discord.width<=music.x&&Math.abs(discord.y-music.y)<1,'Discord should be beside Music')
-  assert.equal(await page.locator('.play .discord').getAttribute('href'),'https://discord.gg/WaTgK5aXce')
-  assert.equal(await page.locator('.play .discord').getAttribute('target'),'_blank')
-  assert.equal(await page.locator('.play .discord').getAttribute('rel'),'noopener')
-  assert.equal(await page.locator('.play .corner button').count(),2,'Pause and Music should be the only buttons over the play')
+  assert.equal(await page.locator('.corner .discord').getAttribute('href'),'https://discord.gg/WaTgK5aXce')
+  assert.equal(await page.locator('.corner .discord').getAttribute('target'),'_blank')
+  assert.equal(await page.locator('.corner .discord').getAttribute('rel'),'noopener')
+  assert.equal(await page.locator('.corner button').count(),2,'Pause and Music should be the only buttons over the play')
   assert.equal(await page.locator('.play>button').count(),0)
   // A tap turns the score off, and the next visit finds it so; another, on.
   for(const [on,kept] of [['false','off'],['true',null]]){
-    await page.locator('.play .music').tap()
-    await page.waitForFunction(on=>document.querySelector('.play .music').getAttribute('aria-pressed')===on,on)
+    await page.locator('.corner .music').tap()
+    await page.waitForFunction(on=>document.querySelector('.corner .music').getAttribute('aria-pressed')===on,on)
     assert.equal(await page.evaluate(()=>localStorage.getItem('swing-tune')),kept)
     assert.equal(await page.evaluate(()=>localStorage.getItem('swing-sound')),null)
   }
   const restart=async()=>{
-    await page.locator('.play .pause').tap()
+    await page.locator('.corner .pause').tap()
     await page.locator('dialog .actions [data-do="reset"]').tap()
     await page.waitForFunction(()=>!document.querySelector('dialog').open)
   }
@@ -994,7 +1005,7 @@ async function touch(){
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   assert.equal((await peek()).race,'idle')
   assert.notEqual(Math.round((await peek()).position[1]),start.y)
-  const button=await inView(page.locator('.play .pause'),'Landscape pause')
+  const button=await inView(page.locator('.corner .pause'),'Landscape pause')
   // The corner map is back, the city alone, clear of the pause button.
   await hud('.map').waitFor()
   await frames(2)
@@ -1009,7 +1020,7 @@ async function touch(){
   if(form){
     // The pause menu's Get Updates: a join there shows on the list in
     // both places, and is remembered.
-    await page.locator('.play .pause').tap()
+    await page.locator('.corner .pause').tap()
     await page.waitForFunction(()=>document.querySelector('dialog').open)
     const menuEmail=page.locator('#signup-menu')
     await menuEmail.tap()
@@ -1241,9 +1252,9 @@ const pill={
   },
   hud:['.ink-route .watch .face','.ink-route .note','.ink-route .split','.ink-route .map','.ink-route .hint','.ink-route .tip .range',
     '.ink-today','.ink-controls .cue','.ink-controls output','#open-full'],
-  thumbs:['.ink-controls .play .pause','.ink-controls .play .music','.ink-controls .play .discord','.ink-controls [data-hold]','.ink-controls .stick'],
+  thumbs:['.ink-controls .corner .pause','.ink-controls .corner .music','.ink-controls .corner .discord','.ink-controls [data-hold]','.ink-controls .stick'],
   // The top row, which the first-visit line and the strip under it keep below.
-  top:['.ink-route .map','.ink-controls .play .pause','.ink-controls .play .music','.ink-controls .play .discord','.ink-live .chip','.ink-city .toggle .chip','#open-full'],
+  top:['.ink-route .map','.ink-controls .corner .pause','.ink-controls .corner .music','.ink-controls .corner .discord','.ink-live .chip','.ink-city .toggle .chip','#open-full'],
   intro:['.ink-route .hint','.ink-controls .play .cue']
 }
 // Notes when the pill first shows, when it folds, when the first-visit line
@@ -1308,13 +1319,13 @@ async function liveDesktop(){
   await page.setViewportSize({width:340,height:600})
   await game.frames(3)
   await inView(chip,'340x600 count')
-  await pill.apart(game,'340x600 run',['.ink-live .chip','.ink-city .toggle .chip','.play .discord','.play .music','.play .pause'],pill.hud)
+  await pill.apart(game,'340x600 run',['.ink-live .chip','.ink-city .toggle .chip','.corner .music','.corner .pause'],pill.hud)
   await shot('live-desktop-narrow')
   await page.setViewportSize({width:960,height:540})
-  // One row: the count, the city, Discord, Music, Pause. In full
-  // or folded, and with a longer name, nothing in it meets.
+  // One row: the count, the city, Music, Pause. In full or folded, and
+  // with a longer name, nothing in it meets.
   await page.setViewportSize({width:1280,height:720})
-  const chips=['.ink-live .chip','.ink-city .toggle .chip','.play .discord','.play .music','.play .pause']
+  const chips=['.ink-live .chip','.ink-city .toggle .chip','.corner .music','.corner .pause']
   for(const name of [null,'A Course Of Twenty Four!']){
     if(name)await page.evaluate(name=>document.querySelector('.ink-city .toggle .name').textContent=name,name)
     await game.frames(3)
@@ -1330,6 +1341,13 @@ async function liveDesktop(){
     assert(face.y>=end.y+end.height&&Math.abs(face.x+face.width-(end.x+end.width))<=1.5,`The clock is not under the row at the right: ${JSON.stringify([face,end])}`)
     assert(1280-end.x-end.width<=14.5,'Pause is not at the right edge')
   }
+  // Discord is at the foot instead, right of "Made with RenderBoy", a pill
+  // of its height on its line, at the right edge.
+  const [made,discord]=await Promise.all(['#made-with','.corner .discord'].map(s=>page.locator(s).boundingBox()))
+  assert(Math.abs(made.y-discord.y)<1&&Math.abs(made.height-discord.height)<1&&Math.abs(discord.width-discord.height)<.5,
+    `Discord is not a pill beside the credit: ${JSON.stringify([made,discord])}`)
+  assert(discord.x>=made.x+made.width&&discord.x-made.x-made.width<=8,`Discord is not right of the credit: ${JSON.stringify([made,discord])}`)
+  assert(Math.abs(1280-discord.x-discord.width-14)<=.5&&Math.abs(720-discord.y-discord.height-12)<=.5,'Discord is not in the corner')
   await shot('live-desktop-wide')
   await page.setViewportSize({width:960,height:540})
   // Back on the summit (R), held in full: clear of everything there too.
@@ -1347,6 +1365,9 @@ async function liveDesktop(){
   assert.notEqual(await page.evaluate(()=>document.activeElement?.classList.contains('ink-live')),true)
   assert(await card('.board .back').isHidden(),'Back shown on a board opened from play')
   await shot('live-desktop-board')
+  // Where the pause card sits, as from the card itself (below).
+  const edge=()=>page.locator('dialog').evaluate(d=>d.getBoundingClientRect().right)
+  const fromCount=await edge()
   await card('.board .close').click()
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await pill.settled(page,true)
@@ -1355,15 +1376,31 @@ async function liveDesktop(){
   await card('.board').waitFor()
   await page.keyboard.press('Tab')
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
+  // From the pause card the board is its submenu, in its place, and Back
+  // goes to the card. Opened from the count it took the same place.
+  await page.keyboard.press('Escape')
+  const entry=page.locator('dialog[open] article:not(.race) [data-do="board"]')
+  await entry.waitFor()
+  const paused=await edge()
+  await entry.click()
+  await card('.board').waitFor()
+  const fromPause=await edge()
+  assert(Math.abs(fromPause-paused)<=1&&Math.abs(fromCount-paused)<=1,
+    `The board is not where the pause card is: ${JSON.stringify({paused,fromPause,fromCount})}`)
+  await card('.board .back').click()
+  await entry.waitFor()
+  assert(Math.abs(await edge()-paused)<=1,'The pause card moved after the board')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await game.done()
-  log('Live count on a desktop: left of the pills, folds as the clock comes up, the clock under the row, opens the board')
+  log('Live count on a desktop: left of the pills, folds as the clock comes up, the clock under the row, opens the board where the pause card sits')
 }
 
 async function liveTouch(){
   const env={PLAY:database().db,live:18700}
   const game=await visit({env,touch:true,size:[390,844],init:watchPill})
   const {page,leave,rest,inView,card,shot}=game
-  const node=page.locator('.ink-live'),chip=page.locator('.ink-live .chip'),pause=page.locator('.ink-controls .play .pause')
+  const node=page.locator('.ink-live'),chip=page.locator('.ink-live .chip'),pause=page.locator('.ink-controls .corner .pause')
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   await pill.settled(page,true)
   await page.locator('.ink-route .hint').waitFor()
@@ -1383,7 +1420,7 @@ async function liveTouch(){
   // under the pause button, or beside it on the left in a short frame (a
   // phone on its side, or the X card's own size).
   const city=page.locator('.ink-city .toggle .chip')
-  const corner=['.ink-controls .play .discord','.ink-controls .play .music','.ink-controls .play .pause']
+  const corner=['.ink-controls .corner .discord','.ink-controls .corner .music','.ink-controls .corner .pause']
   // The count, the city, Discord, Music, Pause in one row. On a narrow
   // screen the city goes under the row at its right edge, and on a narrower
   // phone on its side the title card takes the count's place while it shows.
@@ -1470,7 +1507,7 @@ async function liveTouch(){
   assert(await card('.board .back').isHidden(),'Back shown on a board opened from play')
   await card('.board .close').tap()
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
-  await page.locator('.play .pause').tap()
+  await page.locator('.corner .pause').tap()
   await page.locator('dialog .actions [data-do="board"]').tap()
   await card('.board .back').waitFor()
   assert(await card('.board .close').isHidden(),'An X shown on a board opened from the menu')

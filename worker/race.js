@@ -241,6 +241,22 @@ export async function owns(db,player,name){
 // The stored form of a name, and the form with digits read as letters.
 export const forms=name=>[plain(name),...['i','l'].map(one=>plain(name).replace(/\d/g,d=>d==='1'?one:'o_zeasgtbg'[d]))]
 
+// The name a player may show the others in the city while they play
+// (worker/crowd.js): the one the board would show for them now, or null.
+// `id` is the browser's key, as a run carries it. Every check a name gets
+// before the board stores it, and the two that keep a row off the board: a
+// banned browser shows no name, and neither does one whose times were
+// hidden. Small reads by key, and the owners only for a reserved name.
+export async function shown(db,raw,id){
+  const named=check(raw)
+  if(named.error||typeof id!=='string'||!uuid.test(id))return null
+  const player=await digest(id)
+  const [bans,hidden,allowed]=await Promise.all([banned(db,player,...forms(named.name)),
+    db.prepare('SELECT 1 FROM race_times WHERE player_id=? AND hidden=1 LIMIT 1').bind(player).first(),
+    !named.reserved||owns(db,player,named.name)])
+  return allowed&&!hidden&&!bans.results.length?named.name:null
+}
+
 // How many browsers have finished a course, kept as each one's first run on
 // its all-time board goes on: a published course's on its row in the list,
 // a city's in race_stats (worker/community.sql counts the finishes made

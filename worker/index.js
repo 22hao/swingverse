@@ -8,6 +8,8 @@ import {archive} from './history.js'
 import {community} from './community.js'
 import {sender,Tally} from './tally.js'
 import {trouble} from './trouble.js'
+import {crowd} from './crowd.js'
+export {CrowdRoom} from './crowd.js'
 
 // The Durable Object the play records wait in (tally.js): Cloudflare finds
 // its class here.
@@ -137,6 +139,7 @@ export default {
     if(telemetryPaths.has(path))return telemetry(request,env,ctx,path)
     if(path.startsWith('/race/'))return race(request,env)
     if(path.startsWith('/courses/'))return community(request,env)
+    if(path==='/crowd')return crowd(request,env,url)
     const move=moved(request,env.HOME)
     if(move)return move
     const response=await serve(request,env,url,path)

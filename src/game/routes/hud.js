@@ -425,7 +425,8 @@ export function hud(blocks,water,north) {
     text(range,ready && drop>20 ? '\u2193 '+drop+' m' : Math.round(meters)+' m')
   }
 
-  function draw(camera,run) {
+  // `others`: the crowd, if there is one, for the map (minimap.js).
+  function draw(camera,run,others) {
     root.hidden=false
     const {state,mark,elapsed,course,best,legs,splits,t,passed}=run
     const racing=state==='run' || state==='done' || state==='left'
@@ -448,7 +449,7 @@ export function hud(blocks,water,north) {
     const mapped=state==='ready' || state==='run' || run.roaming
     map.canvas.hidden=!mapped
     root.classList.toggle('mapped',mapped)
-    if (mapped) map.draw(run,camera,t,!run.roaming)
+    if (mapped) map.draw(run,camera,t,!run.roaming,others)
     if (!racing) { guide(camera,state==='ready' ? course[mark] : null,run.motor,state==='ready'); return }
     const done=state==='done'
     text(leg,done ? (run.record?'New best':'Finish') : (legs.find(l=>l.end>=mark)||legs.at(-1)).name)

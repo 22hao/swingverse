@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {pool,keyOf,hiring} from '../src/island/pool.js'
+import {pool,keyOf,hiring,regrowth} from '../src/island/pool.js'
 import {earlyMode,androidPhone,arms} from '../src/island/perf/early.js'
 
 // Workers the test answers by hand: each keeps the messages it was sent.
@@ -168,4 +168,33 @@ test('workers hired early are handed to a build of their tier that wants them, e
   assert.equal(d.take(false,true),null)
   d.dismiss()
   assert.equal(hiring(staff).take(false,true),null,'none hired')
+})
+
+test('workers let go start again one at a time, a wait apart, and no more than asked',() => {
+  // A phone's pool: two workers, one to load with, let go once loaded.
+  const phone = () => {
+    const {made,make} = crew()
+    const shop = pool(2,1,make)
+    assert.equal(shop.retire(),true)
+    assert.equal(shop.size,0)
+    return {made,shop}
+  }
+  const both = phone(), step = regrowth(both.shop,4000)
+  assert.equal(step(1000),false,'the wait starts at the first call')
+  assert.equal(step(4999),false)
+  assert.equal(both.shop.size,0)
+  assert.equal(step(5000),false,'one, and another to come')
+  assert.equal(both.shop.size,1)
+  assert.equal(step(8999),false)
+  assert.equal(both.shop.size,1)
+  assert.equal(step(9000),true,'both')
+  assert.equal(both.shop.size,2)
+  // Kept to one: done as soon as it has started, and no second after.
+  const one = phone(), single = regrowth(one.shop,4000,1)
+  assert.equal(single(0),false)
+  assert.equal(single(4000),true)
+  assert.equal(one.shop.size,1)
+  assert.equal(single(60000),true)
+  assert.equal(one.shop.size,1,'never a second')
+  assert.equal(one.made.length,2,'the one it loaded with and the one in play')
 })

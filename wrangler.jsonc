@@ -39,6 +39,20 @@
   // "ratelimits": [
   //   {"name": "RACE_LIMIT", "namespace_id": "<a-number>", "simple": {"limit": 6, "period": 60}}
   // ],
+  // Optional: other players in the city, drawn in each page (worker/crowd.js).
+  // Uncomment these to have it; set the variable CROWD to "off" to stop it at
+  // once without a new release of the game. Players' names show over them
+  // only with the leaderboard's database (PLAY, above), which checks each.
+  // "durable_objects": {"bindings": [{"name": "CROWD_ROOM", "class_name": "CrowdRoom"}]},
+  // "migrations": [{"tag": "crowd-1", "new_sqlite_classes": ["CrowdRoom"]}],
+  // "vars": {"CROWD": "on"},
+  // A config has one of each block. With the play records' Durable Object
+  // above in use too, both bindings go in one list, and this migration
+  // after that one:
+  // "durable_objects": {"bindings": [{"name": "TALLY", "class_name": "Tally"},
+  //                                  {"name": "CROWD_ROOM", "class_name": "CrowdRoom"}]},
+  // "migrations": [{"tag": "tally", "new_sqlite_classes": ["Tally"]},
+  //                {"tag": "crowd-1", "new_sqlite_classes": ["CrowdRoom"]}],
   "assets": {
     "directory": "./out/edge",
     "binding": "ASSETS",

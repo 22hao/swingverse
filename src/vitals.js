@@ -2,6 +2,7 @@
 // reaches and any failure as a tally: no session, browser or network ID, no
 // user agent, only a coarse device class and GPU family.
 import {mapName} from './map.js'
+import {life,beat} from './alive.js'
 export const stages=['page','scene','world','frame','input','failed']
 export const families=['apple','adreno','mali','powervr','xclipse','intel','nvidia','amd','software','other','none']
 export const devices=['phone','tablet','desktop']
@@ -144,8 +145,10 @@ export function refusal(reason){
 // normally costs two requests: one at the first frame, one at the first
 // input. A failure goes out at once, and a page left while loading sends
 // what it reached as it is hidden.
+// life: the page's note that it is alive, and what the note before it told
+// (alive.js).
 export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>performance.now(),
-  sight=()=>'seen'}){
+  sight=()=>'seen',life=null}){
   const reached=new Set(),seen=new Set()
   // The phase the load is in, since when, and the time each has taken; the
   // time before this tally, the page's own script, is download.
@@ -197,11 +200,16 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
     gpu(gl){
       gpu=family(gl)
       if(!known&&arm)early('chosen')
+      // The page before this one in the tab, ended by the browser: in a
+      // request of its own, as above.
+      if(!known&&life?.died&&allowed())send({version:1,device,gpu,events:[['died',life.died]]})
       known=true
     },
     stage(name){
       if(reached.has(name)||!stages.includes(name))return
       reached.add(name)
+      if(name==='failed')life?.end()
+      else life?.stage(name)
       add('stage',name,urgent.has(name))
       if(name==='world')early('world')
       if(name==='frame'){
@@ -373,7 +381,12 @@ export function vitals(){
   const current=!!__PLAY_ORIGIN__&&location.origin===__PLAY_ORIGIN__
   const coarse=matchMedia('(pointer:coarse)').matches
   let shown=-Infinity
+  let store=null
+  try{store=sessionStorage}catch{/* Storage can be refused. */}
+  const note=store?life({store,city:mapName,cities}):null
+  if(note)setInterval(note.beat,beat)
   const report=tally({
+    life:note,
     sight:()=>document.hidden?'hidden':performance.now()-shown<fresh*1000?'back':'seen',
     device:!coarse?'desktop':Math.min(screen.width,screen.height)<600?'phone':'tablet',city:mapName,
     allowed:()=>current&&!navigator.webdriver,
@@ -385,14 +398,19 @@ export function vitals(){
   })
   addEventListener('error',e=>report.error(e.error??e.message))
   addEventListener('unhandledrejection',e=>report.error(e.reason))
-  addEventListener('pagehide',()=>{report.hid();report.flush()})
+  addEventListener('pagehide',()=>{note?.hid();report.hid();report.flush()})
+  addEventListener('pageshow',()=>{if(!document.hidden)note?.seen()})
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){report.hid();report.flush()}
-    else shown=performance.now()
+    if(document.hidden){note?.hid();report.hid();report.flush()}
+    else{
+      note?.seen()
+      shown=performance.now()
+    }
   })
   // Hidden before this script ran: opened in a background tab, or put there.
   let before=[]
   try{before=performance.getEntriesByType('visibility-state')}catch{/* Not every browser keeps them. */}
   if(document.visibilityState!=='visible'||before.some(e=>e.name==='hidden'))report.hid()
+  if(document.visibilityState!=='visible')note?.hid()
   return report
 }

@@ -37,6 +37,8 @@ export function makeStage(renderer,{sky,art={},low=false,portions=false,pads=fal
     dusk:prop(0),vision:prop(0),weave:prop(swatches())}
   const ctx={canvas,renderer,scene,camera,low,portions,pads,u,art,quality,shapes,ticks,
     tick(fn){ticks.push(fn)},
+    // Taken out once this frame's have run: a tick may take itself out.
+    untick(fn){const i=ticks.indexOf(fn);if(i>=0)ticks[i]=null},
     // Called as each big step of the load begins (vitals.js, steps); on an
     // iPhone or iPad it looks for an error of the one before (render/fault.js).
     // remake: a change of size due at that place.
@@ -157,7 +159,8 @@ export function makeStage(renderer,{sky,art={},low=false,portions=false,pads=fal
     u.sunRay.value.copy(u.sun.value).transformDirection(camera.matrixWorldInverse)
     const {frame}=perf
     let mark=perf.now()
-    for(const fn of ticks)fn(t,dt,camera,p)
+    for(const fn of ticks)fn?.(t,dt,camera,p)
+    if(ticks.includes(null))ticks.splice(0,ticks.length,...ticks.filter(Boolean))
     frame.world=-mark+(mark=perf.now())
     // Hold the drawing of a hard landing. The canvas keeps its last picture.
     if(!fresh&&dt>0&&style.held())return

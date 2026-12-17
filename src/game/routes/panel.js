@@ -6,7 +6,8 @@ import './race.css'
 import { icon, credit } from '../input/ink.js'
 import { course } from './chosen.js'
 import { time } from './hud.js'
-import { check, reasons, suggest, tidy, longest, plain } from './names.js'
+import { check, reasons, suggest, longest, plain } from './names.js'
+import { typing, tidied, refusal, spun } from './entry.js'
 import { shown, counted, everyone } from './board.js'
 import { form } from '../signup.js'
 import { cityName } from '../../map.js'
@@ -25,8 +26,6 @@ const date = iso=>{
   return isNaN(d) ? '' : d.toLocaleDateString('en',{day:'numeric',month:'short',timeZone:'UTC'})
 }
 const place = rank=>rank ? '#'+rank : '#1000+'
-// What the letter wheel on a gamepad turns through. The last is "no letter".
-const wheel = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-'
 
 // Each board by name, and after a rank.
 const boards = {day:['Today',' today'],all:['All time',' all time']}
@@ -49,8 +48,7 @@ const markup = title => `
     <ol class="slice" aria-label="Around you on the board" hidden></ol>
     <form class="who" novalidate hidden>
       <span class="as">Racing as <b></b></span>
-      <input id="race-name" name="name" type="text" maxlength="${longest}" autocomplete="off" autocapitalize="words"
-             autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Your name on the board" hidden>
+      <input id="race-name" name="name" ${typing} aria-label="Your name on the board" hidden>
       <button type="button" class="change">Change</button>
       <button type="submit" class="keep" aria-label="Save name" hidden>${marks.tick}<span>Save</span></button>
     </form>
@@ -78,8 +76,7 @@ const markup = title => `
     <div class="unsent" hidden><span></span><button type="button" class="offer">Submit it</button></div>
     <form class="rename" novalidate hidden>
       <span class="as">Racing as <b></b></span>
-      <input name="name" type="text" maxlength="${longest}" autocomplete="off" autocapitalize="words"
-             autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Leaderboard name" hidden>
+      <input name="name" ${typing} aria-label="Leaderboard name" hidden>
       <button type="button" class="change">Change</button>
       <button type="submit" class="keep" hidden>Save</button>
     </form>
@@ -87,7 +84,6 @@ const markup = title => `
   ${credit}`
 
 const stale = 'The game has been updated. Reload the page to race for the board. This time is saved on this device.'
-const unreachable = 'Couldn’t reach the leaderboard. Try again'
 const waiting = 'Couldn’t reach the leaderboard. Your time is kept and goes on the board when it’s back.'
 const today = ()=>new Date().toISOString().slice(0,10)
 const pause = ms=>new Promise(go=>setTimeout(go,ms))
@@ -378,8 +374,7 @@ export function racePanel({host,board:own,view,device,outfits}) {
     who.classList.remove('busy')
     if (current !== result) return
     if (reply.error) {
-      tell(reply.error === 'name' ? reasons[reply.reason] || reasons.blocked :
-        reply.error === 'busy' ? 'Just a moment. Try again in a few seconds.' : unreachable+'.','bad')
+      tell(refusal(reply),'bad')
       field.focus()
       return
     }
@@ -545,8 +540,7 @@ export function racePanel({host,board:own,view,device,outfits}) {
     const was = board.name
     const reply = await board.rename(picked.name)
     if (reply.error) {
-      state.textContent = reply.error === 'name' ? reasons[reply.reason] || reasons.blocked :
-        reply.error === 'busy' ? 'Just a moment. Try again in a few seconds.' : unreachable+'.'
+      state.textContent = refusal(reply)
       return
     }
     former.add(plain(was))
@@ -555,11 +549,8 @@ export function racePanel({host,board:own,view,device,outfits}) {
     fetchBoard().then(paint)
     paint()
   })
-  for (const input of [field,renameField]) input.addEventListener('input',()=>{
-    const clean = tidy(input.value)
-    if (clean !== input.value) input.value = clean
-    if (input === field) typed = true
-  })
+  tidied(field,()=>{ typed = true })
+  tidied(renameField)
   // Escape leaves the name as it was, and the card open.
   for (const input of [field,renameField]) input.addEventListener('keydown',e=>{
     if (e.key !== 'Escape') return
@@ -574,13 +565,9 @@ export function racePanel({host,board:own,view,device,outfits}) {
 
   // Gamepad: 0 presses, +-1 moves left or right, +-2 up or down.
   function spin(input,step) {
-    const text = input.value.padEnd(caret+1,' ').split('')
-    const at = Math.max(0,wheel.indexOf(text[caret].toUpperCase()))
-    text[caret] = wheel[(at+step+wheel.length)%wheel.length]
     // The first turn of the wheel replaces a suggested name, not just its first letter.
-    if (!typed) for (let i=caret+1;i<text.length;i++) text[i] = ''
+    input.value = spun(input.value,caret,step,!typed)
     typed = true
-    input.value = tidy(text.join('')).replace(/^ +/,'') || 'A'
     input.setSelectionRange(caret,caret+1)
   }
   function navigate(step) {

@@ -1,6 +1,7 @@
 // The pause menu's card, top to bottom: the heading and Resume, the things
-// to do (Restart, the Leaderboard, and a third that opens a panel of its
-// own when the game offers one), Make a course with Leave course beside it
+// to do (Restart, the Leaderboard, and two more that each open a panel of
+// their own when the game offers one: the character, and the player's
+// name), Make a course with Leave course beside it
 // while a course from a link is on, the settings as a row of round switches,
 // and Get Updates with the author's line. The controls are shown on the
 // screen at the start, not here. Plain markup, kept apart from the page so
@@ -33,6 +34,8 @@ export const SETTINGS = [
   {do:'quality', name:'Graphics', choice:true, show:s=>({value:title(s.quality||'auto'), icon:'gauge'})},
   // The camera assist: on, the view turns by itself to follow the player.
   {do:'toggleAssist', name:'Auto cam', label:'Auto camera, follows you', show:onOff('assist','auto','manual')},
+  // Others in the city (crowd/): off, none are fetched, drawn or joined.
+  {do:'toggleMultiplayer', name:'Multiplayer', show:onOff('multiplayer','together','alone')},
   // One switch for the phone's pulse and the gamepad's rumble: shown where
   // the phone can vibrate (navigator.vibrate, which an iPhone lacks) or the
   // pad in use can rumble.
@@ -74,6 +77,7 @@ export function markup({signup=false, state={}, device={}, mode='keys'}={}) {
           ${button('reset','Restart','reset','R')}
           ${button('board','Leaderboard','trophy','Tab')}
           <button class="entry" type="button" hidden><i class="swatch"></i><span></span></button>
+          <button class="named" type="button" hidden>${icon('name')}<span></span></button>
         </div>
         <div class="actions make">
           ${button('maker','Make a course','course')}

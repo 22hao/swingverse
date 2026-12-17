@@ -1,16 +1,30 @@
 /* Results card and leaderboard, inside the pause dialog. */
 .ink-controls dialog:has(.race:not([hidden])) {width:404px;margin:auto}
+/* The leaderboard is the pause card's own, however it opens: from the
+   card, from the count of players or by Tab. It keeps the card's right
+   edge, as the card does on every screen (controls.css). Only the results
+   at a run's end stand in the middle, where the move to make is the player's. */
+.ink-controls dialog:has(.race:not([hidden]) .board:not([hidden])) {margin:auto clamp(10px,5vw,96px) auto auto}
+@media (max-width:720px) {
+  .ink-controls dialog:has(.race:not([hidden]) .board:not([hidden])) {margin:auto}
+}
+@media (max-height:575px) and (min-width:540px) {
+  .ink-controls dialog:has(.race:not([hidden]) .board:not([hidden])) {margin:auto calc((100% - var(--left) - var(--right) - min(600px,100% - var(--left) - var(--right) - 20px))/2) auto auto}
+}
 .ink-controls .race {outline:none}
 /* The card is never taller than the screen: only the board's list scrolls. */
 .ink-controls article.race:not([hidden]) {
   display:flex;
   flex-direction:column;
-  max-height:calc(100dvh - var(--top) - var(--bottom) - 36px);
+  max-height:calc(100dvh - var(--top) - var(--above,0px) - var(--bottom) - var(--below,0px) - 36px);
   overflow-y:auto;
 }
 .ink-controls .race section:not([hidden]) {display:flex;flex-direction:column;gap:10px;min-height:0;flex:1 1 auto}
 .ink-controls .race section>* {flex:none}
 .ink-controls .race .credit {flex:none}
+/* The results never give up their own height to the credit under them: the
+   buttons would sit under it. Short of room, the card scrolls instead. */
+.ink-controls .race .results:not([hidden]) {flex-shrink:0}
 .ink-controls .race .unsent {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:#5a3340}
 .ink-controls .race .unsent[hidden] {display:none}
 .ink-controls .race .offer {min-height:40px;padding:0 12px;color:var(--sheet);background:var(--ink);
@@ -269,7 +283,7 @@
 /* Smaller still: the rank beside the time, everything tight. */
 @media (max-height:300px) and (max-width:539px) {
   .ink-controls dialog:has(.race:not([hidden])) {padding:4px}
-  .ink-controls article.race:not([hidden]) {padding:8px 12px;max-height:calc(100dvh - var(--top) - var(--bottom) - 26px)}
+  .ink-controls article.race:not([hidden]) {padding:8px 12px;max-height:calc(100dvh - var(--top) - var(--above,0px) - var(--bottom) - var(--below,0px) - 26px)}
   .ink-controls .race header {margin-bottom:2px;padding-bottom:6px}
   .ink-controls .race h2 {font-size:26px}
   .ink-controls .race header button {height:32px;min-height:32px;padding:0 10px}

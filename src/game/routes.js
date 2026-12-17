@@ -250,7 +250,7 @@ export function createRoutes(ctx, own = chosen) {
     }
     // Paused, the map and the clock stay where they were under the card;
     // the title card and the pointer give way to it (routes/hud.js).
-    panel.draw(camera,run)
+    panel.draw(camera,run,ctx.others)
   }
 
   // After each painted frame. Keep the picture of the finish for the share

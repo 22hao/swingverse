@@ -12,7 +12,7 @@ const sea=[.33,1.12,1.29], pearl=[1.22,1.18,1.05]
 
 // Each cuff has an independent spool, so one can be winding in while the
 // other is thrown. Work in the plane normal to the wrist-to-anchor chord.
-function spool(nib,marks,side,dye) {
+export function spool(nib,marks,side,dye) {
   const tip=V(), hand=V(), tangent=V(), aside=V(), up=V()
   const speed=V(), change=V(), pull=V(), point=V()
   const ink=[0,0,0], hair=[0,0,0]
@@ -20,6 +20,19 @@ function spool(nib,marks,side,dye) {
   let active=false, reach=0, age=0, free=0, tension=0, seed=0, travel=0
 
   function reset(){ active=false; reach=0 }
+
+  // The line as it hangs once caught, with no cast and no marks: for a
+  // line that is first drawn when it has long been held.
+  function hold(t,wrist,target,action,yaw) {
+    active=true; age=flight+1; free=0; travel=1; reach=1
+    tip.copy(target)
+    hand.copy(wrist)
+    seed=side*1.73+t*7.1
+    speed.copy(action.velocity)
+    tension=action.tension
+    aside.set(side*cos(yaw),0,-side*sin(yaw))
+    for(const {p,v} of modes) { p.setScalar(0); v.setScalar(0) }
+  }
 
   // The first two transverse harmonics respond to impulses at the moving
   // end. The high, taut notes settle quickly. No iterative length solve.
@@ -45,8 +58,10 @@ function spool(nib,marks,side,dye) {
   }
 
   // `glow` runs from 0 to 1 while the run is at its peak: the line is
-  // painted brighter and a little bolder.
-  function step(t,dt,wrist,target,action,yaw,u,glow=0) {
+  // painted brighter and a little bolder. `fine` is the share of the
+  // samples drawn: all of them for the player's own line, fewer for a line
+  // seen from farther off.
+  function step(t,dt,wrist,target,action,yaw,u,glow=0,fine=1) {
     const cast=target && (!active || tip.distanceToSquared(target)>.0001)
     if(cast) {
       active=true; age=free=travel=0
@@ -127,13 +142,14 @@ function spool(nib,marks,side,dye) {
     // A pair of split hairs lift out of the binding. They part farthest
     // during the cast and settle into intermittent slivers of reflected sky.
     const k=dye.tint
+    const H=max(8,Math.round(40*fine)), N=max(16,Math.round(104*fine))
     for(let strand=0;strand<2;strand++) {
       const end=min(span,(strand?1.41:3.3)+2.2*off)
       const base=strand?pearl:sea
       hair[0]=base[0]*k[0]; hair[1]=base[1]*k[1]; hair[2]=base[2]*k[2]
       nib.begin()
-      for(let i=0;i<=40;i++) {
-        const s=i/40, distance=s*end
+      for(let i=0;i<=H;i++) {
+        const s=i/H, distance=s*end
         const angle=sin(wave)*.32+distance*3.16+strand*PI+.32*side
         const taper=sin(PI*s)
         const tuft=(.025+.061*off)*(strand?.76:1)*close*taper*(1.42-s)
@@ -149,8 +165,8 @@ function spool(nib,marks,side,dye) {
     const catchLight=(1-ramp(.08,.22,load))*ramp(.83,1,castTime)
     const glint=1-load/.15
     nib.begin()
-    for(let i=0;i<=104;i++) {
-      const s=i/104, q=s*(.19+.81*s), m=span*q
+    for(let i=0;i<=N;i++) {
+      const s=i/N, q=s*(.19+.81*s), m=span*q
       const phase=m*1.34+.37*sin(.73*m)+wave*.42
       const facet=.5+.34*sin(phase)+.16*sin(phase*3+1.7)
       const accent=bell((facet-.92)/.16)
@@ -167,7 +183,7 @@ function spool(nib,marks,side,dye) {
     }
     nib.end()
   }
-  return {step,reset}
+  return {step,reset,hold}
 }
 
 export function createFiber(ctx) {

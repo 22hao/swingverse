@@ -1,6 +1,7 @@
 /* The course maker, over the city, and the cards of a player course. The
    game's own controls, race and pills step aside while the maker is open. */
 body.making .ink-controls > .play,
+body.making .ink-controls .corner,
 body.making .ink-route,
 body.making .ink-live,
 body.making .ink-city {display:none!important}

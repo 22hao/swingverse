@@ -152,3 +152,18 @@ export function keyOf(message,skip = null) {
   const top = Object.fromEntries(Object.entries(message).filter(([k]) => k !== skip))
   return JSON.stringify(sorted(top))
 }
+
+// A pool that let its workers go (retire) starts them again one at a time,
+// after ms apart, counted from the first call, and no more than most of
+// them. The step it returns is called each frame with the time: true once
+// every worker it will start has started.
+export function regrowth(shop,after,most = Infinity) {
+  let at = null
+  return now => {
+    at ??= now+after
+    if (now < at) return false
+    at = now+after
+    if (shop.size >= most) return true
+    return shop.grow(true) || shop.size >= most
+  }
+}

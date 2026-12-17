@@ -15,7 +15,7 @@ const order = text => [...text.matchAll(/<button\b([^>]*)>/g)].map(([,attrs])=>
 const between = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)))
 
 test('the card reads: Resume, the actions, the settings, then Get Updates',()=>{
-  assert.deepEqual(order(html),['resume','reset','board','entry','maker','leaveCourse','ownCourse',...SETTINGS.map(s=>s.do)])
+  assert.deepEqual(order(html),['resume','reset','board','entry','named','maker','leaveCourse','ownCourse',...SETTINGS.map(s=>s.do)])
   const at = needle => html.indexOf(needle)
   assert(at('<header>') < at('class="actions"'))
   assert(at('class="actions"') < at('class="settings"'))
@@ -94,11 +94,11 @@ test('each setting shows only to the players it is for, where the device can do 
   assert.deepEqual(SETTINGS.filter(s=>/sound|music|effects/i.test(s.do)).map(s=>s.do),['toggleSound'])
   // What each player is offered with everything the device can do.
   const shown = (mode, device) => SETTINGS.filter(s=>offered(s,mode,device)).map(s=>s.name)
-  assert.deepEqual(shown('touch',everything),['Sound','Sky','Graphics','Auto cam','Vibrate'])
-  assert.deepEqual(shown('touch',{pulse:false, fullscreen:true}),['Sound','Sky','Graphics','Auto cam'])
-  assert.deepEqual(shown('keys',{...everything, rumble:true}),['Sound','Sky','Graphics','Auto cam','Fullscreen'])
-  assert.deepEqual(shown('controller',{...everything, rumble:true}),['Sound','Sky','Graphics','Auto cam','Vibrate','Fullscreen'])
-  assert.deepEqual(shown('controller',{...everything, rumble:false}),['Sound','Sky','Graphics','Auto cam','Fullscreen'])
+  assert.deepEqual(shown('touch',everything),['Sound','Sky','Graphics','Auto cam','Multiplayer','Vibrate'])
+  assert.deepEqual(shown('touch',{pulse:false, fullscreen:true}),['Sound','Sky','Graphics','Auto cam','Multiplayer'])
+  assert.deepEqual(shown('keys',{...everything, rumble:true}),['Sound','Sky','Graphics','Auto cam','Multiplayer','Fullscreen'])
+  assert.deepEqual(shown('controller',{...everything, rumble:true}),['Sound','Sky','Graphics','Auto cam','Multiplayer','Vibrate','Fullscreen'])
+  assert.deepEqual(shown('controller',{...everything, rumble:false}),['Sound','Sky','Graphics','Auto cam','Multiplayer','Fullscreen'])
   // The card starts as the first player sees it.
   const hidden = (card, name) => new RegExp('data-do="'+name+'"[^>]* hidden>').test(card)
   const keys = markup({state:{}, device:everything, mode:'keys'})
@@ -113,6 +113,19 @@ test('a panel the game offers has one place, hidden until offered',()=>{
   // The third action: its name and swatch come from the game (overlay.js offer).
   const actions = between(html,'class="actions"','class="settings"')
   assert.match(actions,/<button class="entry" type="button" hidden><i class="swatch"><\/i><span><\/span><\/button>/)
+  // The fourth, after it: the same, with a drawn mark.
+  assert.match(actions,/<button class="named" type="button" hidden><svg[^>]*>.*?<\/svg><span><\/span><\/button>/)
+  assert(actions.indexOf('class="entry"') < actions.indexOf('class="named"'))
+})
+
+test('four actions sit in two rows of two, and in one row on a short wide screen',()=>{
+  const rule = (text, selector) => text.match(new RegExp(selector.replace(/[.[\]="()]/g,'\\$&')+' \\{([^}]+)\\}'))?.[1]
+  assert.match(rule(css,'.ink-controls .actions[data-n="4"]'),/flex-wrap:wrap/)
+  // Half the row each, less the gap between them.
+  assert.match(rule(css,'.ink-controls .actions[data-n="4"] button'),/flex:1 1 calc\(50% - \d+px\)/)
+  // A phone on its side has no height for a second row.
+  const short = css.slice(css.indexOf('@media (max-height:575px) and (min-width:540px)'))
+  assert.match(rule(short,'.ink-controls .actions[data-n="4"]'),/flex-wrap:nowrap/)
 })
 
 test('the settings are round: a disc as wide as it is tall, at least 44 pixels',()=>{
@@ -131,13 +144,52 @@ test('the menu lists no controls: they are on the strip at the start',()=>{
   assert.doesNotMatch(css,/\.ink-controls \.(guide|extra|more)\b/)
 })
 
-test('the credit ends the card: Made with RenderBoy, and the game\'s source beside it',()=>{
+test('the credit ends the card: four buttons, two to a row, each a mark and its words',()=>{
   const line = html.slice(html.indexOf('class="credit"'))
-  const links = [...line.matchAll(/<a ([^>]*)>(.*?)<\/a>/g)].map(([,attrs,inner])=>[attrs.match(/href="([^"]+)"/)[1],inner.replace(/<[^>]+>/g,''),attrs])
+  const links = [...line.matchAll(/<a ([^>]*)>(.*?)<\/a>/g)].map(([,attrs,inner])=>
+    [attrs.match(/href="([^"]+)"/)[1],inner.replace(/<[^>]+>/g,''),attrs,inner])
+  // Read in rows: Contribute and Discord, then RenderBoy and the author.
   assert.deepEqual(links.map(([href,text])=>[href,text]),
-    [['https://renderboy.dev/?ref=swingverse','Made with RenderBoy'],['https://github.com/earthtojake/swingverse','Code on GitHub']])
-  // Each opens apart from the game, without a hold on it.
-  for (const [,,attrs] of links) assert.match(attrs,/target="_blank" rel="noopener"/)
-  // The mark between them is not read out.
-  assert.match(line,/<span class="dot" aria-hidden="true">·<\/span>/)
+    [['https://github.com/earthtojake/swingverse','Contribute'],['https://discord.gg/WaTgK5aXce','Discord'],
+      ['https://renderboy.dev/?ref=swingverse','Made with RenderBoy'],['https://x.com/earthtojake','Made by @earthtojake']])
+  // Each opens apart from the game, without a hold on it, and a gamepad
+  // reaches each. The words name it; its mark is hidden from a screen reader.
+  for (const [,,attrs,inner] of links) {
+    assert.match(attrs,/target="_blank" rel="noopener"/)
+    assert.match(attrs,/\bdata-pad\b/)
+    assert.doesNotMatch(attrs,/aria-label/)
+    assert.match(inner,/^<svg class="[^"]+" aria-hidden="true"|^<svg aria-hidden="true"/)
+    assert.match(inner,/<span>.+<\/span>$/)
+  }
+  // Only the corner's Discord link is the .discord one.
+  assert(!line.includes('class="discord"'))
+  // A grid of buttons as the card's own, two to a row, and on a phone on
+  // its side one row of four, so the card keeps to the screen.
+  const grid = css.match(/\.ink-controls \.credit \{[^}]*\}/)[0]
+  assert.match(grid,/display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
+  assert.match(css,/\.ink-controls \.credit a \{[^}]*background:#fff8e6;[^}]*border:2px solid/)
+  const side = css.slice(css.indexOf('@media (max-height:575px) and (min-width:540px) {'))
+  assert.match(side.slice(0,side.indexOf('\n}\n')),/\.ink-controls \.credit \{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/)
+})
+
+test('the leaderboard keeps the pause card\'s place; only a run\'s results stand in the middle',()=>{
+  const race = readFileSync(new URL('../src/game/routes/race.css',import.meta.url),'utf8')
+  const board = '.ink-controls dialog:has(.race:not([hidden]) .board:not([hidden]))'
+  const rules = race.split(board+' {').slice(1).map(r=>r.slice(0,r.indexOf('}')))
+  // On a wide screen the card's own right margin, on a narrow one the
+  // middle, as the card, and on a short wide one the card's right edge.
+  assert.match(css,/margin:auto clamp\(10px,5vw,96px\) auto auto;/)
+  assert.deepEqual(rules,['margin:auto clamp(10px,5vw,96px) auto auto','margin:auto',
+    'margin:auto calc((100% - var(--left) - var(--right) - min(600px,100% - var(--left) - var(--right) - 20px))/2) auto auto'])
+  assert.match(css,/@media \(max-width:720px\) \{\n  \.ink-controls dialog \{margin:auto\}/)
+  assert.match(css,/@media \(max-height:575px\) and \(min-width:540px\) \{\n  \.ink-controls dialog \{width:600px;margin:auto\}/)
+  // The results, in the middle.
+  assert.match(race,/\.ink-controls dialog:has\(\.race:not\(\[hidden\]\)\) \{width:404px;margin:auto\}/)
+})
+
+test('the results keep their height and the card scrolls, so the credit never covers their buttons',()=>{
+  const race = readFileSync(new URL('../src/game/routes/race.css',import.meta.url),'utf8')
+  assert.match(race,/^\.ink-controls \.race \.results:not\(\[hidden\]\) \{flex-shrink:0\}$/m)
+  assert.match(race,/^\.ink-controls \.race \.credit \{flex:none\}$/m)
+  assert.match(race,/article\.race:not\(\[hidden\]\) \{[^}]*overflow-y:auto/)
 })

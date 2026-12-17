@@ -72,8 +72,15 @@ const valid = r=>r && uuid.test(r.id) && !check(r.name).error ? {id:r.id,name:ch
 export const player = ()=>valid(read(racerKey))
 // Every board keeps the player in memory. A change through one, or a first
 // name given before any run (publishing a course, courses/), counts here,
-// and the others read the player again.
+// and the others read the player again. So does anyone following: follow(f)
+// calls f after every such change, and returns a function that stops it.
 let changes = 0
+const followers = new Set()
+export const follow = f=>{ followers.add(f); return ()=>followers.delete(f) }
+function changed() {
+  changes++
+  for (const f of followers) f()
+}
 // A first name, taken as a first run's would be, under `id` if given.
 // Returns the player.
 export function named(name,id = crypto.randomUUID()) {
@@ -81,7 +88,7 @@ export function named(name,id = crypto.randomUUID()) {
   if (known) return known
   const fresh = {id,name}
   write(racerKey,fresh)
-  changes++
+  changed()
   return fresh
 }
 
@@ -112,7 +119,8 @@ export function leaderboard(subject = course) {
   const remember = next=>{
     racer = next
     write(racerKey,racer)
-    seen = ++changes
+    seen = changes+1
+    changed()
   }
   // This browser's own best entries, so its row can be shown without asking who it is.
   const own = ()=>{
@@ -247,15 +255,26 @@ export function leaderboard(subject = course) {
     try { return await result.sending } finally { result.sending = null }
   }
 
+  // A new name for the player. One who has no name yet takes it as their
+  // first, under a new key, as a first run's would be: the board checks it
+  // as it checks a change, and has no times to rename.
   async function rename(name) {
-    const r = saved()
-    if (!r) return {error:'name'}
+    const r = saved() || {id:crypto.randomUUID()}
     const {status:code,data} = await call('/race/name',{v:1,id:r.id,name})
     if (code === 200 && data?.name) {
       remember({id:r.id,name:data.name})
       // A run still waiting for the board goes under the new name.
       if (held?.wanted) held.wanted = data.name
       return {name:data.name}
+    }
+    // A site with no board has no one to ask: the name is kept on this
+    // device if it passes the checks made here, and a reserved name, which
+    // only a board can grant, does not.
+    if (code === 204) {
+      const picked = check(name)
+      if (picked.error || picked.reserved) return {error:'name',reason:picked.error || 'blocked'}
+      remember({id:r.id,name:picked.name})
+      return {name:picked.name}
     }
     return {error:data?.error || 'offline',reason:data?.reason}
   }

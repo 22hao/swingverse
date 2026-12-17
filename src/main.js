@@ -8,23 +8,25 @@ import {controls} from './game/controls.js'
 import {outfitPanel} from './game/input/outfits.js'
 import {createSound} from './sound.js'
 import {cameraAssist} from './game/input/assist.js'
+import {multiplayer} from './game/multiplayer.js'
 import {haptics} from './game/input/haptics.js'
 import {study} from './study.js'
 import {playStats} from './game/stats.js'
 import {raceAttempts} from './game/attempts.js'
 import {course as chosen} from './game/routes/chosen.js'
-import {lookOf} from './game/look.js'
+import {lookOf,looks} from './game/look.js'
 import {perf} from './perf.js'
 import {firstView,atBottom,picked,probe} from './probe.js'
 import {figureShadows} from './player/shade.js'
 import {graphics,returns} from './graphics.js'
 import {looker} from './render/fault.js'
 import {vitals,refusal,family} from './vitals.js'
-import {leaderboard,ownBest} from './game/routes/board.js'
+import {leaderboard,ownBest,player,follow} from './game/routes/board.js'
 import {savedBest} from './game/routes.js'
 import {closet} from './game/closet.js'
 import {webs,swatch} from './game/fiber/webs.js'
 import {racePanel} from './game/routes/panel.js'
+import {usernamePanel} from './game/routes/username.js'
 import {island,remember,linkedMap,mapName} from './map.js'
 import {splitMode,wideMode} from './island/perf/runs.js'
 import {earlyMode,androidPhone} from './island/perf/early.js'
@@ -42,10 +44,22 @@ const proof=__CAPTURE__&&params.has('proof')
 // The capture target can also run the real loop and menus, to test them step by step.
 const live=proof&&params.has('live')
 let lost=false,again=false,refused='silent'
+// Everyone else in the city, once joined (crowd/): left at once when the
+// graphics are lost, so a page that reloads to get them back is one player.
+let people=null
+// The Multiplayer switch (pause menu), kept in this browser.
+const online=multiplayer()
+// Whether a page in this tab lost its graphics, or died, with the crowd on
+// or, on a phone, on its way (crowd/index.js, mark()): then this tab does
+// not join again by itself.
+const shy=(()=>{try{return sessionStorage.getItem('swing-crowd')==='in'}catch{return false}})()
 // Whether a context has lived, whether the game has drawn its first frame, and
 // what a loss now would end (realtime): a run under way, the course maker.
 // While the first one is being opened, its loss is not the page's.
 let opening=false,lived=false,started=false,ending=()=>({})
+// What the GPU holds, once there is a renderer: told on the performance
+// timeline as the graphics are lost (gfx:lost), with what the crowd drew.
+let holding=()=>null
 const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
 // In Manhattan a phone's High stays within the light tier's pixels and samples.
 const gfx=graphics(params,proof,{capPhoneHigh:island,city:mapName}),{low,quality,portions}=gfx
@@ -106,7 +120,14 @@ function gone(e){
   e?.preventDefault()
   if(lost)return
   lost=true
+  try{
+    const s=people?.stats
+    performance.mark('gfx:lost',{detail:{playing:started,memory:holding(),
+      crowd:s&&{tier:s.tier,others:s.others,figures:s.figures,full:s.full,lines:s.lines}}})
+  }catch{/* No timeline. */}
   report?.lost(gfx.before,gfx.lowest(canvas.clientWidth,canvas.clientHeight))
+  // Nothing of the crowd's may keep the page from coming back.
+  try{people?.stop()}catch{}
   // The scene's source data is released after upload, so it cannot be
   // restored in place. Reload, on the lighter tier.
   const ended=ending()
@@ -165,6 +186,17 @@ function fastest(){
   return times.length?Math.min(...times):null
 }
 
+// Someone else's person, built as the player is, for the others in the
+// city (crowd/actors.js), by their place in looks.person.
+function castOf(game,wardrobe){
+  return place=>{
+    const who=wardrobe.people.find(p=>p.id===looks.person[place])
+    if(!who)return null
+    if(!who.look)return game.castLater(who.id).then(made=>made.pattern())
+    return join(who).then(joined=>joined&&game.castLater(joined.id,joined.asset,joined.look).then(made=>made.pattern()))
+  }
+}
+
 function realtime(ctx,game,wardrobe){
   const sound=createSound()
   const assist=cameraAssist(),pulse=haptics()
@@ -217,7 +249,16 @@ function realtime(ctx,game,wardrobe){
     toggleMusic(){sound.toggleMusic();sync()},
     assist,
     haptics:pulse,
+    multiplayer:online,
     toggleAssist(){assist.set(!assist.on);sync()},
+    // Off leaves the room at once and lets go of all of it; on begins as
+    // a new page would.
+    toggleMultiplayer(){
+      online.set(!online.on)
+      if(online.on)together(0)
+      else apart()
+      sync()
+    },
     toggleHaptics(){pulse.set(!pulse.on);sync()},
     board(){tabbed=false;panel.board('menu')},
     // Tab, from play or the pause menu: the leaderboard, and Tab again to leave it.
@@ -306,16 +347,25 @@ function realtime(ctx,game,wardrobe){
     }
   }})
   ui.menu.offer(character)
+  // The player's name, the leaderboard's: changed here, and told to the
+  // others in the city as it changes.
+  ui.menu.offer(usernamePanel({board}),'named')
+  follow(()=>people?.rename())
   const panel=racePanel({host:ui.menu.raceCard,board,view:ui.menu.view,device:()=>ui.device,
     outfits:()=>ui.menu.openPanel('race')})
   ui.menu.raceKeys=panel.navigate
   board.on(e=>{if(e.type==='status')sync()})
   board.probe()
   // How many are playing now. A click opens the leaderboard, as Tab does.
+  // Paused, the menu keeps it, and "Made with RenderBoy", above its backdrop
+  // where they were, for the HUD stays as it is in play.
   const playing=livePill({async open(){
     if(!board.available)await board.retry()
     if(board.available&&!panel.showing)actions.leaderboard()
   }})
+  ui.menu.keep(playing.node,undefined,{pad:false})
+  const madeWith=document.getElementById('made-with')
+  if(madeWith)ui.menu.keep(madeWith,undefined,{pad:false})
   // The course list: each city's own course, which is the way to the other
   // city (this one is the player's last), then the community's
   // (courses/pick.js), with Make a course. It stays in reach on
@@ -405,7 +455,7 @@ function realtime(ctx,game,wardrobe){
     sync()
   }
   function sync(){
-    ui.sync({...state,sound:sound.on,music:sound.music,assist:assist.on,haptics:pulse.on,
+    ui.sync({...state,sound:sound.on,music:sound.music,assist:assist.on,haptics:pulse.on,multiplayer:online.on,
       boundary:game.motor.action.boundary,quality:quality.mode,board:board.available})
     sound.update(game.listen())
     pending=0;lastStep=prev=performance.now()
@@ -426,9 +476,11 @@ function realtime(ctx,game,wardrobe){
     requestAnimationFrame(paint)
     if(document.hidden)return
     report?.turn()
-    // The city's name shows in play and on the pause card, which draws no
-    // frames, so it is asked here, before a paused frame returns.
-    switcher.show(!ui.hide&&(!state.paused||ui.menu.card))
+    // The count and the city's name show in play and stay through a pause,
+    // which draws no frames, so they are asked here, before a paused frame
+    // returns.
+    playing.show(!ui.hide)
+    switcher.show(!ui.hide)
     switcher.name(courses?.title)
     // A queued callback may predate a reset or resume.
     now=Math.max(now,prev)
@@ -508,7 +560,6 @@ function realtime(ctx,game,wardrobe){
     ui.sync({sound:sound.on,music:sound.music,boundary:game.motor.action.boundary})
     const drawing=perf.now()
     game.render(n*beat,ui.hide)
-    playing.show(!state.paused&&!ui.hide)
     frame.render=perf.now()-drawing
     if(n){
       // The governor sees the wall time between drawn frames and how much
@@ -518,6 +569,40 @@ function realtime(ctx,game,wardrobe){
     }
   }
   requestAnimationFrame(paint)
+  // Everyone else in the city (crowd/), a few seconds into play, and never
+  // with ?crowd=off. ?crowd=N asks the room for N stand-in players. On a
+  // phone they wait for the city to settle first (crowd/calm.js).
+  // Not with the Multiplayer switch off, nor by itself in a tab whose
+  // graphics were lost or whose page died with the crowd on (`shy`).
+  const asked=params.get('crowd')
+  let session=null
+  function together(wait){
+    if(asked==='off'||lost||session)return
+    const mine=session={on:true,people:null}
+    const wanted=()=>mine.on&&!lost
+    setTimeout(()=>{
+      if(!wanted())return
+      import('./crowd/index.js').then(m=>wanted()?m.crowd({ctx,game,city:mapName,who:player,
+        bots:/^\d{1,3}$/.test(asked??'')?Number(asked):null,perf,report:params.has('crowdstats'),
+        look:looking,paused:()=>state.paused,cast:castOf(game,wardrobe),wanted,away:apart}):null).then(joined=>{
+        if(!joined)return
+        if(!wanted())return joined.stop(true)
+        // The map shows where the others are (routes/minimap.js).
+        people=ctx.others=mine.people=joined
+      }).catch(()=>{})
+    },wait)
+  }
+  // Out of the room and rid of everything of it, as if never joined.
+  function apart(){
+    const mine=session
+    session=null
+    if(!mine)return
+    mine.on=false
+    mine.people?.stop(true)
+    if(people===mine.people)people=ctx.others=null
+    for(const id of game.uncast())if(id!==wardrobe.person.id)arrivals.delete(id)
+  }
+  if(online.on&&!shy&&!gfx.returned)together(3000)
 }
 
 async function start(){
@@ -565,6 +650,10 @@ async function start(){
   const apple=!proof&&family(opened.renderer.getContext())==='apple'
   const pads=portions&&(apple||!!proof&&params.has('pads'))
   const ctx=makeStage(opened.renderer,{sky,art,low,portions,pads,quality})
+  // An iPhone or iPad in play keeps to one of the city's workers
+  // (island/index.js). ?single=1 or 0 asks for it or against it.
+  ctx.single=params.has('single')?params.get('single')!=='0':low&&apple&&matchMedia('(pointer:coarse)').matches
+  holding=()=>({...opened.renderer.info.memory,programs:opened.renderer.info.programs?.length??0})
   // Where the load's time goes (vitals.js): what goes to the card while the
   // city is built counts as uploads.
   if(report){

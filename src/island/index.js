@@ -52,7 +52,7 @@ import {keepAir} from './look/keep.js'
 import {CLEAR,FAR} from './landmarks/down-air.js'
 import {dockPrint} from '../world/river/dock/press.js'
 import {pack} from '../render/pack.js'
-import {pool,hiring} from './pool.js'
+import {pool,hiring,regrowth} from './pool.js'
 import {asks} from './asks.js'
 
 const path = name => new URL(name,location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'')+'island/')
@@ -152,7 +152,9 @@ const air = keepAir([
 // A phone (the low tier) builds with two workers, not three: each holds its
 // own plan, far data and building heap, some 160 MB of the page's memory.
 // It loads with one, and lets it go before the traffic is made; both
-// start once play has begun (regrow below).
+// start once play has begun (regrow below). An iPhone or iPad starts one
+// only (ctx.single): its browser ends a page that holds much more than the
+// city it has drawn, and did within a second or two of the second starting.
 function staff(low) {
   const cores = typeof navigator === 'undefined' ? 2 : navigator.hardwareConcurrency || 2
   const workers = Math.max(1,Math.min(low ? 2 : 3,cores-1))
@@ -1441,14 +1443,7 @@ export async function island(ctx,progress) {
   let frameWork = 0
   // A phone's workers start again (see retire above) one at a time, a few
   // seconds apart, once play has begun.
-  let regrowAt = low ? Infinity : null
-  function regrow() {
-    const now = performance.now()
-    if (regrowAt === Infinity) regrowAt = now+GROW_AFTER
-    if (now < regrowAt) return
-    if (shop.grow(true)) regrowAt = null
-    else regrowAt = now+GROW_AFTER
-  }
+  let regrow = low ? regrowth(shop,GROW_AFTER,ctx.single ? 1 : Infinity) : null
   ctx.island = {index,tiles,shop,get pending() { return shop.pending()+arrived.length+finer.length+(arriving ? 1 : 0) },
     get work() { return frameWork }, get bakes() { return bakes }, get shown() { return shown },
     get bytes() { return {near:nearBytes,far:farBytes} }, get held() { return tiles.size }, ahead, velocity,
@@ -1456,7 +1451,7 @@ export async function island(ctx,progress) {
     plan:() => plan(player)}
   ctx.tick((t,dt,cam,p) => {
     if (!p) return
-    if (regrowAt !== null) regrow()
+    if (regrow?.(performance.now())) regrow = null
     const began = performance.now()
     player.copy(p)
     // The player's motion, smoothed, and where it leads.

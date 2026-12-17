@@ -184,7 +184,16 @@ const debug=assets.filter(path=>path.startsWith('/assets/hits-')&&path.endsWith(
 // is wanted, which no visit does; and so does the course list, the first
 // time Course is pressed.
 const making=assets.filter(path=>/^\/assets\/(courses|pick|net)-/.test(path))
-const later=path=>own.includes(path)||shared.includes(path)||debug.includes(path)||making.includes(path)
+// The other players' characters and lines, the worker that cuts their
+// figures, and the crowd's own measuring, load only on a site that says it
+// has a crowd, which this one does not.
+const crowding=assets.filter(path=>/^\/assets\/(actors|strands|measure|cut-worker)-/.test(path))
+// The crowd's own script: loaded only while Multiplayer is on (main.js).
+const crowdScript=assets.find(path=>path.endsWith('.js')&&readFileSync(join(build,path),'utf8').includes('/crowd?city='))
+// Whether a page asked anything of the crowd: its script, or the site
+// whether it has one.
+const crowdAsked=paths=>paths.filter(path=>path==='/crowd'||path===crowdScript)
+const later=path=>own.includes(path)||shared.includes(path)||debug.includes(path)||making.includes(path)||crowding.includes(path)
 // The scripts the Manhattan visit fetched: a city's own parts load only in
 // that city, so between them the two cities fetch the whole release.
 const fetched=new Set()
@@ -237,6 +246,25 @@ const option=(page,name)=>page.locator('dialog article:not(.race) [data-do="'+na
 async function pressed(page,name,value){
   assert.equal(await option(page,name).getAttribute('aria-pressed'),String(value),name)
 }
+// Waits up to ten seconds for something the test itself sees.
+async function expect(check,message){
+  for(let i=0;i<100&&!check();i++)await new Promise(resolve=>setTimeout(resolve,100))
+  assert(check(),message)
+}
+
+// Where the HUD sits: the corner's buttons, the clock, the map, the count,
+// the city and "Made with RenderBoy", each as [x,y,width,height], or null
+// unseen. The count and the credit fold, so theirs is the right edge.
+function hud(page){
+  return page.evaluate(()=>Object.fromEntries(['.corner .pause','.corner .music','.corner .discord','.ink-route .watch .face',
+    '.ink-route .map','.ink-live .chip','.ink-city .toggle .chip','#made-with'].map(q=>{
+    const e=document.querySelector(q),r=e?.getBoundingClientRect()
+    if(!r?.width||getComputedStyle(e).visibility!=='visible'||e.closest('[hidden]'))return [q,null]
+    const fold=q==='.ink-live .chip'||q==='#made-with'
+    return [q,[fold?Math.round(r.right):Math.round(r.x),Math.round(r.y),fold?0:Math.round(r.width),Math.round(r.height)]]
+  })))
+}
+
 async function pause(page){
   await page.keyboard.press('Escape')
   await page.locator('dialog[open]').waitFor()
@@ -324,10 +352,31 @@ async function trial(page){
     await page.keyboard.up('w')
   }
   assert.notEqual(await page.locator('.ink-route time').textContent(),'0:00.00')
+  const before=await hud(page)
   await pause(page)
   // Paused, the map and the clock stay under the card.
   assert(await page.locator('.ink-route .watch').isVisible(),'The clock went with the pause')
   assert(await page.locator('.ink-route canvas').isVisible(),'The map went with the pause')
+  // The HUD is just as it is in play, and the card clear of it.
+  assert.deepEqual(await hud(page),before,'The HUD moved with the pause')
+  const card=await page.locator('dialog[open] article:not([hidden])').first().boundingBox()
+  for(const [q,box] of Object.entries(before))if(box)
+    assert(card.x>=box[0]+box[2]-1||card.x+card.width<=box[0]+1||card.y>=box[1]+box[3]-1||card.y+card.height<=box[1]+1,
+      `The card overlaps ${q} ${JSON.stringify([card,box])}`)
+  // Pause, on top where it was, resumes, as in play.
+  assert.equal(await page.evaluate(()=>{
+    const r=document.querySelector('.corner .pause').getBoundingClientRect()
+    return !!document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.corner .pause')
+  }),true,'Pause is under the card\'s backdrop')
+  // Paused, it shows the play mark and is named Resume; in play, Pause again.
+  const mark=()=>page.locator('.corner .pause').evaluate(b=>[b.getAttribute('aria-label'),b.querySelector('svg:last-child path').getAttribute('d')])
+  const [named,drawn]=await mark()
+  assert.equal(named,'Resume')
+  await page.locator('.corner .pause').click()
+  await page.waitForFunction(()=>!document.querySelector('dialog').open)
+  await page.waitForFunction(()=>document.querySelector('.corner .pause').getAttribute('aria-label')==='Pause')
+  assert.notEqual((await mark())[1],drawn,'Pause kept the play mark in play')
+  await pause(page)
   assert.equal(await option(page,'board').locator('kbd').textContent(),'Tab')
   assert.equal(await option(page,'reset').locator('span').textContent(),'Restart')
   // During a run R restarts it: back on the tower, the clock waiting for the ring.
@@ -529,15 +578,15 @@ async function desktop(page,responses){
   const press=k=>keyboard.press(k)
   const home=await eye(page)
   await press('h')
-  assert(await page.locator('.play .pause').isHidden())
+  assert(await page.locator('.corner .pause').isHidden())
   await press('h')
-  assert(await page.locator('.play .pause').isVisible())
+  assert(await page.locator('.corner .pause').isVisible())
   // Pause and Music are seen on a desktop too, and M is Music's key.
-  for(const q of ['.play .pause','.play .music'])
+  for(const q of ['.corner .pause','.corner .music'])
     assert(await page.locator(q).evaluate(e=>+getComputedStyle(e).opacity)>.5,q+' cannot be seen')
   for(const on of ['false','true']){
     await press('m')
-    await page.waitForFunction(on=>document.querySelector('.play .music').getAttribute('aria-pressed')===on,on)
+    await page.waitForFunction(on=>document.querySelector('.corner .music').getAttribute('aria-pressed')===on,on)
   }
   // Sound and music are on by default and start with the first key.
   await page.waitForFunction(()=>qa.audible())
@@ -547,7 +596,8 @@ async function desktop(page,responses){
   await pause(page)
   await page.waitForFunction(()=>!qa.voices.size)
   // One Sound switch for the city and the music, and the browser remembers it.
-  assert.equal(await page.locator('dialog [data-do="toggleMusic"],dialog [data-do="toggleEffects"]').count(),0)
+  // The card's own switches: the corner's Music button rides in the dialog while paused.
+  assert.equal(await page.locator('dialog article [data-do="toggleMusic"],dialog article [data-do="toggleEffects"]').count(),0)
   await pressed(page,'toggleSound',true)
   await option(page,'toggleSound').click()
   await pressed(page,'toggleSound',false)
@@ -561,7 +611,7 @@ async function desktop(page,responses){
   const entry=page.locator('dialog .actions .entry')
   assert.equal((await entry.textContent()).trim(),'Character')
   // The course list's pill stays in reach on the pause card, above the
-  // backdrop, and gives way to any other card the dialog shows.
+  // backdrop, and where it is in play on every card the dialog shows.
   const city=page.locator('dialog .ink-city.on .toggle')
   await city.waitFor()
   assert.equal(await page.evaluate(()=>{
@@ -584,7 +634,7 @@ async function desktop(page,responses){
   assert.deepEqual(await pills(),rest)
   await entry.click()
   await page.locator('dialog article.panel .outfits').waitFor()
-  await page.locator('.ink-city.on').waitFor({state:'detached'})
+  await page.locator('dialog .ink-city.on').waitFor()
   assert.equal(await page.evaluate(()=>document.activeElement?.dataset?.person),'rook')
   // Each person shows a face, a file of the release, loaded with the panel.
   const pictures=await page.locator('dialog article.panel [data-person] img').evaluateAll(list=>
@@ -616,6 +666,20 @@ async function desktop(page,responses){
   await option(page,'toggleAssist').click()
   await pressed(page,'toggleAssist',false)
   assert.equal(await page.evaluate(()=>localStorage.getItem('swing-assist')),'off')
+  // Multiplayer is on until it is turned off, and the browser keeps it. On,
+  // the page asked the site for its crowd a few seconds into play; turned
+  // off and on again, it asks once more, as a new page would.
+  await pressed(page,'toggleMultiplayer',true)
+  const asks=()=>responses.filter(r=>pathOf(r)==='/crowd').length
+  assert(asks()>0,'Multiplayer on did not ask for the crowd')
+  await option(page,'toggleMultiplayer').click()
+  await pressed(page,'toggleMultiplayer',false)
+  assert.equal(await page.evaluate(()=>localStorage.getItem('swing-multiplayer')),'off')
+  const asked=asks()
+  await option(page,'toggleMultiplayer').click()
+  await pressed(page,'toggleMultiplayer',true)
+  assert.equal(await page.evaluate(()=>localStorage.getItem('swing-multiplayer')),'on')
+  await expect(()=>asks()>asked,'Multiplayer turned on again did not ask for the crowd')
   // Sunset has no key: the menu's switch turns it.
   await pressed(page,'toggleNight',false)
   await option(page,'toggleNight').click()
@@ -653,8 +717,13 @@ async function desktop(page,responses){
   // back. The summit is only a few metres across, so a run or a sprint
   // carries on off its edge: compare ground covered rather than exact
   // speeds, which test/footing.mjs checks in the capture build.
+  // On a miss, what the page held: where the view is, and what had the keys.
   const back=key=>press(key).then(()=>page.waitForFunction(([x,,z])=>
-    Math.hypot(qa.eye[0]-x,qa.eye[2]-z)<.1,home))
+    Math.hypot(qa.eye[0]-x,qa.eye[2]-z)<.1,home)).catch(async error=>{
+      console.log('back',key,JSON.stringify(await page.evaluate(home=>({home,eye:qa.eye,time:qa.time,
+        open:!!document.querySelector('dialog[open]'),active:document.activeElement?.outerHTML.slice(0,200)}),home)))
+      throw error
+    })
   async function pace(...keys){
     const wait=async(since,seconds)=>page.waitForFunction(([t,d])=>qa.time>=t+d,[since,seconds])
     const since=await page.evaluate(()=>qa.time)
@@ -739,6 +808,8 @@ async function mobile(page){
   await page.waitForFunction(()=>qa.audible())
   await page.locator('.pause').tap()
   await page.locator('dialog[open] .settings').waitFor()
+  // On a touch screen too the paused Pause button is named Resume.
+  assert.equal(await page.locator('.corner .pause').getAttribute('aria-label'),'Resume')
   // The camera assist shows on every device, and vibration on a touch
   // screen where the device has it.
   assert(await option(page,'toggleAssist').isVisible())
@@ -773,7 +844,7 @@ async function mobile(page){
   await buttons()
   // Pause and Music are the buttons in the corner: Restart in Pause's menu puts the player on the tower.
   assert.equal(await page.locator('.play>button').count(),0)
-  assert.equal(await page.locator('.play .corner button').count(),2,'Pause and Music should be the only buttons over the play')
+  assert.equal(await page.locator('.corner button').count(),2,'Pause and Music should be the only buttons over the play')
   await page.locator('.pause').tap()
   await option(page,'reset').tap()
   await page.waitForFunction(()=>!document.querySelector('dialog').open&&qa.eye[1]>459)
@@ -802,6 +873,8 @@ async function manhattan(touch=false){
   // The test's own goto and close: what they abort is let pass.
   const nav=leaving(page,fail)
   page.on('response',r=>{if(r.status()>=400)fail(r.status()+' '+pathOf(r));else fetched.add(pathOf(r))})
+  const requested=[]
+  page.on('request',r=>requested.push(pathOf(r)))
   page.on('crash',()=>fail('Browser tab crashed'))
   await page.route('**/*',route=>{
     const url=new URL(route.request().url())
@@ -810,6 +883,11 @@ async function manhattan(touch=false){
     return route.abort()
   })
   await page.addInitScript(observe)
+  // The keyboard's visit has Multiplayer turned off in this browser. The
+  // touch visit's tab had a page lose its graphics while in the room
+  // (crowd/index.js): it does not join again by itself.
+  if(touch)await page.addInitScript(()=>sessionStorage.setItem('swing-crowd','in'))
+  else await page.addInitScript(()=>localStorage.setItem('swing-multiplayer','off'))
   try{
     assert((await nav.goto(root.href)).ok())
     await page.waitForFunction(()=>document.querySelector('#dawn.ready,#dawn.error'))
@@ -824,11 +902,31 @@ async function manhattan(touch=false){
       await screen(page,'manhattan-touch')
       await page.waitForTimeout(5000)
       await screen(page)
+      assert.deepEqual(crowdAsked(requested),[],'A tab that lost its graphics in the room joined again')
+      // Its switch is still on, and turning it off and on joins: the page
+      // asks the site for its crowd.
+      await page.locator('.corner .pause').tap()
+      await page.locator('dialog[open] .settings').waitFor()
+      await pressed(page,'toggleMultiplayer',true)
+      await option(page,'toggleMultiplayer').tap()
+      await pressed(page,'toggleMultiplayer',false)
+      await option(page,'toggleMultiplayer').tap()
+      await pressed(page,'toggleMultiplayer',true)
+      await expect(()=>requested.includes('/crowd'),'Multiplayer turned on did not ask for the crowd')
+      assert.equal(await page.evaluate(()=>localStorage.getItem('swing-multiplayer')),'on')
       assert.deepEqual(errors,[])
       log('Manhattan touch visit passed')
       return
     }
     await screen(page,'manhattan')
+    // With Multiplayer off, nothing of the crowd is loaded or asked, well
+    // past when it would have begun.
+    await page.waitForTimeout(4500)
+    assert.deepEqual(crowdAsked(requested),[],'Multiplayer off, yet the crowd was asked for')
+    await page.keyboard.press('Escape')
+    await page.locator('dialog[open] .settings').waitFor()
+    await pressed(page,'toggleMultiplayer',false)
+    await page.keyboard.press('Escape')
     assert.deepEqual(errors,[])
     log('Manhattan first visit passed')
   }finally{

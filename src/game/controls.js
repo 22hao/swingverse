@@ -44,15 +44,16 @@ export function controls(canvas, config) {
   function on(target, type, fn, options) {
     target.addEventListener(type, fn, { signal:abort.signal, ...options })
   }
-  // `assist` is the view that follows by itself, and `haptics` the pulse
-  // under a pressed button.
+  // `assist` is the view that follows by itself, `haptics` the pulse
+  // under a pressed button, and `multiplayer` others in the city.
   const state = { paused:false, sound:false, music:false, night:false, hide:false, boundary:false, summit:false,
-    board:false, quality:'auto', assist:false, haptics:false }
+    board:false, quality:'auto', assist:false, haptics:false, multiplayer:false }
   // The saved settings, so the first frame does not announce them.
   state.sound = !!config.sound?.on
   state.music = !!config.sound?.music
   state.assist = !!config.assist?.on
   state.haptics = !!config.haptics?.on
+  state.multiplayer = !!config.multiplayer?.on
   const keys = new Set()
   const jump = button(), grip = button(), dive = button()
   let gripWins = false

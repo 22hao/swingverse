@@ -147,6 +147,10 @@ export function film(ctx){
     stand.dispose()
     await ctx.step('made')
   }
+  // A one-pixel target in the scene buffer's form: what is first drawn into
+  // it uses the same programs and pipelines the frame will, so drawing into
+  // the frame later builds nothing more.
+  ctx.stand=()=>new T.WebGLRenderTarget(1,1,{type,depthTexture:new T.DepthTexture(1,1,zType),samples:hdr.samples})
   ctx.prime=()=>{
     const target=r.getRenderTarget()
     passes(hdr)

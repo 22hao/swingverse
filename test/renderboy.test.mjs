@@ -38,21 +38,27 @@ test('loading shows the link under the percentage, and play in the corner',()=>{
   assert(page.indexOf('id="dawn-stage"') < page.indexOf('id="dawn-made"'))
   assert(page.indexOf('id="dawn-made"') < page.indexOf('src="/src/main.js"'))
   const css = read('src/screen.css')
-  assert.match(css,/#dawn:not\(\.ready,\[hidden\]\)~#made-with,body:has\(dialog\[open\]\) #made-with\{visibility:hidden\}/)
+  const live = read('src/game/live.js')
+  assert.match(css,/#dawn:not\(\.ready,\[hidden\]\)~#made-with\{visibility:hidden\}/)
+  // It stays put while paused, as the rest of the HUD does.
+  assert.doesNotMatch(css,/dialog\[open\]\) #made-with/)
+  // On a desktop it makes room for Discord's pill to its right.
+  assert.match(css,/:has\(\.ink-controls:not\(\.touch\) \.corner:not\(\[hidden\]\)\) #made-with\{right:calc\(env\(safe-area-inset-right,0px\) \+ 54px\)\}/)
+  assert.match(live,/\.ink-controls:not\(\.touch\) \.corner \.discord \{\s*position:fixed;[^}]*right:calc\(var\(--right\) \+ 14px\);\s*bottom:calc\(env\(safe-area-inset-bottom,0px\) \+ 12px\);\s*width:34px;\s*height:34px;/)
   assert.match(css,/body:has\(\.ink-controls\.touch\):has\(#dawn:is\(\.ready,\[hidden\]\)\) #made-with\{display:none\}/)
   // The city switcher's chip: same type, colours and backing.
-  const live = read('src/game/live.js')
   for (const rule of ["font:italic 800 17px/1 'Barlow Condensed',sans-serif",'background:rgba(21,19,42,.72)','box-shadow:0 2px 10px rgba(0,0,0,.25)']) {
     assert(live.includes(rule),rule)
     assert(css.includes(rule),rule)
   }
 })
 
-test('the cards say Made with RenderBoy, then the code on GitHub',()=>{
-  assert.equal(text(credit),'Made with RenderBoy·Code on GitHub')
+test('the cards say Contribute, Discord, Made with RenderBoy and the author\'s line',()=>{
+  assert.equal(text(credit),'ContributeDiscordMade with RenderBoyMade by @earthtojake')
   assert(credit.includes(renderboy('made')))
-  assert.match(credit,/<a href="https:\/\/github\.com\/earthtojake\/swingverse" target="_blank" rel="noopener"><svg class="github" aria-hidden="true"/)
-  assert(!credit.includes('x.com'))
+  assert.match(credit,/^<small class="credit"><a class="source" href="https:\/\/github\.com\/earthtojake\/swingverse" target="_blank" rel="noopener" data-pad><svg class="github" aria-hidden="true"/)
+  assert.match(credit,/<a class="server" href="https:\/\/discord\.gg\/WaTgK5aXce" target="_blank" rel="noopener" data-pad><svg aria-hidden="true"/)
+  assert.match(credit,/<a class="author" href="https:\/\/x\.com\/earthtojake" target="_blank" rel="noopener" data-pad><svg class="x" aria-hidden="true"[^]*<span>Made by <b>@earthtojake<\/b><\/span><\/a><\/small>$/)
 })
 
 test('the corner folds to the logo as the count of players does',()=>{

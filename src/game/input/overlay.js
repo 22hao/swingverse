@@ -1,5 +1,5 @@
 import './controls.css'
-import { icon, ring } from './ink.js'
+import { icon, ring, DISCORD } from './ink.js'
 import { form } from '../signup.js'
 import { markup as menuCard, key, SETTINGS, spoken, offered } from './menu.js'
 import { keeper } from './keep.js'
@@ -32,15 +32,15 @@ function markup(options) {
         <div class="stick" aria-hidden="true">${ring}<i></i></div>
         ${touch('jump','Jump')}${touch('dive','Dive')}${touch('grip','Hold and drag to swing')}
       </div>
-      <div class="corner">
-        <a class="discord" href="https://discord.gg/WaTgK5aXce" target="_blank" rel="noopener"
-           aria-label="Discord" title="Discord">${ring}${icon('discord')}</a>
-        <button class="music" type="button" data-do="toggleMusic" aria-label="Music" title="Music (M)"
-                aria-keyshortcuts="M" aria-pressed="true">${ring}${icon('music')}</button>
-        <button class="pause" type="button" data-do="togglePause" aria-label="Pause" title="Pause (Esc)"
-                aria-keyshortcuts="P Escape" aria-haspopup="dialog">${ring}${icon('pause')}</button>
-      </div>
       <output></output>
+    </div>
+    <div class="corner">
+      <a class="discord" href="${DISCORD}" target="_blank" rel="noopener"
+         aria-label="Discord" title="Discord">${ring}${icon('discord')}</a>
+      <button class="music" type="button" data-do="toggleMusic" aria-label="Music" title="Music (M)"
+              aria-keyshortcuts="M" aria-pressed="true">${ring}${icon('music')}</button>
+      <button class="pause" type="button" data-do="togglePause" aria-label="Pause" title="Pause (Esc)"
+              aria-keyshortcuts="P Escape" aria-haspopup="dialog">${ring}${icon('pause')}</button>
     </div>
     <dialog class="card" aria-labelledby="pause-title">
       <article>${menuCard(options)}
@@ -65,8 +65,11 @@ export function overlay(on, state, invoke, canPulse=false) {
   root.innerHTML = markup({signup:__SIGNUP__, state:looks(), device, mode:initial})
   const get = query => root.querySelector(query)
   const menu = get('dialog'), pad = get('.pad'), cue = get('.cue')
-  // What stays in reach while paused, such as the city's name (keep.js).
+  // What stays as it is while paused, such as the city's name (keep.js).
+  // The corner's buttons are the game's own: Pause, pressed again, resumes.
   const kept = keeper(menu, document.body), {keep, place} = kept
+  const corner = get('.corner')
+  keep(corner, undefined, {home:root, pad:false})
   const output = get('output'), base = get('.stick'), knob = get('.stick i')
   const swing = get('[data-hold="grip"] svg:last-child')
   const settings = get('.settings'), full = get('.settings [data-do="fullscreen"]')
@@ -111,6 +114,17 @@ export function overlay(on, state, invoke, canPulse=false) {
     music.querySelector('svg:last-child').outerHTML = icon(lastMusic ? 'music' : 'tacet')
   }
   paintMusic()
+  // The Pause button: while paused, the play mark, named Resume, for it
+  // resumes; Pause again in play.
+  const pause = get('.corner .pause')
+  let lastPaused = false
+  function paintPause() {
+    if (lastPaused === state.paused) return
+    lastPaused = state.paused
+    pause.setAttribute('aria-label', lastPaused ? 'Resume' : 'Pause')
+    pause.title = lastPaused ? 'Resume (Esc)' : 'Pause (Esc)'
+    pause.querySelector('svg:last-child').outerHTML = icon(lastPaused ? 'play' : 'pause')
+  }
   const actions = get('.actions'), leaders = get('.actions [data-do="board"]')
   const pauseCard = get('article'), raceCard = get('article.race')
   // A panel the game offers from the menu, such as the character: offer({
@@ -119,26 +133,32 @@ export function overlay(on, state, invoke, canPulse=false) {
   // empties the panel and calls open(panel, back), and the panel takes the
   // menu's place until back() is called. offer(null) takes it away. The
   // results card can open it too, with openPanel('race'), and Back returns there.
+  // A second panel, the player's name, is offered the same way at 'named':
+  // offer(item,'named'). Its button carries a mark, not a swatch. A panel
+  // with a navigate(step) of its own is given the gamepad while it is open.
   const entry = get('.actions .entry'), panel = get('article.panel')
-  let extra = null, origin = 'menu'
+  const doors = {entry, named:get('.actions .named')}
+  const extras = {entry:null, named:null}
+  let origin = 'menu', showing = 'entry'
   function swatch() {
-    if (extra) entry.querySelector('.swatch').style.background = extra.swatch?.() || ''
+    if (extras.entry) entry.querySelector('.swatch').style.background = extras.entry.swatch?.() || ''
   }
-  function offer(item) {
-    extra = item || null
-    entry.hidden = !extra
-    if (extra) {
-      entry.querySelector('span').textContent = extra.label
+  function offer(item, at = 'entry') {
+    extras[at] = item || null
+    doors[at].hidden = !item
+    if (item) {
+      doors[at].querySelector('span').textContent = item.label
       swatch()
     }
     arrange()
   }
-  function openPanel(from = 'menu') {
-    if (!extra) return
+  function openPanel(from = 'menu', at = 'entry') {
+    if (!extras[at]) return
     origin = from
+    showing = at
     panel.replaceChildren()
     view('panel')
-    extra.open(panel, back)
+    extras[at].open(panel, back)
     if (!panel.contains(document.activeElement)) panel.focus({preventScroll:true})
   }
   // Back from the panel to the menu, with the focus on its button. Escape,
@@ -149,7 +169,7 @@ export function overlay(on, state, invoke, canPulse=false) {
     if (kept.back()) return true
     if (panel.hidden) return false
     if (origin === 'race') view('race')
-    else view('menu',entry)
+    else view('menu',doors[showing])
     swatch()
     return true
   }
@@ -199,6 +219,7 @@ export function overlay(on, state, invoke, canPulse=false) {
     if (e.target === menu) invoke('togglePause')
     else {
       if (e.target.closest('.actions .entry')) return openPanel()
+      if (e.target.closest('.actions .named')) return openPanel('menu','named')
       const hit = e.target.closest('[data-do]'), action = hit?.dataset.do
       if (action) invoke(action,e)
       // The focus leaves the Music button, so Space jumps again, and the
@@ -214,6 +235,7 @@ export function overlay(on, state, invoke, canPulse=false) {
   })
   function update() {
     get('.play').hidden = state.hide || state.paused
+    corner.hidden = state.hide
     if (summit !== state.summit) {
       summit = state.summit
       if (summit && !shown && !state.hide && !state.paused) {
@@ -242,6 +264,7 @@ export function overlay(on, state, invoke, canPulse=false) {
         place()
       }
     }
+    paintPause()
     if (leaders.hidden === state.board) arrange()
     if (state.paused) signup?.paint()
     const {sound} = state, score = lastMusic
@@ -292,6 +315,7 @@ export function overlay(on, state, invoke, canPulse=false) {
   }
   function navigate(step) {
     if (!raceCard.hidden) return raceKeys?.(step)
+    if (!panel.hidden && extras[showing]?.navigate) return extras[showing].navigate(step)
     // The buttons on show, in reading order, on the card or the offered
     // panel: none that is hidden or meant for another kind of player. On
     // the card, the kept piece's too, where it shows, and a link marked

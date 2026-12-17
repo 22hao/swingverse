@@ -43,7 +43,11 @@ const details={
   // time band, each phase's seconds; or only that it was hidden for part
   // of it. And a page hidden or closed while loading: where, after how long.
   took:/^(?:manhattan|sunset) (?:5|10|20|40|80|more) (?:(?:download|stage|city|uploads|draws|rest) (?:0|2|5|15|40)|hidden)$/,
-  wait:/^(?:manhattan|sunset) (?:download|stage|city|uploads|draws|rest) (?:5|10|20|40|80|more)$/
+  wait:/^(?:manhattan|sunset) (?:download|stage|city|uploads|draws|rest) (?:5|10|20|40|80|more)$/,
+  // A page the browser ended while it was in sight, told by the page that
+  // followed it in the tab: its city, the last stage it reached, the
+  // seconds since, and whether the page before it was ended too.
+  died:/^(?:manhattan|sunset) (?:start|page|scene|world|frame|input) (?:0|5|10|15|20|30|60|120|300|600)(?: again)?$/
 }
 // At most this many different error messages are kept per day. A flood of
 // invented messages cannot grow the table past it.

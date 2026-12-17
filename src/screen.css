@@ -69,8 +69,9 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){
 .renderboy .logo{flex:none;display:block;width:24px;height:22px;pointer-events:none}
 /* In the lower right corner once play starts:
    the city switcher's chip (game/live.js), mirrored in the opposite corner,
-   once the type is ready. It gives way to an open card, and on a touch
-   screen to the thumbs once play starts (the menus carry it there). */
+   once the type is ready, with Discord's pill to its right on a desktop. It
+   stays put through the pause menu, and on a touch screen gives way to the
+   thumbs once play starts (the menus carry it there). */
 #made-with{position:fixed;z-index:7;right:calc(env(safe-area-inset-right,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);
   padding:6px 13px 6px 9px;border-radius:999px;background:rgba(21,19,42,.72);box-shadow:0 2px 10px rgba(0,0,0,.25);
   font:italic 800 17px/1 'Barlow Condensed',sans-serif;letter-spacing:.02em;text-transform:uppercase;color:#fff3dc;
@@ -91,5 +92,6 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){
 #dawn-made:is(:hover,:focus-visible){opacity:1}
 #dawn:not([data-type]) #dawn-made{visibility:hidden}
 #dawn[data-type="plain"] #dawn-made{font-family:'Arial Narrow',sans-serif;font-stretch:condensed}
-#dawn:not(.ready,[hidden])~#made-with,body:has(dialog[open]) #made-with{visibility:hidden}
+#dawn:not(.ready,[hidden])~#made-with{visibility:hidden}
+body:not(.making,:has(>#open-full)):has(.ink-controls:not(.touch) .corner:not([hidden])) #made-with{right:calc(env(safe-area-inset-right,0px) + 54px)}
 body:has(.ink-controls.touch):has(#dawn:is(.ready,[hidden])) #made-with{display:none}

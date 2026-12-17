@@ -1,9 +1,12 @@
-// The city's name stays in reach on the pause card: the menu's dialog keeps
-// it above its backdrop while open (keep.js), and it shows in play and on
-// the pause card alone, never over another card in the dialog.
+// The HUD stays as it is in play through a pause: the menu's dialog keeps
+// the city's name, the count of players, the corner's buttons and "Made with
+// RenderBoy" above its backdrop while open (keep.js), each where it was.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { keeper } from '../src/game/input/keep.js'
+
+const read = path => readFileSync(new URL('../'+path,import.meta.url),'utf8')
 
 // Just enough of a page: nodes that hold one another, and a dialog that opens.
 function node(name, buttons = []) {
@@ -75,4 +78,72 @@ test('keep: its buttons join the gamepad\'s way round the card only while in the
   assert.deepEqual(kept.buttons(),['toggle','manhattan','sunset'])
   kept.keep(null)
   assert.deepEqual(kept.buttons(),[])
+})
+
+test('keep: each piece goes back to its own home, and only those marked for it join the gamepad\'s way',()=>{
+  const p = page(), kept = keeper(p.dialog,p.body)
+  const controls = node('controls'), corner = node('corner',['music','pause']), count = node('count',['count'])
+  controls.append(corner)
+  p.body.append(count)
+  kept.keep(p.chip,p.back)
+  kept.keep(corner,undefined,{home:controls,pad:false})
+  kept.keep(count,undefined,{pad:false})
+  p.dialog.open = true
+  kept.place()
+  for (const piece of [p.chip,corner,count]) assert.equal(piece.parentNode,p.dialog)
+  // The corner's own buttons are reached as the game's are, not from the card.
+  assert.deepEqual(kept.buttons(),['toggle','manhattan','sunset'])
+  // B closes the city's list alone; nothing else is open to close.
+  p.open()
+  assert.equal(kept.back(),true)
+  assert.equal(kept.back(),false)
+  p.dialog.open = false
+  kept.place()
+  assert.equal(p.chip.parentNode,p.body)
+  assert.equal(corner.parentNode,controls)
+  assert.equal(count.parentNode,p.body)
+  // Kept again, a piece is held once.
+  kept.keep(corner,undefined,{home:controls,pad:false})
+  p.dialog.open = true
+  kept.place()
+  assert.equal(p.dialog.children.filter(child=>child===corner).length,1)
+})
+
+test('paused, the HUD is the one in play: kept, shown and undimmed',()=>{
+  const main = read('src/main.js'), overlay = read('src/game/input/overlay.js')
+  const controls = read('src/game/input/controls.css'), hud = read('src/game/routes/hud.js'), screen = read('src/screen.css')
+  // The count, the city and the credit, kept with their own homes and out of the card's gamepad way.
+  assert.match(main,/ui\.menu\.keep\(playing\.node,undefined,\{pad:false\}\)/)
+  assert.match(main,/ui\.menu\.keep\(madeWith,undefined,\{pad:false\}\)/)
+  assert.match(overlay,/keep\(corner, undefined, \{home:root, pad:false\}\)/)
+  // The corner is no longer part of the play, which hides while paused.
+  assert(overlay.indexOf('<div class="corner">') > overlay.indexOf('<output></output>'))
+  assert.match(overlay,/corner\.hidden = state\.hide\n/)
+  // Both pills are asked each frame, paused or not, before a paused frame returns.
+  const paint = main.indexOf('if((state.paused||!elapsed)&&!refresh&&!resize)return')
+  for (const call of ['playing.show(!ui.hide)','switcher.show(!ui.hide)']) {
+    assert(main.includes(call),call)
+    assert(main.indexOf(call) < paint,call)
+  }
+  assert(!main.includes('playing.show(!state.paused'))
+  // The dim is under the HUD, not over it, and the HUD does not hide for the card.
+  assert.match(controls,/\.ink-controls dialog::backdrop \{background:none\}/)
+  assert.match(controls,/body:has\(\.ink-controls dialog\[open\]\)::after \{[^}]*position:fixed;[^}]*z-index:0;[^}]*pointer-events:none;/)
+  // Only the first-visit line and the pointer into the scene give way to the card.
+  assert.match(hud,/dialog\[open\]\) \.ink-route :is\(\.hint,\.tip\) \{visibility:hidden\}/)
+  // The card keeps clear of the row at the top and, on a desktop, the credit at the foot.
+  assert.match(controls,/\.ink-controls:not\(\.touch\) dialog \{--below:50px\}/)
+  assert.doesNotMatch(screen,/dialog\[open\]\) #made-with/)
+})
+
+test('paused, the Pause button shows the play mark and is named Resume',()=>{
+  const overlay = read('src/game/input/overlay.js'), ink = read('src/game/input/ink.js')
+  assert.match(ink,/^  play: '/m)
+  assert.match(overlay,/aria-label="Pause" title="Pause \(Esc\)"[^>]*>\$\{ring\}\$\{icon\('pause'\)\}<\/button>/)
+  assert.match(overlay,/pause\.setAttribute\('aria-label', lastPaused \? 'Resume' : 'Pause'\)/)
+  assert.match(overlay,/pause\.title = lastPaused \? 'Resume \(Esc\)' : 'Pause \(Esc\)'/)
+  assert.match(overlay,/outerHTML = icon\(lastPaused \? 'play' : 'pause'\)/)
+  // Painted on each update, as the dialog opens and closes.
+  const update = overlay.slice(overlay.indexOf('function update()'))
+  assert(update.indexOf('paintPause()') > update.indexOf('menu.showModal()'))
 })

@@ -86,13 +86,13 @@ export function fold({hold:full = hold, least:min = least} = {}) {
 }
 
 const style = `
-.ink-live {
+.ink-live, button.ink-live {
   --top:env(safe-area-inset-top,0px);
   --right:env(safe-area-inset-right,0px);
   position:fixed;
   /* One row at the top right: this count, then the pills (below), whose
-     width citySwitch keeps in --pills, then Discord, Music and Pause, on
-     every device. */
+     width citySwitch keeps in --pills, then Music and Pause, and on a touch
+     screen Discord before them. */
   z-index:3;
   top:calc(var(--top) + 12px);
   right:calc(var(--right) + 20px + var(--pills,120px));
@@ -168,7 +168,7 @@ const style = `
   body:not(:has(>#open-full)) .ink-live .word {display:none}
 }
 /* Discord, Music and Pause end the row as round pills (below). */
-body:not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 137px + var(--pills,120px))}
+body:not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 98px + var(--pills,120px))}
 body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 136px + var(--pills,120px))}
 /* A touch screen: a little smaller. The button is 44px tall for a thumb;
    the pill sits in it. */
@@ -316,12 +316,14 @@ body:has(>#open-full) .ink-live .chip {padding:7px 11px 7px 10px}
 .ink-city .courses .note {margin:6px 10px 8px;color:#e8dccb;font-size:14px}
 .ink-city .courses .act {justify-content:center;width:calc(100% - 10px);margin:2px 5px 6px;padding:0 12px;border-radius:9px;
   background:rgba(255,243,220,.12);font:italic 800 16px/1 'Barlow Condensed',sans-serif;letter-spacing:.02em;text-transform:uppercase}
-/* Discord, Music and Pause end the row, as pills of the same make and
-   height, round: on a desktop 33px each and 6px apart, in the corner. */
-body:not(:has(>#open-full)) .ink-city {right:calc(var(--right) + 131px)}
-body:not(:has(>#open-full)) .ink-city .toggle .name {max-width:min(240px,calc(100vw - 355px))}
-body:not(:has(>#open-full)) .ink-controls:not(.touch) .play .corner {top:calc(var(--top) + 17.5px)}
-.ink-controls:not(.touch) .play .corner :is(button,a) {
+/* Music and Pause end the row, as pills of the same make and height,
+   round: on a desktop 33px each and 6px apart, in the corner. There Discord
+   sits bottom right instead, just right of "Made with RenderBoy" and of its
+   height (screen.css). */
+body:not(:has(>#open-full)) .ink-city {right:calc(var(--right) + 92px)}
+body:not(:has(>#open-full)) .ink-city .toggle .name {max-width:min(240px,calc(100vw - 316px))}
+body:not(:has(>#open-full)) .ink-controls:not(.touch) .corner {top:calc(var(--top) + 17.5px)}
+.ink-controls:not(.touch) .corner :is(button,a) {
   width:33px;
   height:33px;
   opacity:1;
@@ -331,19 +333,27 @@ body:not(:has(>#open-full)) .ink-controls:not(.touch) .play .corner {top:calc(va
   box-shadow:0 2px 10px rgba(0,0,0,.25);
   transition:background .15s;
 }
-.ink-controls:not(.touch) .play .corner .rim {display:none}
-@media (hover:hover) {.ink-controls:not(.touch) .play .corner :is(button,a):hover {background:rgba(21,19,42,.9)}}
+.ink-controls:not(.touch) .corner .rim {display:none}
+@media (hover:hover) {.ink-controls:not(.touch) .corner :is(button,a):hover {background:rgba(21,19,42,.9)}}
+body:not(:has(>#open-full)) .ink-controls:not(.touch) .corner .discord {
+  position:fixed;
+  top:auto;
+  right:calc(var(--right) + 14px);
+  bottom:calc(env(safe-area-inset-bottom,0px) + 12px);
+  width:34px;
+  height:34px;
+}
 body:has(.ink-controls.touch) .ink-city {font-size:15px}
 body:has(.ink-controls.touch) .ink-city .chip {padding:7px 10px 7px 11px}
 /* A touch screen: 30px pills, as tall as its chips, each in a 40x44 target
    for a thumb, at the same right edge. */
-body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-controls .play .corner {top:calc(var(--top) + 12px);right:calc(var(--right) + 9px);gap:0}
+body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-controls .corner {top:calc(var(--top) + 12px);right:calc(var(--right) + 9px);gap:0}
 body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-city {right:calc(var(--right) + 130px)}
 body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-city .toggle .name {max-width:min(240px,calc(100vw - 354px))}
-body:not(:has(>#open-full)) .ink-controls.touch .play .corner :is(button,a) {width:40px;height:44px;opacity:1;color:#fff3dc;isolation:isolate}
-body:not(:has(>#open-full)) .ink-controls.touch .play .corner .rim {display:none}
-body:not(:has(>#open-full)) .ink-controls.touch .play .corner :is(button,a) svg:last-child {width:16px;height:16px}
-body:not(:has(>#open-full)) .ink-controls.touch .play .corner :is(button,a)::before {
+body:not(:has(>#open-full)) .ink-controls.touch .corner :is(button,a) {width:40px;height:44px;opacity:1;color:#fff3dc;isolation:isolate}
+body:not(:has(>#open-full)) .ink-controls.touch .corner .rim {display:none}
+body:not(:has(>#open-full)) .ink-controls.touch .corner :is(button,a) svg:last-child {width:16px;height:16px}
+body:not(:has(>#open-full)) .ink-controls.touch .corner :is(button,a)::before {
   content:'';
   position:absolute;
   z-index:-1;
@@ -352,12 +362,12 @@ body:not(:has(>#open-full)) .ink-controls.touch .play .corner :is(button,a)::bef
   background:rgba(21,19,42,.72);
   box-shadow:0 2px 10px rgba(0,0,0,.25);
 }
-body:not(:has(>#open-full)) .ink-controls.touch .play .corner .down::before {background:rgba(21,19,42,.9)}
+body:not(:has(>#open-full)) .ink-controls.touch .corner .down::before {background:rgba(21,19,42,.9)}
 /* A narrow screen, beside the map: the count goes beside Discord, and the
    course list wraps under the row, at its right edge, where a name has its
    room. */
 @media (max-width:599px) and (min-height:481px),(max-width:599px) and (max-aspect-ratio:1499/1000) {
-  body:not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 131px)}
+  body:not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 92px)}
   body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 130px)}
   body:not(:has(>#open-full)) .ink-city,
   body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-city {top:calc(var(--top) + 56px);right:calc(var(--right) + 14px)}
@@ -442,8 +452,8 @@ export function livePill({open, read = ask, page = document} = {}) {
     paint()
   },{page})
 
-  // Called every drawn frame, `allowed` while the HUD is up and play is not
-  // paused. Touches the page only when something changes. The seconds in
+  // Called every frame, `allowed` while the HUD is up, paused or not.
+  // Touches the page only when something changes. The seconds in
   // full count only while the pill is on show.
   function show(allowed) {
     const now = performance.now(), was = visible
