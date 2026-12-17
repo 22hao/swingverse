@@ -147,3 +147,24 @@ test('paused, the Pause button shows the play mark and is named Resume',()=>{
   const update = overlay.slice(overlay.indexOf('function update()'))
   assert(update.indexOf('paintPause()') > update.indexOf('menu.showModal()'))
 })
+
+test('on a desktop of laptop height the whole pause card fits, clear of the keys\' strip',()=>{
+  const css = read('src/game/input/controls.css'), race = read('src/game/routes/race.css')
+  // The strip's own room at the foot while the pause card is up.
+  assert.match(css,/@media \(min-height:576px\) \{\s*body:not\(:has\(>#open-full\)\) \.ink-controls:not\(\.touch\) dialog:has\(>article:first-child:not\(\[hidden\]\)\) \{--below:calc\(clamp\(14px,4vh,42px\) \+ 50px\)\}/)
+  // The strip sits clamp(14px,4vh,42px) up and is under 50px tall.
+  assert.match(css,/\.ink-controls \.cue,\.ink-controls output \{[^}]*bottom:calc\(var\(--bottom\) \+ clamp\(14px,4vh,42px\)\)/)
+  const at = css.indexOf('@media (min-height:576px) and (max-height:920px) and (min-width:960px) {')
+  assert(at > 0)
+  const block = css.slice(at, css.indexOf('\n}\n', at))
+  const A = '.ink-controls:not(.touch) dialog>article:first-child'
+  assert(block.includes('.ink-controls:not(.touch) dialog:has(>article:first-child:not([hidden])) {width:560px}'))
+  for (const rule of [' .actions[data-n="4"] {flex-wrap:nowrap}',' .settings[data-n] {--cols:var(--n)}',
+    ' .credit {margin-top:8px;grid-template-columns:repeat(4,minmax(0,1fr));font-size:12.5px}',
+    ' .news .signup :is(.join,.done) {grid-column:2;grid-row:1/span 2}'])
+    assert(block.includes(A+rule),rule)
+  // It keeps to the right: no margin of its own.
+  assert(!/margin:auto[;}]/.test(block))
+  // The results' buttons stay pinned at the card's foot on every screen.
+  assert.match(race,/^\.ink-controls \.race \.results footer \{position:sticky;bottom:0;z-index:1;background:var\(--sheet\);box-shadow:0 0 0 8px var\(--sheet\)\}$/m)
+})

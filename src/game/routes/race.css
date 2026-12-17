@@ -25,6 +25,8 @@
 /* The results never give up their own height to the credit under them: the
    buttons would sit under it. Short of room, the card scrolls instead. */
 .ink-controls .race .results:not([hidden]) {flex-shrink:0}
+/* Retry and Free roam stay in sight at the card's foot when it scrolls. */
+.ink-controls .race .results footer {position:sticky;bottom:0;z-index:1;background:var(--sheet);box-shadow:0 0 0 8px var(--sheet)}
 .ink-controls .race .unsent {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:#5a3340}
 .ink-controls .race .unsent[hidden] {display:none}
 .ink-controls .race .offer {min-height:40px;padding:0 12px;color:var(--sheet);background:var(--ink);
@@ -221,7 +223,6 @@
    scrolls and the buttons stay pinned at the foot of it. */
 @media (max-height:575px) {
   .ink-controls .race .credit {display:none}
-  .ink-controls .race .results footer {position:sticky;bottom:0;z-index:1;background:var(--sheet);box-shadow:0 0 0 8px var(--sheet)}
   .ink-controls .race .list {height:auto;flex:1 1 auto;min-height:64px}
   .ink-controls .race .board {gap:7px}
 }

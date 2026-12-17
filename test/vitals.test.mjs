@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,earlies,steps,sinces,deeds,stills,busies,views,fixeds,settled,phases,spans} from '../src/vitals.js'
 import {vitals,sweep} from '../worker/vitals.js'
-import {life,key,reaches,lasted,beat,recent} from '../src/alive.js'
+import {life,key,room,reaches,lasted,beat,recent} from '../src/alive.js'
 
 const origin='https://example.com'
 const now=Date.UTC(2026,11,12,8)
@@ -697,6 +697,40 @@ test('a page that finds the note of the one before it counts it once, with where
   store.setItem(key,JSON.stringify({city:'sunset',stage:'input',at:wall-3.6e6,t:wall-10,n:0}))
   assert.equal(open().died,'sunset input 600')
 
+  // A page with the crowd says so in its note, each time it writes.
+  const town=tab()
+  const enter=()=>life({store:town,city:'manhattan',cities,wall:()=>wall})
+  const alone=enter()
+  alone.stage('input')
+  assert.equal(JSON.parse(town.getItem(key)).c,undefined)
+  town.setItem(room,'in')
+  wall+=6000
+  alone.beat()
+  assert.equal(JSON.parse(town.getItem(key)).c,1)
+  // Ended there: the page after it tells it, and is not with the crowd by
+  // the mark it found, whatever it goes on to write.
+  const after=enter()
+  assert.equal(after.died,'manhattan input 5 crowd')
+  after.stage('frame')
+  assert.equal(JSON.parse(town.getItem(key)).c,undefined)
+  wall+=1000
+  assert.equal(enter().died,'manhattan frame 0 again')
+  // Out of the room before it ended: not with the crowd.
+  town.removeItem(room)
+  town.removeItem(key)
+  const guest=enter()
+  town.setItem(room,'in')
+  guest.stage('input')
+  town.removeItem(room)
+  wall+=beat
+  guest.beat()
+  const last=enter()
+  assert.equal(last.died,'manhattan input 0')
+  // And one ended in the room, after another: both words, in that order.
+  town.setItem(room,'in')
+  last.beat()
+  assert.equal(enter().died,'manhattan start 0 crowd again')
+
   // The tally sends it once the GPU family is known, in a request of its
   // own, and tells the note of each stage but a failure.
   const sent=[],told=[]
@@ -722,8 +756,8 @@ test('a page that finds the note of the one before it counts it once, with where
   const {db,rows}=memory()
   for(const packet of own)assert.equal((await vitals(post(packet),db,now,1)).status,204)
   assert.deepEqual(rows().map(r=>[r.device,r.gpu,r.kind,r.detail,r.n]),[['phone','apple','died','manhattan input 5',1]])
-  for(const city of cities)for(const stage of reaches)for(const band of lasted)for(const more of ['',' again'])
+  for(const city of cities)for(const stage of reaches)for(const band of lasted)for(const more of ['',' again',' crowd',' crowd again'])
     assert.equal((await vitals(post(page([['died',city+' '+stage+' '+band+more]])),db,now,1)).status,204,city+' '+stage+' '+band+more)
-  for(const detail of ['manhattan input','manhattan input 7','paris input 5','manhattan failed 5','manhattan input 5 twice','input 5'])
+  for(const detail of ['manhattan input','manhattan input 7','paris input 5','manhattan failed 5','manhattan input 5 twice','input 5','manhattan input 5 again crowd','manhattan input 5 crowd crowd'])
     assert.equal((await vitals(post(page([['died',detail]])),db,now,1)).status,400,detail)
 })

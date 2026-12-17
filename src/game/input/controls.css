@@ -269,6 +269,11 @@ body:has(>#open-full) .ink-controls .discord {display:none}
    keeps above "Made with RenderBoy" and Discord at the foot too. */
 body:not(:has(>#open-full)) .ink-controls dialog {--above:60px}
 body:not(:has(>#open-full)) .ink-controls:not(.touch) dialog {--below:50px}
+/* With the pause card up, the keys' strip shows again at the foot (overlay.js):
+   the card keeps clear of it too. */
+@media (min-height:576px) {
+  body:not(:has(>#open-full)) .ink-controls:not(.touch) dialog:has(>article:first-child:not([hidden])) {--below:calc(clamp(14px,4vh,42px) + 50px)}
+}
 body:not(:has(>#open-full)):has(.ink-route:not([hidden]) .watch:not([hidden])) .ink-controls dialog {--above:132px}
 @media (max-width:599px) and (min-height:481px),(max-width:599px) and (max-aspect-ratio:1499/1000) {
   body:not(:has(>#open-full)) .ink-controls dialog {--above:104px}
@@ -567,6 +572,32 @@ body:has(.ink-controls dialog[open])::after {
      to the screen's height. */
   .ink-controls .credit {margin-top:6px;grid-template-columns:repeat(4,minmax(0,1fr));font-size:12.5px}
   .ink-controls .credit a {height:34px;padding:0 6px;gap:5px}
+}
+/* A desktop window of laptop height: the pause card wider and lower, as on
+   a phone on its side, so all of it, Get Updates too, fits between the top
+   row and the keys' strip without scrolling. It keeps to the right. */
+@media (min-height:576px) and (max-height:920px) and (min-width:960px) {
+  .ink-controls:not(.touch) dialog:has(>article:first-child:not([hidden])) {width:560px}
+  .ink-controls:not(.touch) dialog>article:first-child {padding:16px 20px 14px}
+  .ink-controls:not(.touch) dialog>article:first-child header {margin-bottom:2px;padding-bottom:9px}
+  .ink-controls:not(.touch) dialog>article:first-child h2 {font-size:34px}
+  .ink-controls:not(.touch) dialog>article:first-child header button {height:38px}
+  .ink-controls:not(.touch) dialog>article:first-child .actions {margin-top:10px}
+  /* The four in one row, each its mark above its word and its key in the corner. */
+  .ink-controls:not(.touch) dialog>article:first-child .actions[data-n="4"] {flex-wrap:nowrap}
+  .ink-controls:not(.touch) dialog>article:first-child .actions:is([data-n="3"],[data-n="4"]) button {flex:1 1 0;flex-direction:column;justify-content:center;height:54px;gap:3px;font-size:14px;padding-inline:4px}
+  .ink-controls:not(.touch) dialog>article:first-child .actions:is([data-n="3"],[data-n="4"]) kbd {position:absolute;top:3px;right:3px;margin:0;font-size:11px;padding:1px 3px;min-width:0}
+  .ink-controls:not(.touch) dialog>article:first-child .actions.make {margin-top:8px}
+  .ink-controls:not(.touch) dialog>article:first-child .actions.make button {height:40px}
+  .ink-controls:not(.touch) dialog>article:first-child .settings {margin-top:8px}
+  .ink-controls:not(.touch) dialog>article:first-child .settings[data-n] {--cols:var(--n)}
+  .ink-controls:not(.touch) dialog>article:first-child .news {margin-top:8px;padding-top:10px}
+  .ink-controls:not(.touch) dialog>article:first-child .news .signup {grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;row-gap:3px;align-items:center}
+  .ink-controls:not(.touch) dialog>article:first-child .news .signup :is(.join,.done) {grid-column:2;grid-row:1/span 2}
+  .ink-controls:not(.touch) dialog>article:first-child .news .signup .done {min-height:42px}
+  .ink-controls:not(.touch) dialog>article:first-child .news .signup .said {grid-column:1/-1}
+  .ink-controls:not(.touch) dialog>article:first-child .credit {margin-top:8px;grid-template-columns:repeat(4,minmax(0,1fr));font-size:12.5px}
+  .ink-controls:not(.touch) dialog>article:first-child .credit a {height:36px;padding:0 6px;gap:5px}
 }
 @media (max-height:575px) and (min-width:540px) and (max-width:639px) {
   .ink-controls {font-size:14px}
