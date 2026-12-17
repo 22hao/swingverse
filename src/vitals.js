@@ -163,6 +163,8 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   // Whether this page's first graphics context was lost as it was made, and
   // a later try gave it one.
   let saved=false
+  // Whether the browser has given a lost context back to this page.
+  let back=false
   // When the first frame came, and where a lost context was lost.
   let drawn=0,where=null,after=false
   // The step under way on a page that looks after each (null: it does not),
@@ -301,9 +303,13 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       const band=times.find(limit=>now()/1000<Number(limit))??'more'
       if(allowed())send({version:1,device,gpu,events:[['wait',city+' '+phase+' '+band]]})
     },
-    // The browser gave the lost context back.
+    // The browser gave the lost context back: once a page, as a browser
+    // that loses it again at once can give it back hundreds of times a
+    // second.
     restored(){
-      if(where&&allowed())send({version:1,device,gpu,events:[['loss',where+' '+city+' restored']]})
+      if(!where||back||!allowed())return
+      back=true
+      send({version:1,device,gpu,events:[['loss',where+' '+city+' restored']]})
     },
     // How Auto started, if it chose: sent with the rate, in a request of
     // its own after it, as the rate and that start together.

@@ -364,6 +364,8 @@ test('a lost context goes out again with what the page was doing and whether it 
     report.lost()
     report.lost()
     report.restored()
+    report.restored()
+    report.restored()
     await null
     for(const packet of sent)assert.equal((await vitals(post(packet),db,now,1)).status,204)
     const own=sent.filter(d=>d.events[0][0]==='loss')
