@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {BufferGeometry,BufferAttribute,Mesh,MeshBasicMaterial,PerspectiveCamera} from 'three'
-import {runner,splitMode} from '../src/island/perf/runs.js'
+import {runner,splitMode,wideMode} from '../src/island/perf/runs.js'
 import {SQUARE,FAR,cells} from '../src/island/perf/chunks.js'
 
 // Five squares along x, 64 m apart, each a run of 30 corners.
@@ -93,6 +93,22 @@ test('desktops draw by view; half of phones and tablets by view and half by reac
   assert.deepEqual(splitMode(null,false,.2,false),{mode:'reach',drawn:false})
   assert.deepEqual(splitMode(null,true,.7,true),{mode:'reach',drawn:true})
   assert.equal(runner(context(false).gl,'view').mode,'reach')
+})
+
+test('a computer with Apple graphics draws the wide scenery and the far blocks plain; every other page by runs',()=>{
+  // wideMode(asked, apple, coarse): a Mac, in Safari or Chrome, has Apple
+  // graphics and no coarse pointer.
+  assert.equal(wideMode(null,true,false),'plain')
+  // An iPhone or iPad keeps the runs, as does every other computer.
+  assert.equal(wideMode(null,true,true),'runs')
+  assert.equal(wideMode(null,false,false),'runs')
+  assert.equal(wideMode(null,false,true),'runs')
+  assert.equal(wideMode(undefined),'runs')
+  // ?wide= asks for one either way; anything else is not heard.
+  assert.equal(wideMode('runs',true,false),'runs')
+  assert.equal(wideMode('plain',false,true),'plain')
+  assert.equal(wideMode('sideways',true,false),'plain')
+  assert.equal(wideMode('sideways',false,false),'runs')
 })
 
 test('by reach, a layer draws each larger ground on and in view, neighbours joined; anything else whole',()=>{

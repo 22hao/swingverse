@@ -36,6 +36,23 @@ export function splitMode(asked,multi,chance = Math.random(),coarse = true) {
   return {mode:chance < .5 ? 'view' : 'reach',drawn:true}
 }
 
+// How this page draws the scenery seen from everywhere (chunks.js, chunk)
+// and the far blocks round the player, whose index is written again as near
+// tiles come and go:
+//   runs   by their squares in view, as the tiles' layers are, where the
+//          browser can draw several runs at once;
+//   plain  as before they were: the scenery cut into meshes of its own, a
+//          draw each, and the far blocks drawn whole.
+// The picture is the same either way. A computer with Apple graphics draws
+// them plain: since they were drawn by runs there, it lost its graphics in
+// play many times as often. ?wide=runs|plain asks for one. The tiles'
+// layers and the far boxes are drawn by squares (splitMode) either way.
+export const wides = ['runs','plain']
+export function wideMode(asked,apple = false,coarse = true) {
+  if (wides.includes(asked)) return asked
+  return apple && !coarse ? 'plain' : 'runs'
+}
+
 // gl: the renderer's context; mode: 'view' or 'reach'. Returns
 // {multi, mode, attach(mesh, cells, on, groups)}.
 export function runner(gl,mode = 'view') {

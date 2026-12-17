@@ -195,6 +195,10 @@ export async function island(ctx,progress) {
   const {scene,u,camera} = ctx
   // A tile's trim and layers draw only their squares in view (perf/runs.js).
   const runs = runner(ctx.renderer?.getContext(),ctx.split)
+  // The same for the wide scenery and the far blocks round the player; null
+  // where they are drawn plain, the scenery cut and the far blocks whole
+  // (perf/runs.js, wideMode).
+  const broad = ctx.wide === 'plain' ? null : runs
   islandLook(ctx)
   // How far the island has come, for the loading screen. Each stage takes
   // about its share of the time the island takes to build, so the number
@@ -360,12 +364,13 @@ export async function island(ctx,progress) {
   const held = []
   let collide = shapes => held.push(shapes)
   // How the scenery drawn from everywhere is cut (perf/chunks.js), below.
-  const cutting = {margin:60,free:true,pads:ctx.pads,each:low ? 0 : CHUNK.each,runs,only:o => !/^Island (far|near|props|-?\d)/.test(o.name)}
+  const cutting = {margin:60,free:true,pads:ctx.pads,each:low ? 0 : CHUNK.each,runs:broad,only:o => !/^Island (far|near|props|-?\d)/.test(o.name)}
   const api = {T,ctx,STREET,WATER,heightAt,materials:shared,paint,
     far:{walls:material.farWalls,decks:material.farDecks,cell:spare,
       // Scenery that arrives from a worker is cut as it arrives, as the
-      // rest is once the island is built.
-      cut:mesh => chunk(mesh,cutting)},
+      // rest is once the island is built. Drawn plain, it is not: it is
+      // drawn whole, as it was, unless it came before the island was done.
+      cut:broad ? mesh => chunk(mesh,cutting) : null},
     build:message => shop.run(message,{priority:() => REACH.high*3}).then(({parcel}) => unpack(parcel)),
     collide:shapes => collide(shapes)}
   const models = new Map()
@@ -569,7 +574,7 @@ export async function island(ctx,progress) {
       part.all = g.index.array.slice()
       // Each tile's box, while the vertices are still at hand: the tiles
       // are drawn by those in view (uncover).
-      part.boxes = bounds(part.all,g.attributes.position.array,spans,part.at)
+      if (broad) part.boxes = bounds(part.all,g.attributes.position.array,spans,part.at)
       g.index.setUsage(T.DynamicDrawUsage)
       for (const a of Object.values(g.attributes)) bufferOf(a).onUpload(discard)
     }
@@ -617,8 +622,10 @@ export async function island(ctx,progress) {
       }
       geometry.setDrawRange(0,n)
       // Each tile written is a square of its own, drawn when in view.
-      const squares = written(spans,at,part.boxes,held,grid.cols)
-      runs.attach(part.mesh,squares,null,alone(squares))
+      if (broad) {
+        const squares = written(spans,at,part.boxes,held,grid.cols)
+        broad.attach(part.mesh,squares,null,alone(squares))
+      }
       index.clearUpdateRanges()
       index.addUpdateRange(0,n)
       index.needsUpdate = true

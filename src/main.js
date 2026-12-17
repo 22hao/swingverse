@@ -26,7 +26,7 @@ import {closet} from './game/closet.js'
 import {webs,swatch} from './game/fiber/webs.js'
 import {racePanel} from './game/routes/panel.js'
 import {island,remember,linkedMap,mapName} from './map.js'
-import {splitMode} from './island/perf/runs.js'
+import {splitMode,wideMode} from './island/perf/runs.js'
 import {earlyMode,androidPhone} from './island/perf/early.js'
 import {livePill,citySwitch,hold} from './game/live.js'
 import {dancer} from './game/dances.js'
@@ -593,6 +593,9 @@ async function start(){
     matchMedia('(pointer:coarse)').matches)
   ctx.split=split.mode
   if(split.drawn)report?.split(split.mode)
+  // And its wide scenery and the far blocks round the player: on a computer
+  // with Apple graphics as they were drawn before (island/perf/runs.js).
+  ctx.wide=wideMode(params.get('wide'),apple,matchMedia('(pointer:coarse)').matches)
   const w=canvas.clientWidth,h=canvas.clientHeight
   const factor=proof?1:gfx.nominal(w,h)
   ctx.resize(w*factor,h*factor)

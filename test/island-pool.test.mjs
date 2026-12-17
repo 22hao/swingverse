@@ -577,3 +577,89 @@ test('scenery sorted by its squares keeps its bounds once its arrays have gone t
     assert.ok(g.boundingSphere.center.distanceTo(center) < 1e-3 && Math.abs(g.boundingSphere.radius-radius-60) < 1e-3)
   }
 })
+
+test('drawn plain, the wide scenery is cut as before: the same squares, together every triangle once',async () => {
+  const {chunk,cells,FAR} = await import('../src/island/perf/chunks.js')
+  const {BufferGeometry,BufferAttribute,Mesh,MeshBasicMaterial,Group} = await import('three')
+  // Two rows of quads 600 m apart across 9 km, each its own colour.
+  const p = [], c = [], idx = []
+  let v = 0
+  for (let q = 0; q < 30; q++) for (const z of [0,600]) {
+    const x = q*300
+    p.push(x,0,z,x+10,0,z,x+10,5,z,x,5,z)
+    for (let k = 0; k < 4; k++) c.push(q,z/600,k)
+    idx.push(v,v+1,v+2,v,v+2,v+3)
+    v += 4
+  }
+  const make = () => {
+    const g = new BufferGeometry()
+    g.setAttribute('position',new BufferAttribute(new Float32Array(p),3))
+    g.setAttribute('color',new BufferAttribute(new Uint8Array(c),3,true))
+    g.setIndex(new BufferAttribute(new Uint16Array(idx),1))
+    return new Mesh(g,new MeshBasicMaterial())
+  }
+  // Each triangle as the words of its three corners, position and colour.
+  const corner = (g,i) => [...g.attributes.position.array.slice(3*i,3*i+3),...g.attributes.color.array.slice(3*i,3*i+3)].join(' ')
+  const triangles = g => { const t = [], a = g.index.array; for (let k = 0; k < a.length; k += 3) t.push([0,1,2].map(j => corner(g,a[k+j])).join('|')); return t }
+  const all = triangles(make().geometry).sort()
+  const opts = {size:2500,triangles:8,each:6,margin:60,free:true}
+  // Cut as it was before any runs (no runs given), and as a page that draws
+  // it plain cuts it (none), in a scene or as it arrives (sorted by its
+  // worker): the same squares, in the same order.
+  const before = make(), plain = make(), arrived = make()
+  chunk(new Group().add(before),opts)
+  chunk(new Group().add(plain),{...opts,runs:null})
+  arrived.userData.sorted = cells(arrived.geometry,FAR,0)
+  chunk(arrived,{...opts,runs:null})
+  assert.ok(before.children.length > 1)
+  assert.deepEqual(plain.children.map(m => Array.from(m.geometry.index.array)),before.children.map(m => Array.from(m.geometry.index.array)))
+  assert.deepEqual(plain.children.map(m => Array.from(m.geometry.attributes.position.array)),before.children.map(m => Array.from(m.geometry.attributes.position.array)))
+  for (const mesh of [before,plain,arrived]) {
+    assert.equal(mesh.material.visible,false)
+    assert.equal(mesh.onBeforeRender,Mesh.prototype.onBeforeRender,'no runs hook')
+    assert.deepEqual(mesh.children.flatMap(m => triangles(m.geometry)).sort(),all)
+  }
+  // The squares the one that arrived sorted makes hold the same triangles as before.
+  assert.deepEqual(arrived.children.map(m => triangles(m.geometry).sort()),before.children.map(m => triangles(m.geometry).sort()))
+})
+
+test('drawn plain, the far shores are not cut on arrival, nor sorted by square: drawn whole, as they were',async () => {
+  const {shores} = await import('../src/island/water/shores.js')
+  const {BufferGeometry,BufferAttribute,MeshBasicMaterial,Group} = await import('three')
+  const geometry = () => {
+    const g = new BufferGeometry()
+    g.setAttribute('position',new BufferAttribute(new Float32Array([0,0,0,10,0,0,10,5,0,0,5,0]),3))
+    g.setIndex(new BufferAttribute(new Uint16Array([0,1,2,0,2,3]),1))
+    return g
+  }
+  const p = shores()
+  const arrive = async cut => {
+    const asked = [], cuts = [], scene = new Group()
+    const tier = {walls:new MeshBasicMaterial(),decks:new MeshBasicMaterial(),cell:0,cut:cut ? mesh => cuts.push(mesh) : null}
+    // The worker sorts by square only when not asked to leave them plain.
+    const build = async message => {
+      asked.push(message)
+      const r = {walls:geometry(),decks:geometry()}
+      if (!message.plain) { r.wallCells = [[0,0,6]]; r.deckCells = [[0,0,6]] }
+      return r
+    }
+    assert.deepEqual(p.meshes({scene},{tier,build}),[])
+    await new Promise(r => setTimeout(r,0))
+    return {asked,cuts,meshes:scene.children}
+  }
+  const plain = await arrive(false)
+  assert.equal(plain.asked.length,1)
+  assert.equal(plain.asked[0].plain,true,'asked as built, not sorted')
+  assert.deepEqual(plain.meshes.map(m => m.name),['Far shores · walls','Far shores · roofs'])
+  for (const mesh of plain.meshes) {
+    assert.equal(mesh.children.length,0,'not cut')
+    assert.equal(mesh.material.visible,true,'drawn whole')
+    assert.equal(mesh.userData.sorted,undefined)
+    assert.deepEqual(Array.from(mesh.geometry.index.array),[0,1,2,0,2,3])
+  }
+  // By runs, sorted in the worker and cut as they arrive.
+  const runs = await arrive(true)
+  assert.equal(runs.asked[0].plain,undefined)
+  assert.deepEqual(runs.cuts,runs.meshes)
+  assert.ok(runs.meshes.every(m => m.userData.sorted))
+})
