@@ -82,68 +82,106 @@ class Builder {
 
 // Where each wall of each building starts to be seen: a wall against a
 // neighbour as tall is never seen and one against a lower neighbour only
-// above its roof. Returns, a building, the height above the street its
-// walls start at (Infinity: no wall), or null where every wall stands free.
-// Walls of buildings left out (skip) hide nothing.
+// above its roof. Returns of(b): for a building, the height above the
+// street each of its walls starts at (Infinity: no wall), or null where
+// every wall stands free. Walls of buildings left out (skip) hide nothing.
+//
+// Every wall of the island is weighed against those near it, so the walls
+// are kept in a few long tables and not as a list a square of ground and
+// an array a building, which cost a worker many times these.
 export function wallFeet(far,skip = null) {
-  const CELL = 24, NEAR = 1.2, key = (i,j) => (i+8192)*16384+(j+8192)
-  const grid = new Map()
-  const edge = (r,k) => { const n = r.length/2, q = (k+1)%n; return [r[2*k],r[2*k+1],r[2*q],r[2*q+1]] }
-  const cells = (ax,az,bx,bz,fn) => {
-    const i0 = Math.floor(Math.min(ax,bx)/CELL), i1 = Math.floor(Math.max(ax,bx)/CELL)
-    const j0 = Math.floor(Math.min(az,bz)/CELL), j1 = Math.floor(Math.max(az,bz)/CELL)
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) fn(key(i,j))
+  const CELL = 24, NEAR = 1.2, count = far.count
+  // Every ring's points in one table: building b's are at[b] to at[b+1].
+  const at = new Uint32Array(count+1), left = new Uint8Array(count)
+  for (let b = 0; b < count; b++) {
+    const r = far.ring(b)
+    at[b+1] = at[b]+r.length/2
+    if (skip?.(far.bin[b],r)) left[b] = 1
   }
-  const left = new Uint8Array(far.count)
-  for (let b = 0; b < far.count; b++) {
-    if (skip?.(far.bin[b],far.rings[b])) { left[b] = 1; continue }
-    const r = far.rings[b]
-    for (let k = 0; k < r.length/2; k++) {
-      const [ax,az,bx,bz] = edge(r,k)
-      cells(ax,az,bx,bz,q => { let l = grid.get(q); if (!l) grid.set(q,l = []); l.push(b,k) })
+  const walls = at[count], P = new Float64Array(2*walls), owner = new Uint32Array(walls), tall = new Float64Array(count)
+  for (let b = 0; b < count; b++) {
+    const r = far.ring(b)
+    P.set(r,2*at[b])
+    owner.fill(b,at[b],at[b+1])
+    if (!left[b]) tall[b] = heightAt(far.height[b]/10,r[0],r[1],far.id[b])
+  }
+  // Wall g runs from point g to the one after it in its ring.
+  const after = g => g+1 < at[owner[g]+1] ? g+1 : at[owner[g]]
+  // The squares of ground the walls cross, and the walls in each square in
+  // the order they come: by building, by wall.
+  let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity
+  for (let g = 0; g < walls; g++) {
+    if (left[owner[g]]) continue
+    const i = Math.floor(P[2*g]/CELL), j = Math.floor(P[2*g+1]/CELL)
+    i0 = Math.min(i0,i); i1 = Math.max(i1,i); j0 = Math.min(j0,j); j1 = Math.max(j1,j)
+  }
+  const rows = i1 >= i0 ? j1-j0+1 : 0, from = new Uint32Array((i1 >= i0 ? i1-i0+1 : 0)*rows+1)
+  // fn(square) for each square under the wall from a to b.
+  const squares = (ax,az,bx,bz,fn) => {
+    const a0 = Math.floor(Math.min(ax,bx)/CELL), a1 = Math.floor(Math.max(ax,bx)/CELL)
+    const b0 = Math.floor(Math.min(az,bz)/CELL), b1 = Math.floor(Math.max(az,bz)/CELL)
+    for (let i = a0; i <= a1; i++) for (let j = b0; j <= b1; j++) fn((i-i0)*rows+j-j0)
+  }
+  const each = fn => {
+    for (let g = 0; g < walls; g++) {
+      if (left[owner[g]]) continue
+      const q = after(g)
+      squares(P[2*g],P[2*g+1],P[2*q],P[2*q+1],c => fn(c,g))
     }
   }
-  const feet = new Array(far.count).fill(null), spans = []
-  for (let b = 0; b < far.count; b++) {
+  each(c => { from[c+1]++ })
+  for (let c = 1; c < from.length; c++) from[c] += from[c-1]
+  const list = new Uint32Array(from[from.length-1]), fill = from.slice()
+  each((c,g) => { list[fill[c]++] = g })
+
+  const feet = new Float32Array(walls), any = new Uint8Array(count)
+  // The stretches of a wall its neighbours stand against: from, to, height.
+  const spans = []
+  for (let b = 0; b < count; b++) {
     if (left[b]) continue
-    const r = far.rings[b], n = r.length/2, h = heightAt(far.height[b]/10,r[0],r[1],far.id[b])
-    for (let k = 0; k < n; k++) {
-      const [ax,az,bx,bz] = edge(r,k)
+    const h = tall[b]
+    for (let g = at[b]; g < at[b+1]; g++) {
+      const q = after(g), ax = P[2*g], az = P[2*g+1], bx = P[2*q], bz = P[2*q+1]
       const len = Math.hypot(bx-ax,bz-az)
       if (len < .3) continue
       const ux = (bx-ax)/len, uz = (bz-az)/len
-      spans.length = 0
-      cells(ax,az,bx,bz,q => {
-        const l = grid.get(q)
-        for (let e = 0; e < l.length; e += 2) {
-          const o = l[e]
+      let n = 0
+      squares(ax,az,bx,bz,c => {
+        for (let e = from[c]; e < from[c+1]; e++) {
+          const w = list[e], o = owner[w]
           if (o === b) continue
-          const [px,pz,qx,qz] = edge(far.rings[o],l[e+1])
+          const v = after(w), px = P[2*w], pz = P[2*w+1], qx = P[2*v], qz = P[2*v+1]
           const l2 = Math.hypot(qx-px,qz-pz)
           // The neighbour's wall runs the other way along the same line.
           if (l2 < .3 || ((qx-px)*ux+(qz-pz)*uz)/l2 > -.97) continue
           if (Math.abs((px-ax)*uz-(pz-az)*ux) > NEAR || Math.abs((qx-ax)*uz-(qz-az)*ux) > NEAR) continue
-          const a = (px-ax)*ux+(pz-az)*uz, c = (qx-ax)*ux+(qz-az)*uz
-          const from = Math.max(0,Math.min(a,c)), to = Math.min(len,Math.max(a,c))
-          if (to > from) spans.push([from,to,heightAt(far.height[o]/10,far.rings[o][0],far.rings[o][1],far.id[o])])
+          const a = (px-ax)*ux+(pz-az)*uz, c2 = (qx-ax)*ux+(qz-az)*uz
+          const start = Math.max(0,Math.min(a,c2)), to = Math.min(len,Math.max(a,c2))
+          if (!(to > start)) continue
+          // Kept in order of where they start, the first found first among equals.
+          let s = n++
+          for (; s > 0 && spans[3*s-3] > start; s--) { spans[3*s] = spans[3*s-3]; spans[3*s+1] = spans[3*s-2]; spans[3*s+2] = spans[3*s-1] }
+          spans[3*s] = start; spans[3*s+1] = to; spans[3*s+2] = tall[o]
         }
       })
-      if (!spans.length) continue
-      spans.sort((a,c) => a[0]-c[0])
+      if (!n) continue
       let covered = 0, end = 0, low = Infinity
-      for (const [from,to,height] of spans) {
-        low = Math.min(low,height)
+      for (let s = 0; s < n; s++) {
+        const start = spans[3*s], to = spans[3*s+1]
+        low = Math.min(low,spans[3*s+2])
         if (to <= end) continue
-        covered += to-Math.max(from,end)
+        covered += to-Math.max(start,end)
         end = to
       }
       if (covered < .92*len) continue
-      feet[b] ??= new Float32Array(n)
-      feet[b][k] = low >= h-1 ? Infinity : low
+      any[b] = 1
+      feet[g] = low >= h-1 ? Infinity : low
     }
   }
-  return feet
+  return kept(feet,any,at)
 }
+// Made apart from the weighing, so its tables go when it is done.
+const kept = (feet,any,at) => ({of:b => any[b] ? feet.subarray(at[b],at[b+1]) : null})
 
 // feet: where each wall starts above the street (see wallFeet).
 function block(walls,roofs,ring,top,look,cell,feet = null) {
@@ -252,7 +290,7 @@ export function buildFarTier(far,grid,[i0,i1,j0,j1],feet = null,simple = false) 
   for (let b = 0; b < far.count; b++) {
     const cell = far.tile[b], i = grid.i0+cell%grid.cols, j = grid.j0+Math.floor(cell/grid.cols)
     if (i < i0 || i >= i1 || j < j0 || j >= j1) continue
-    if (skip?.(far.bin[b],far.rings[b])) continue
+    if (skip?.(far.bin[b],far.ring(b))) continue
     if (!byCell.has(cell)) byCell.set(cell,[])
     byCell.get(cell).push(b)
   }
@@ -260,10 +298,10 @@ export function buildFarTier(far,grid,[i0,i1,j0,j1],feet = null,simple = false) 
   for (const [cell,list] of byCell) {
     const from = walls.idx.length
     for (const b of list) {
-      const height = heightAt(far.height[b]/10,far.rings[b][0],far.rings[b][1],far.id[b])
+      const ring = far.ring(b), height = heightAt(far.height[b]/10,ring[0],ring[1],far.id[b])
       const look = farLook(far.id[b],far.family[b],height)
-      if (simple) distant(walls,far.rings[b],STREET+height,look,cell,feet?.[b])
-      else block(walls,roofs,far.rings[b],STREET+height,look,cell,feet?.[b])
+      if (simple) distant(walls,ring,STREET+height,look,cell,feet?.of(b))
+      else block(walls,roofs,ring,STREET+height,look,cell,feet?.of(b))
     }
     if (walls.idx.length > from) spans.push(cell,from,walls.idx.length)
   }

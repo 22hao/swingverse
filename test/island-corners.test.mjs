@@ -27,7 +27,7 @@ test('the raised corners are low buildings in the walk-up districts, a band tall
   for (let b = 0; b < far.count; b++) {
     if (!raised.has(far.id[b])) continue
     seen++
-    const real = far.height[b]/10, [x,z] = far.rings[b]
+    const real = far.height[b]/10, [x,z] = far.ring(b)
     assert.ok(real < 40,`${far.id[b]}: ${real}`)
     // (a corner at a district's edge may reach a little past it)
     assert.ok([0,60,-60].some(d => walkups.has(band(x+d))),`${far.id[b]} at ${x}`)
@@ -53,7 +53,7 @@ test('kiosks and sheds are held to about twice their lot\'s width', () => {
   let tall = 0
   for (let b = 0; b < far.count; b++) {
     if (far.family[b] !== SMALL) continue
-    const real = far.height[b]/10, [x,z] = far.rings[b], built = heightAt(real,x,z,far.id[b])
+    const real = far.height[b]/10, [x,z] = far.ring(b), built = heightAt(real,x,z,far.id[b])
     if (capped.has(far.id[b])) assert.ok(built <= heightCap(far.id[b]) && built < heightAt(real,x,z))
     if (built > 30) tall++
   }

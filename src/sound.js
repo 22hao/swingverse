@@ -1,20 +1,29 @@
-import { createScene, durations, lengths, starts, song } from './sound/scene.js'
+import { createScene, durations, lengths, starts, guard } from './sound/scene.js'
+import { count, held, file, entry } from './sound/phrases.js'
 
-async function decode(ctx,url,seconds) {
+async function fetched(url) {
   const response = await fetch(url)
   if (!response.ok) throw new Error('Audio unavailable ('+response.status+')')
-  const buffer = await ctx.decodeAudioData(await response.arrayBuffer())
+  return response.arrayBuffer()
+}
+
+async function decode(ctx,bytes,seconds) {
+  const buffer = await ctx.decodeAudioData(bytes)
   // Decoders without gapless MP3 support leave the encoder/decoder delay.
   const delay = buffer.duration-seconds>.022 ? 1105/48000 : 0
   return {buffer,delay}
 }
 
+// The city's sheet is decoded once and kept. The score's phrases are kept as
+// they come, a few megabytes of MP3, and decoded as the song reaches them. All
+// of them are fetched here, as the one file was: once the music plays, no
+// phrase waits on the network.
 async function load(ctx) {
-  const [music,city] = await Promise.all([
-    decode(ctx,new URL('../out/sound/rooftops.mp3',import.meta.url),lengths.music),
-    decode(ctx,new URL('../out/sound/crossings.mp3',import.meta.url),lengths.city),
+  const [city,...music] = await Promise.all([
+    fetched(new URL('../out/sound/crossings.mp3',import.meta.url)),
+    ...Array.from({length:count},(_,i)=>fetched(new URL(`../out/sound/rooftops-${i}.mp3`,import.meta.url))),
   ])
-  return {music,city}
+  return {music,city:await decode(ctx,city,lengths.city)}
 }
 
 // One Sound switch for the score and everything else, on unless turned off
@@ -110,14 +119,67 @@ export function createSound() {
     if (audible && on.effects && ctx.state === 'running') play(ctx,mix.effects.level)
   }
 
+  // The score's voice has no one source. Each phrase is decoded as the one
+  // before it begins, set on the audio clock to follow it, and let go once it
+  // has played: two phrases are held, never the song.
+  function scored(at,now,left) {
+    const gain = ctx.createGain()
+    gain.gain.value = left
+    gain.connect(mix.music.level)
+    // The song's first bar falls on a whole sample frame of the audio clock.
+    const zero = Math.round((now-at)*ctx.sampleRate)
+    const phrases = new Map()
+    const source = {loop:true,stop(when) {
+      for (const {source} of phrases.values()) source?.stop(when)
+      phrases.clear()
+    }}
+    return {source,gain,left,rate:1,at:now-zero/ctx.sampleRate,began:now,zero,phrases}
+  }
+  // Called on every frame of the score. The phrase after the one sounding is
+  // on the audio clock some thirteen seconds before its turn, so frames that
+  // come seconds late leave no hole.
+  function follow(voice,now) {
+    const {phrases,zero} = voice
+    const first = held(voice.at+now-voice.began)
+    for (const n of phrases.keys()) if (n<first) phrases.delete(n)
+    for (const n of [first,first+1]) {
+      if (phrases.has(n)) continue
+      const turn = {}
+      phrases.set(n,turn)
+      // Decoding empties the bytes it is given: it gets a copy.
+      decode(ctx,bank.music[file(n)].slice(0),lengths.music).then(({buffer,delay})=>{
+        // The voice stopped, or the phrase went by, while it was decoding.
+        if (phrases.get(n)!==turn) return
+        const cue = entry(n,zero,ctx.currentTime,ctx.sampleRate)
+        if (!cue) return
+        const source = turn.source = ctx.createBufferSource()
+        source.buffer = buffer
+        let out = voice.gain
+        if (cue.skip>guard/2) {
+          // Part-way in, as the music starts or after a stall: no click.
+          out = ctx.createGain()
+          out.gain.setValueAtTime(0,cue.when)
+          out.gain.linearRampToValueAtTime(1,cue.when+.03)
+          out.connect(voice.gain)
+        }
+        source.connect(out)
+        source.onended = ()=>source.disconnect()
+        source.start(cue.when,delay+cue.skip)
+      }).catch(error=>console.warn('Could not load sound',error))
+    }
+  }
+
   function submit(id,name,at,rate,loop,left,right) {
     const now = ctx.currentTime
     let voice = playing.get(id)
-    if (!voice) {
-      const music = name==='music', {level,pair} = mix[score.has(name)?'music':'effects']
-      const {buffer,delay} = music?bank.music:bank.city
+    if (!voice && name==='music') {
+      voice = scored(at,now,left)
+      playing.set(id,voice)
+    } else if (!voice) {
+      const {pair} = mix[score.has(name)?'music':'effects']
+      const {buffer,delay} = bank.city
       const start = starts[name]+delay
-      const duration = music?song:durations[name]
+      const duration = durations[name]
       // An overdub joins the score where the audio clock has it: the game's
       // clock falls behind whenever frames are dropped. Eight bars divide the song.
       const lead = playing.get('music')
@@ -128,14 +190,10 @@ export function createSound() {
       const gain = ctx.createGain()
       gain.gain.value = left
       source.connect(gain)
-      let other
-      if (music) gain.connect(level)
-      else {
-        other = ctx.createGain()
-        other.gain.value = right
-        gain.connect(pair,0,0)
-        source.connect(other).connect(pair,0,1)
-      }
+      const other = ctx.createGain()
+      other.gain.value = right
+      gain.connect(pair,0,0)
+      source.connect(other).connect(pair,0,1)
       if (loop) {
         source.loopStart = start
         source.loopEnd = start+duration
@@ -162,6 +220,7 @@ export function createSound() {
         voice.rate = rate
       }
     }
+    if (voice.phrases) follow(voice,now)
     voice.tick = generation
   }
 

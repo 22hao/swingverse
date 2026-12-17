@@ -16,9 +16,7 @@ import {landmarks} from './landmarks/index.js'
 import {suppressor} from './seams.js'
 import {grounds} from './ground/index.js'
 import {area,reverse} from './polygon.js'
-import {readPlan} from './plan.js'
-import {planIndex} from './facade/blocks.js'
-import {byTile} from './road/page.js'
+import {planFile} from './planFile.js'
 import {waterfront} from './water/walk.js'
 
 async function bytes(url) {
@@ -28,7 +26,8 @@ async function bytes(url) {
 }
 
 let far = null, feet = null, parks = null, plan = null
-// The island's street plan, beside the land file: fetched once a worker.
+// The island's street plan, beside the land file: fetched once a worker,
+// and kept as the file's bytes (planFile.js), a tile's rows read for its job.
 // The waterfront laid from the plan's shore and pier rows (water/walk.js),
 // once a worker.
 let shore = null
@@ -38,14 +37,8 @@ async function shoreOf(base) {
 }
 async function planOf(base) {
   if (!base) return null
-  plan ??= fetch(new URL('plan.json',base)).then(r => r.ok ? r.json() : null).then(json => {
-    if (!json) return null
-    const p = readPlan(json)
-    p.byTile = byTile(p)
-    // Its traced blocks are the block engine's (facade/blocks.js).
-    p.index = planIndex(p)
-    return p
-  }).catch(error => { console.error('Island plan:',error); return null })
+  plan ??= fetch(new URL('plan.json',base)).then(r => r.ok ? r.arrayBuffer() : null).then(buffer => buffer ? planFile(buffer) : null)
+    .catch(error => { console.error('Island plan:',error); return null })
   return plan
 }
 // The parks, with their bounds, for the dressers: fetched once a worker.
@@ -64,7 +57,7 @@ const towers = f => {
   // The tall ones, for the darker light down in the canyons.
   const out = []
   for (let b = 0; b < f.count; b++) {
-    const r = f.rings[b], h = heightAt(f.height[b]/10,r[0],r[1],f.id[b])
+    const r = f.ring(b), h = heightAt(f.height[b]/10,r[0],r[1],f.id[b])
     if (h < 63) continue
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
     for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0,r[i]); x1 = Math.max(x1,r[i]); z0 = Math.min(z0,r[i+1]); z1 = Math.max(z1,r[i+1]) }
@@ -89,7 +82,7 @@ self.onmessage = async ({data}) => {
       // The plan on every part: the block engine draws each part of the
       // same blocks (the roadway is laid only with the base).
       const result = buildTile(tile,data.bands,{parks:data.detail === 'fine' ? [] : await parksNear(data.base,tile.i,tile.j),low:!!data.low,detail:data.detail,
-        plan:await planOf(data.base),water:data.detail === 'mid' || data.detail === 'fine' ? null : (await shoreOf(data.base))?.near(tile.i,tile.j) ?? null})
+        plan:(await planOf(data.base))?.near(tile.i,tile.j) ?? null,water:data.detail === 'mid' || data.detail === 'fine' ? null : (await shoreOf(data.base))?.near(tile.i,tile.j) ?? null})
       // The walls, roofs and roadway join one buffer for all tiles on the
       // page (perf/merged.js), which is written as they come: left as they are.
       if (data.pads) {

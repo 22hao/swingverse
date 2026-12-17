@@ -164,7 +164,7 @@ export function buildFarCity(far,grid,bands,[i0,i1,j0,j1],feet = null,simple = f
   for (let b = 0; b < far.count; b++) {
     const cell = far.tile[b], i = grid.i0+cell%grid.cols, j = grid.j0+Math.floor(cell/grid.cols)
     if (i < i0 || i >= i1 || j < j0 || j >= j1) continue
-    if (skip?.(far.bin[b],far.rings[b])) continue
+    if (skip?.(far.bin[b],far.ring(b))) continue
     if (!byCell.has(cell)) byCell.set(cell,[])
     byCell.get(cell).push(b)
   }
@@ -176,8 +176,8 @@ export function buildFarCity(far,grid,bands,[i0,i1,j0,j1],feet = null,simple = f
     const i = grid.i0+cell%grid.cols
     const wallsFrom = L.ni, roofsFrom = D.ni
     for (const b of list) {
-      const height = heightAt(far.height[b]/10,far.rings[b][0],far.rings[b][1],far.id[b]), family = far.family[b], id = far.id[b]
-      one(L,D,{id,height,real:far.height[b]/10,family,floors:far.floors[b],ring:far.rings[b]},bandAt(bands,(i+.5)*TILE),cell,feet?.[b] ?? null,simple)
+      const ring = far.ring(b), height = heightAt(far.height[b]/10,ring[0],ring[1],far.id[b]), family = far.family[b], id = far.id[b]
+      one(L,D,{id,height,real:far.height[b]/10,family,floors:far.floors[b],ring},bandAt(bands,(i+.5)*TILE),cell,feet?.of(b) ?? null,simple)
     }
     spans.push(cell,wallsFrom,L.ni,roofsFrom,D.ni)
   }

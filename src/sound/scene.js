@@ -10,6 +10,8 @@ export const song = 128*bar
 // The quartet's own tune keeps its 48 seconds, whatever the score does.
 export const session = 48
 export const guard = .1
+// The score is recorded and played a phrase to a file (phrases.js).
+export const phrase = 8*bar
 export const starts = { music: guard }
 // Two overdubs ride on the score, eight bars each: one for a swing at speed, and
 // the drums for the peak of a run, which come last in the bank.
@@ -20,7 +22,8 @@ for (const [name, seconds] of Object.entries(durations)) {
   starts[name] = cursor + guard
   cursor += seconds + 2 * guard
 }
-export const lengths = { music: song + guard * 2, city: cursor }
+// Seconds in a file: each of the score's phrases, and the city's one sheet.
+export const lengths = { music: phrase + guard * 2, city: cursor }
 
 function cycle(t,d) {
   const offset = t-Math.floor(t/d)*d

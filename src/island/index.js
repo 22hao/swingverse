@@ -26,6 +26,7 @@ import {BATCH,shed,trickle} from '../render/trickle.js'
 import {bufferOf} from '../render/pad.js'
 import {byQuarter} from '../render/fault.js'
 import {release as letGo} from '../render/release.js'
+import {trim} from '../render/budget.js'
 import {lodsOf,reachOf} from './perf/lods.js'
 import {chunk,CHUNK,SQUARE,CELL as SIDE,bounds,written} from './perf/chunks.js'
 import {runner} from './perf/runs.js'
@@ -54,6 +55,7 @@ import {dockPrint} from '../world/river/dock/press.js'
 import {pack} from '../render/pack.js'
 import {pool,hiring,regrowth} from './pool.js'
 import {asks} from './asks.js'
+import {surplus,through,KEEP} from './spare.js'
 
 const path = name => new URL(name,location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'')+'island/')
 
@@ -227,6 +229,9 @@ export async function island(ctx,progress) {
   const {grid,bands} = index
   const low = !!ctx.low
   const reach = low ? REACH.low : REACH.high
+  // The bytes the streamed city may hold on the card before it lets spare
+  // parts go (spare.js). Without one it keeps all that lingers.
+  const room = ctx.room > 0 ? ctx.room : Infinity
   // Whether this page started its workers with it and asks them for its
   // first jobs before its own stages (perf/early.js): then the workers it
   // hired (above); else they are made after the materials, as they were.
@@ -540,7 +545,7 @@ export async function island(ctx,progress) {
   // plain boxes at once, and those round the player in full outline as
   // they come within FAR_FULL. One worker keeps the far data.
   const regionOf = cells => regions.find(r => r.cells.every((v,k) => v === cells[k]))
-  let regionsDone = 0, farBytes = 0, nearBytes = 0
+  let regionsDone = 0, farBytes = 0, nearBytes = 0, extraBytes = 0
   const towers = []
   // A far region's walls, its roofs riding along; one thing to show,
   // hide and let go. spans: where each tile's blocks lie in the two
@@ -651,17 +656,19 @@ export async function island(ctx,progress) {
           region.state = 'shown'
           if (region.simple) region.simple.visible = false
         }}).catch(() => { if (region.state === 'loading') region.state = null })
-      } else if (d > near+FAR_LINGER && region.state) {
-        if (region.full) {
-          scene.remove(region.full)
-          region.full.userData.dispose()
-          farBytes -= region.full.userData.bytes
-          region.full = null
-        }
-        region.state = null
-        if (region.simple) region.simple.visible = true
-      }
+      } else if (d > near+FAR_LINGER && region.state) plain(region)
     }
+  }
+  // A region back to its boxes.
+  function plain(region) {
+    if (region.full) {
+      scene.remove(region.full)
+      region.full.userData.dispose()
+      farBytes -= region.full.userData.bytes
+      region.full = null
+    }
+    region.state = null
+    if (region.simple) region.simple.visible = true
   }
 
   // Near tiles.
@@ -1036,7 +1043,11 @@ export async function island(ctx,progress) {
     job.data = null
     yield
     const staged = []
-    for (const l of r.layers ?? []) staged.push(...layerMeshes(l,'Island '+tile.key+' · '+l.name+' ('+job.name+')'))
+    let bytes = 0
+    for (const l of r.layers ?? []) {
+      if (l.geometry) bytes += bytesOf(l.geometry)
+      staged.push(...layerMeshes(l,'Island '+tile.key+' · '+l.name+' ('+job.name+')'))
+    }
     let kept = false
     try {
       yield* sendAll(staged,job.parts)
@@ -1049,6 +1060,8 @@ export async function island(ctx,progress) {
         if (m.castShadow) tile.casts.push(m)
       }
       job.state = 'shown'
+      job.bytes = bytes
+      extraBytes += bytes
       kept = true
     } finally {
       // Let go while its buffers were on their way.
@@ -1064,6 +1077,8 @@ export async function island(ctx,progress) {
     if (!job) return
     if (job.state === 'loading') shop.drop(m => m.detail === name && m.url === job.url)
     if (!job.meshes.length) return
+    extraBytes -= job.bytes ?? 0
+    job.bytes = 0
     const gone = new Set(job.meshes)
     tile.meshes = tile.meshes.filter(m => !gone.has(m))
     if (tile.casts) tile.casts = tile.casts.filter(m => !gone.has(m))
@@ -1121,7 +1136,11 @@ export async function island(ctx,progress) {
     tiles.delete(tile.key)
     for (const [name,job] of Object.entries(tile.extra)) {
       if (job?.state === 'loading') shop.drop(m => m.detail === name && m.url === job.url)
-      if (job) discardParts(job)
+      if (job) {
+        discardParts(job)
+        extraBytes -= job.bytes ?? 0
+        job.bytes = 0
+      }
     }
     tile.extra = {}
     // A tile caught on its way in has colliders and hidden meshes to take
@@ -1264,7 +1283,39 @@ export async function island(ctx,progress) {
       if (tile.state !== 'shown') evict(tile)
       else if (!tile.leaving) { tile.leaving = true; leaving.push(tile) }
     }
+    if (room < Infinity) trimTo(p)
   }
+  // Over its room, the city lets spare parts go (spare.js): what it holds
+  // past the distance each is asked for at, a tile's richer layers before
+  // tiles and far blocks. A tile on its way out is counted as gone.
+  let weighed = 0
+  function trimTo(p) {
+    let held = weighed = nearBytes+extraBytes+farBytes
+    for (const tile of leaving) if (tiles.get(tile.key) === tile) held -= bytesIn(tile)
+    if (held <= room) return
+    const spares = []
+    for (const tile of tiles.values()) {
+      if (tile.state !== 'shown' || tile.leaving) continue
+      const d = distance(tile.i,tile.j,p), whole = through(need(tile.i,tile.j),reach,LINGER)
+      if (whole !== null) { spares.push({through:whole,bytes:bytesIn(tile),seen:true,tile}); continue }
+      for (const [name,at,linger] of EXTRAS) {
+        const job = tile.extra[name], t = job?.state === 'shown' ? through(d,low ? at.low : at.high,linger) : null
+        if (t !== null) spares.push({through:t,bytes:job.bytes,tile,name})
+      }
+    }
+    const near = low ? FAR_FULL.low : FAR_FULL.high
+    for (const region of regions) {
+      const t = region.state === 'shown' ? through(Math.min(span(region,p),span(region,ahead)),near,FAR_LINGER) : null
+      if (t !== null) spares.push({through:t,bytes:region.full.userData.bytes,seen:true,region})
+    }
+    for (const {tile,name,region} of surplus(spares,held-room)) {
+      if (region) plain(region)
+      else if (name) dropExtra(tile,name)
+      else { tile.leaving = tile.spared = true; leaving.push(tile) }
+    }
+  }
+  // A shown tile's bytes on the card, its richer layers with it.
+  const bytesIn = tile => (tile.bytes ?? 0)+Object.values(tile.extra).reduce((n,job) => n+(job?.bytes ?? 0),0)
   // Tiles to take down, a couple of milliseconds a frame.
   const leaving = []
   function depart(ms) {
@@ -1272,8 +1323,8 @@ export async function island(ctx,progress) {
     for (let n = leaving.length; n > 0; n--) {
       const tile = leaving.shift()
       // Still gone? The player may have turned back.
-      if (tiles.get(tile.key) !== tile || need(tile.i,tile.j) <= reach+LINGER) {
-        tile.leaving = false
+      if (tiles.get(tile.key) !== tile || need(tile.i,tile.j) <= reach+(tile.spared ? KEEP : LINGER)) {
+        tile.leaving = tile.spared = false
         if (tiles.get(tile.key) === tile && tile.state === 'shown') cover(tile,true)
         continue
       }
@@ -1446,7 +1497,7 @@ export async function island(ctx,progress) {
   let regrow = low ? regrowth(shop,GROW_AFTER,ctx.single ? 1 : Infinity) : null
   ctx.island = {index,tiles,shop,get pending() { return shop.pending()+arrived.length+finer.length+(arriving ? 1 : 0) },
     get work() { return frameWork }, get bakes() { return bakes }, get shown() { return shown },
-    get bytes() { return {near:nearBytes,far:farBytes} }, get held() { return tiles.size }, ahead, velocity,
+    get bytes() { return {near:nearBytes,far:farBytes,extra:extraBytes,room} }, get held() { return tiles.size }, ahead, velocity,
     get props() { return props.stats() },
     plan:() => plan(player)}
   ctx.tick((t,dt,cam,p) => {
@@ -1465,6 +1516,8 @@ export async function island(ctx,progress) {
     ahead.copy(velocity).setY(0).multiplyScalar(LOOKAHEAD).clampLength(0,AHEAD_MAX).add(p)
     if (cam) { cam.getWorldDirection(facing); facing.y = 0; facing.normalize() }
     if (player.distanceToSquared(planned) > REPLAN*REPLAN || ahead.distanceToSquared(plannedAhead) > 48*48) plan(player)
+    // What has arrived since the plan may have filled the city's room.
+    else if (nearBytes+extraBytes+farBytes > Math.max(room,weighed)) trimTo(player)
     if (player.distanceToSquared(shownFrom) > RESHOW*RESHOW) reshow(player)
     // Tiles join the scene a little a frame.
     const before = version
@@ -1517,6 +1570,8 @@ export async function island(ctx,progress) {
   // the first frame (render/trickle.js).
   // Its painted atlases and pictures are let go as they reach it, as the
   // city's are (render/release.js); its meshes keep their own release.
+  // On every setting they are first cut to their shares (render/budget.js).
+  trim(ctx,scene)
   if (low) letGo(ctx,scene,{meshes:false})
   // And the vertex arrays of what is only drawn (render/trickle.js).
   if (low) shed(scene,{pads:ctx.pads})

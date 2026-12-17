@@ -516,8 +516,9 @@ export function buildFar(far,grid,bands,[i0,i1,j0,j1]) {
   for (let b = 0; b < far.count; b++) {
     const cell = far.tile[b], i = grid.i0+cell%grid.cols, j = grid.j0+Math.floor(cell/grid.cols)
     if (i < i0 || i >= i1 || j < j0 || j >= j1) continue
-    if (skip?.(far.bin[b],far.rings[b])) continue
-    const ring = far.rings[b], height = heightAt(far.height[b]/10,ring[0],ring[1],far.id[b])
+    const ring = far.ring(b)
+    if (skip?.(far.bin[b],ring)) continue
+    const height = heightAt(far.height[b]/10,ring[0],ring[1],far.id[b])
     const st = style({id:far.id[b],height,real:far.height[b]/10,floors:far.floors[b],year:0,family:far.family[b],cls:'',area:Math.abs(area(ring))},
       bandAt(bands,(i+.5)*TILE))
     st.cell = cell

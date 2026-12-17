@@ -186,8 +186,11 @@ export function decodeFar(buffer) {
   const f = {count:n,id:r.run(Uint32Array,n),bin:r.run(Uint32Array,n),height:r.run(Uint16Array,n),family:r.run(Uint8Array,n),
     length:r.run(Uint8Array,n),tile:r.run(Uint16Array,n),floors:r.run(Uint8Array,n)}
   const dx = r.run(Int16Array,points), dz = r.run(Int16Array,points)
-  f.rings = []
-  for (let b = 0, at = 0; b < n; at += f.length[b++]) f.rings.push(restore(dx,dz,at,f.length[b],ox,oz,FAR_STEP))
+  // An outline is made when it is asked for, a new array each time, and
+  // none is kept: an array a building costs several times the file.
+  const from = new Uint32Array(n)
+  for (let b = 1; b < n; b++) from[b] = from[b-1]+f.length[b-1]
+  f.ring = b => restore(dx,dz,from[b],f.length[b],ox,oz,FAR_STEP)
   return f
 }
 

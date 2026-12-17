@@ -1,7 +1,8 @@
 // Tallies of the load funnel and of failures: how many pages reached each
-// stage, how long loading took, lost graphics contexts, error messages and
-// the frame rate pages kept in play, by day, device class and GPU family. A request adds to counts and leaves
-// no row of its own, so nothing here describes one visit.
+// stage, how long loading took, lost graphics contexts, error messages, the
+// frame rate pages kept in play and what they held on the graphics card, by
+// day, device class and GPU family. A request adds to counts and leaves no
+// row of its own, so nothing here describes one visit.
 import {trouble} from './trouble.js'
 
 const devices=['phone','tablet','desktop']
@@ -44,11 +45,16 @@ const details={
   // of it. And a page hidden or closed while loading: where, after how long.
   took:/^(?:manhattan|sunset) (?:5|10|20|40|80|more) (?:(?:download|stage|city|uploads|draws|rest) (?:0|2|5|15|40)|hidden)$/,
   wait:/^(?:manhattan|sunset) (?:download|stage|city|uploads|draws|rest) (?:5|10|20|40|80|more)$/,
+  // What a page held on the graphics card after its first half minute of
+  // play, by city: the megabytes of buffers, textures and renderbuffers it
+  // had asked for, in bands named by their lower edge.
+  held:/^(?:manhattan|sunset) (?:0|200|300|400|500|600|700|800|1000|1500)$/,
   // A page the browser ended while it was in sight, told by the page that
   // followed it in the tab: its city, the last stage it reached, the
-  // seconds since, whether it was with the crowd, and whether the page
-  // before it was ended too.
-  died:/^(?:manhattan|sunset) (?:start|page|scene|world|frame|input) (?:0|5|10|15|20|30|60|120|300|600)(?: crowd)?(?: again)?$/
+  // seconds since, the band of what it held at its last word where it had
+  // told (h and the megabytes), whether it was with the crowd, and whether
+  // the page before it was ended too.
+  died:/^(?:manhattan|sunset) (?:start|page|scene|world|frame|input) (?:0|5|10|15|20|30|60|120|300|600)(?: h(?:0|200|300|400|500|600|700|800|1000|1500))?(?: crowd)?(?: again)?$/
 }
 // At most this many different error messages are kept per day. A flood of
 // invented messages cannot grow the table past it.

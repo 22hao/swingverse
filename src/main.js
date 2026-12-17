@@ -3,6 +3,7 @@ import {load,person} from './load.js'
 import {makeStage,makeRenderer} from './render/index.js'
 import {openContext,stillborn} from './render/open.js'
 import {release} from './render/release.js'
+import {sheetBudget} from './render/budget.js'
 import {play,beat} from './game/play.js'
 import {controls} from './game/controls.js'
 import {outfitPanel} from './game/input/outfits.js'
@@ -28,6 +29,7 @@ import {webs,swatch} from './game/fiber/webs.js'
 import {racePanel} from './game/routes/panel.js'
 import {usernamePanel} from './game/routes/username.js'
 import {island,remember,linkedMap,mapName} from './map.js'
+import {room} from './island/spare.js'
 import {splitMode,wideMode} from './island/perf/runs.js'
 import {earlyMode,androidPhone} from './island/perf/early.js'
 import {livePill,citySwitch,hold} from './game/live.js'
@@ -613,8 +615,16 @@ async function start(){
     report?.returned()
   }
   // Materials can compile while their paintings and the actor download.
-  // Keep the same texture objects when the decoded images arrive.
+  // Keep the same texture objects when the decoded images arrive. The
+  // flight mural hangs in the roof studio (world/studio.js), which only
+  // Sunset City has: Manhattan leaves it undecoded.
   const sky=new Texture(),art={east:new Texture(),flight:new Texture()}
+  // What share of its painted size each kind of sheet is sent to the card
+  // at (render/budget.js), from the tier and the most real pixels the
+  // canvas can have along a side: a window can grow to its screen after the
+  // sheets are sent. ?textures=full|0.5|ground:0.5,... asks for others, to compare.
+  const sheets=sheetBudget({low,ask:params.get('textures'),
+    longest:Math.max(innerWidth,innerHeight,window.screen.width,window.screen.height)*devicePixelRatio})
   // Who this browser plays, their outfit and rope color, read before loading:
   // anyone but Rook brings a model of their own.
   const wardrobe=closet({best:fastest})
@@ -623,7 +633,7 @@ async function start(){
   const loading=load(n=>{
     downloaded=.2*n
     progress(built+downloaded)
-  },low,{sundown:sky,...art}).then(scene=>{
+  },low,{sundown:sky,...art,...(island&&{flight:null})},sheets).then(scene=>{
     report?.stage('scene')
     return scene
   }).catch(error=>{loadError=error})
@@ -649,11 +659,19 @@ async function start(){
   // light capture build ?pads asks for it.
   const apple=!proof&&family(opened.renderer.getContext())==='apple'
   const pads=portions&&(apple||!!proof&&params.has('pads'))
-  const ctx=makeStage(opened.renderer,{sky,art,low,portions,pads,quality})
+  const ctx=makeStage(opened.renderer,{sky,art,low,portions,pads,quality,sheets})
   // An iPhone or iPad in play keeps to one of the city's workers
   // (island/index.js). ?single=1 or 0 asks for it or against it.
   ctx.single=params.has('single')?params.get('single')!=='0':low&&apple&&matchMedia('(pointer:coarse)').matches
+  // The bytes of the streamed city the page keeps on the card before it
+  // lets go of what is behind the player (island/spare.js). ?room=N asks
+  // for N MB, and the capture builds keep all unless it does.
+  ctx.room=params.has('room')?Number(params.get('room'))*1048576:proof?0:
+    room({low,coarse:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory,died:report?.ended??0})
   holding=()=>({...opened.renderer.info.memory,programs:opened.renderer.info.programs?.length??0})
+  // And their bytes (render/held.js): the band they fall in is counted with
+  // the frame rate, and with a page the browser ends (vitals.js).
+  report?.holds(()=>ctx.held().total)
   // Where the load's time goes (vitals.js): what goes to the card while the
   // city is built counts as uploads.
   if(report){

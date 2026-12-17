@@ -14,8 +14,9 @@ import {TILE} from '../format.js'
 export function farSolids(far,grid,bands,i,j) {
   const cell = (j-grid.j0)*grid.cols+(i-grid.i0), skip = suppressor(), list = []
   for (let b = 0; b < far.count; b++) {
-    if (far.tile[b] !== cell || skip?.(far.bin[b],far.rings[b])) continue
-    const ring = far.rings[b]
+    if (far.tile[b] !== cell) continue
+    const ring = far.ring(b)
+    if (skip?.(far.bin[b],ring)) continue
     list.push({id:far.id[b],ring,height:heightAt(far.height[b]/10,ring[0],ring[1],far.id[b]),real:far.height[b]/10,family:far.family[b],floors:far.floors[b]})
   }
   return buildFarBlocks(list,{band:bandAt(bands,(i+.5)*TILE),simple:false,solid:true}).shapes

@@ -45,7 +45,7 @@ export function sides(s) {
   const half = s.width/2
   return [s.fronts[1],s.fronts[0]].map(f => f && f-PAVEMENT <= half+OPEN ? Math.max(half,f-PAVEMENT) : half)
 }
-const middle = p => { const n = p.length; return [(p[0]+p[n-2])/2,(p[1]+p[n-1])/2] }
+export const middle = p => { const n = p.length; return [(p[0]+p[n-2])/2,(p[1]+p[n-1])/2] }
 export function streetPlan(plan,[x0,z0,x1,z1]) {
   const inside = (x,z) => x >= x0 && x < x1 && z >= z0 && z < z1
   const record = new Map()

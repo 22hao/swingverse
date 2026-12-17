@@ -116,7 +116,7 @@ const hex = c => Math.round(c[0]*255) << 16 | Math.round(c[1]*255) << 8 | Math.r
 const rgb = c => [(c >> 16 & 255)/255,(c >> 8 & 255)/255,(c & 255)/255]
 
 // The plan's blocks near a tile, by a coarse grid of their bounds.
-const GRID = 256
+export const GRID = 256
 export function planIndex(plan) {
   if (!plan) return null
   const cells = new Map()

@@ -2,6 +2,7 @@ import { StaticDrawUsage } from 'three'
 import { ensureBounds } from './bounds.js'
 import { isKept } from './keep.js'
 import { bufferOf, pad } from './pad.js'
+import { trim } from './budget.js'
 
 // These byte fields are painted once. Traffic, skeletons and pedestrians
 // keep their pose textures on the CPU and update them during play.
@@ -14,7 +15,10 @@ function afterUpload(texture) {
     if (texture.image !== image || texture.version !== version || !texture.source.dataReady ||
         texture.userData.dynamic || image.isConnected) return
     if (image.close) image.close()
-    else if (texture.isCanvasTexture) image.width = image.height = 1
+    else if (texture.isCanvasTexture || image.getContext) image.width = image.height = 1
+    // A decoded picture cannot be emptied in place: leave its size where
+    // the element was, so nothing holds the element.
+    else if (image.tagName === 'IMG') texture.source.data = {width: image.width, height: image.height}
     else image.data = null
   }
 }
@@ -61,8 +65,9 @@ function staticBatch(mesh, shared, pads) {
 // The scene has one renderer. Context loss requires rebuilding it on reload.
 // Returns the meshes whose vertex sources are now dropped on upload. With
 // textures: false, atlases wait for a later call; with meshes: false, only
-// the atlases are let go.
+// the atlases are let go. Each is first cut to its share (render/budget.js).
 export function release(ctx, root = ctx.scene, {textures = true, meshes: vertices = true} = {}) {
+  if (textures) trim(ctx, root)
   const images = new Map(), meshes = [], seen = new Set(), shared = new Set()
   function register(texture, key) {
     if (!texture?.isTexture || texture.isRenderTargetTexture || texture.isDepthTexture) return
@@ -73,8 +78,11 @@ export function release(ctx, root = ctx.scene, {textures = true, meshes: vertice
       images.set(image, null)
       return
     }
-    const atlas = (texture.isCanvasTexture && !image.isConnected) ||
+    // A sheet cut to its share is a canvas of the page's own, whatever it was.
+    const atlas = ((texture.isCanvasTexture || ctx.sheets?.own.has(image)) && !image.isConnected) ||
       (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) ||
+      // Where the model's loader decodes through an image element.
+      (image.tagName === 'IMG' && !image.isConnected) ||
       (plates.has(key) && image.data instanceof Uint8Array)
     images.set(image, atlas && !texture.onUpdate && !texture.userData.dynamic ? texture : null)
   }

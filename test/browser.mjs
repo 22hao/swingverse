@@ -111,7 +111,8 @@ function observe(){
   const play=AudioBufferSourceNode.prototype.start,connect=AudioNode.prototype.connect
   AudioBufferSourceNode.prototype.start=function(){
     const result=play.apply(this,arguments)
-    q.buffers.add(this.buffer)
+    // The city's sheet is mono and the score's phrases stereo.
+    q.buffers.add(this.buffer.numberOfChannels)
     q.voices.add(this)
     this.addEventListener('ended',()=>q.voices.delete(this),{once:true})
     return result
@@ -592,7 +593,7 @@ async function desktop(page,responses){
   await page.waitForFunction(()=>qa.audible())
   assert.deepEqual(responses.map(pathOf).filter(p=>p.endsWith('.mp3')).sort(),
     assets.filter(p=>p.endsWith('.mp3')).sort())
-  log('Both MP3s decoded and playing from the first key')
+  log('The city and the score decoded and playing from the first key')
   await pause(page)
   await page.waitForFunction(()=>!qa.voices.size)
   // One Sound switch for the city and the music, and the browser remembers it.

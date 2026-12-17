@@ -46,8 +46,8 @@ test('a landmark drops the data buildings it names, by BIN or by footprint',() =
     const r = buildTile(tile(),bands)
     assert.ok(boxes(r) < plain && boxes(r) >= 1,'only the walk-up at 100,100 is left')
     // The far tier leaves them out too.
-    const far = {count:2,id:[1,2],bin:[1015862,1000002],height:[3800,120],family:[PREWAR,WALKUP],floors:[102,3],tile:[0,0],
-      rings:[new Float32Array(square(10,10,40)),new Float32Array(square(100,100,10))]}
+    const rings = [new Float32Array(square(10,10,40)),new Float32Array(square(100,100,10))]
+    const far = {count:2,id:[1,2],bin:[1015862,1000002],height:[3800,120],family:[PREWAR,WALKUP],floors:[102,3],tile:[0,0],ring:b => rings[b]}
     const f = buildFar(far,{i0:0,j0:0,cols:1,rows:1},bands,[0,1,0,1])
     const heights = new Set()
     const p = f.walls.attributes.position

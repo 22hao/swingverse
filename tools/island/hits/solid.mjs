@@ -155,8 +155,9 @@ export function farOnly(isle) {
   const list = []
   for (let b = 0; b < far.count; b++) {
     const cell = far.tile[b], i = g.i0+cell%g.cols, j = g.j0+Math.floor(cell/g.cols)
-    if (have.has(i+','+j) || skip?.(far.bin[b],far.rings[b])) continue
-    const r = far.rings[b]
+    if (have.has(i+','+j)) continue
+    const r = far.ring(b)
+    if (skip?.(far.bin[b],r)) continue
     list.push({id:far.id[b],i,j,x:Math.round(r[0]),z:Math.round(r[1]),height:+heightAt(far.height[b]/10,r[0],r[1],far.id[b]).toFixed(1)})
   }
   return {count:far.count,list}

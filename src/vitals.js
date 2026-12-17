@@ -2,7 +2,7 @@
 // reaches and any failure as a tally: no session, browser or network ID, no
 // user agent, only a coarse device class and GPU family.
 import {mapName} from './map.js'
-import {life,beat} from './alive.js'
+import {life,beat,helds,bandOf} from './alive.js'
 export const stages=['page','scene','world','frame','input','failed']
 export const families=['apple','adreno','mali','powervr','xclipse','intel','nvidia','amd','software','other','none']
 export const devices=['phone','tablet','desktop']
@@ -13,6 +13,12 @@ export const times=['5','10','20','40','80','more']
 export const rates=['0','10','15','20','25','30','35','40','45','50','55']
 export const cities=['manhattan','sunset']
 export const rated=30
+// What a page held on the graphics card when that half minute was up (kind
+// `held`): the megabytes of buffers, textures and renderbuffers it had asked
+// for (render/held.js), in bands named by their lower edge, with the city.
+// The same band goes in the page's note that it is alive (alive.js), so a
+// page the browser ended is counted with what it held.
+export {helds}
 // Where Auto chose its own start (graphics.js): from the step kept in this
 // browser, from a measure that started lower, or one that left the top.
 export const starts=['kept','lower','top']
@@ -159,6 +165,9 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   let gpu='none',queue=[],pending=false
   // Drawn frames of play and the seconds they took, until the rate is sent.
   let frames=0,seconds=0,busy=0,rate=cities.includes(city),start=null,split=null,view=null,viewKind='view'
+  // What to ask for the bytes the page holds on the graphics card, once
+  // there is a renderer.
+  let held=null
   // The early arm this page drew, if it drew one, and whether the GPU
   // family is known.
   let arm=null,known=false
@@ -319,6 +328,14 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       back=true
       send({version:1,device,gpu,events:[['loss',where+' '+city+' restored']]})
     },
+    // read: the bytes the page holds on the graphics card (render/held.js).
+    // Their band is sent with the rate, in a request of its own for the
+    // same reason, and kept in the note that the page is alive.
+    holds(read){
+      if(typeof read!=='function')return
+      held=read
+      life?.holds?.(read)
+    },
     // How Auto started, if it chose: sent with the rate, in a request of
     // its own after it, as the rate and that start together.
     started(how){if(starts.includes(how))start=how},
@@ -366,6 +383,10 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       // With the rate again, the main thread's average time per frame.
       const own=busies.findLast(edge=>busy/frames>=Number(edge))
       send({version:1,device,gpu,events:[['busy',city+' '+band+' '+own]]})
+      // And what the page holds on the card by now.
+      let size=null
+      try{size=bandOf(held?.())}catch{/* Not told. */}
+      if(size)send({version:1,device,gpu,events:[['held',city+' '+size]]})
     },
     error(error){
       const detail=describe(error)
@@ -396,6 +417,9 @@ export function vitals(){
         .catch(()=>{})
     }
   })
+  // What the page before this one came to (alive.js), for the page to hold
+  // less after it (island/spare.js).
+  report.ended=note?.ended??0
   addEventListener('error',e=>report.error(e.error??e.message))
   addEventListener('unhandledrejection',e=>report.error(e.reason))
   addEventListener('pagehide',()=>{note?.hid();report.hid();report.flush()})

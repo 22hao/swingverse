@@ -8,8 +8,9 @@ const rect = (x,z,w,d) => Float32Array.from([x,z,x+w,z,x+w,z+d,x,z+d])
 const grid = {i0:0,j0:0,cols:2,rows:1}
 const bands = [{name:'all',from:null}]
 // A walk-up, a prewar block and a setback tower, in two tiles.
+const rings = [rect(10,10,8,20),rect(40,10,30,40),rect(300,40,60,60)]
 const far = {count:3,id:[11,22,3001],bin:[1,2,3],height:[150,450,2600],floors:[4,12,70],family:[WALKUP,PREWAR,SETBACK],tile:[0,0,1],
-  rings:[rect(10,10,8,20),rect(40,10,30,40),rect(300,40,60,60)]}
+  ring:b => rings[b]}
 const values = a => Array.from({length:a.count},(_,k) => a.getX(k))
 const top = g => { let y = -Infinity; const p = g.attributes.position.array; for (let k = 1; k < p.length; k += 3) y = Math.max(y,p[k]); return y }
 
@@ -35,7 +36,7 @@ test('a tall far tower rises above its roof with a crown; a region takes only it
 })
 
 test('walls no eye can reach are left out',() => {
-  const feet = [new Float32Array([Infinity,0,0,0]),null,null]
+  const feet = {of:b => b ? null : new Float32Array([Infinity,0,0,0])}
   const all = buildFarCity(far,grid,bands,[0,1,0,1]), seen = buildFarCity(far,grid,bands,[0,1,0,1],feet)
   assert.equal(all.walls.index.count-seen.walls.index.count,6)
 })

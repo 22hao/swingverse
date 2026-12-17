@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { framed, fullGame, newTab, plainClick, tabKey, guardLink } from './src/card.js'
+import { count as phrases } from './src/sound/phrases.js'
 
 // How links to the game look when shared. Crawlers read only the static
 // HTML and need absolute URLs, so the page head is written for one address:
@@ -216,7 +217,9 @@ export default defineConfig(({command,mode})=>{
   const capture=target==='capture'
   const signup=process.env.SIGNUP==='on'
   if(!existsSync('out/pack.bin'))throw Error('Run npm run pack to prepare the scene.')
-  if(['rooftops','crossings'].some(name=>!existsSync('out/sound/'+name+'.mp3'))){
+  // The city's sheet and the score, a file to a phrase.
+  const audio=['crossings',...Array.from({length:phrases},(_,n)=>'rooftops-'+n)]
+  if(audio.some(name=>!existsSync('out/sound/'+name+'.mp3'))){
     throw Error('Run npm run sound to prepare the audio.')
   }
   // Each pack is served in blocks named by its hash: the scene, and one

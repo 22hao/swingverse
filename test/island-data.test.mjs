@@ -45,9 +45,25 @@ test('far outlines and the base come back as written',() => {
   assert.equal(far.tile[0],1234)
   assert.equal(far.bin[0],1001234)
   near(far.height[0]/10,301.2,.05,'height')
-  ring.forEach((v,k) => near(far.rings[0][k],v,.25+1e-6,'far point'))
+  ring.forEach((v,k) => near(far.ring(0)[k],v,.25+1e-6,'far point'))
   const base = decodeBase(buffer(encodeBase([4000,0],[{kind:0,rings:[ring,ring]},{kind:1,rings:[ring]}])))
   assert.deepEqual(base.map(s => [s.kind,s.rings.length]),[[0,2],[1,1]])
+})
+
+test('a far outline is made when it is asked for, whichever is asked, and anew each time',() => {
+  const rings = [[10,10,30,10,30,40],[-200,5,-180,5,-180,25,-200,25],[300,-20,310,-20,305,-11,301,-12,300,-15]]
+  const far = decodeFar(buffer(encodeFar([4000,0],rings.map((ring,k) => ({id:k+1,bin:k,height:20,family:WALKUP,floors:4,ring,tile:k})))))
+  // In any order: each has its own points, not those of the one asked before.
+  for (const b of [2,0,1,2]) {
+    const r = far.ring(b)
+    assert.ok(r instanceof Float32Array && r.length === rings[b].length)
+    rings[b].forEach((v,k) => near(r[k],v,.25+1e-6,'outline '+b))
+  }
+  // A new array each time: one written over or sent away is not missed.
+  const first = far.ring(1), again = far.ring(1)
+  assert.notEqual(first.buffer,again.buffer)
+  first.fill(0)
+  assert.deepEqual(far.ring(1),again)
 })
 
 test('the projection keeps distances and turns the grid onto the axes',() => {

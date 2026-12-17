@@ -3,6 +3,8 @@
 //
 //   const plan = await loadPlan(url)          // on the page
 //   const plan = readPlan(JSON.parse(text))   // anywhere
+//   const file = planFile(buffer)             // in a tile worker (planFile.js):
+//                                             // the rows a tile reads, no more
 //
 // plan.streets[i]   {a, b, width, cls, lanes:[a->b, b->a], oneway, yaw, fronts:[left, right], points, band,
 //                   name, dataLanes}; oneway 1 a->b only, -1 b->a only, 0 both, 2 no traffic;
@@ -24,19 +26,29 @@ export const PLAN_VERSION = 3
 
 const rows = (table,make) => table.rows.map((r,i) => make(r,i))
 
+// A row of each table as its record. A block's faces are numbered by its own
+// number k and join edges, the plan's list of them all.
+export const streetRow = ([a,b,width,cls,ab,ba,oneway,yaw,left,right,points,band,name,dataLanes]) =>
+  ({a,b,width,cls,lanes:[ab,ba],oneway,yaw,fronts:[left,right],points,band,name,dataLanes})
+export const junctionRow = ([x,z,px,pz,list,yaws,outline]) => ({x,z,phase:[px,pz],streets:list,yaws,outline})
+export const blockRow = ([outline,faces],k,edges) => ({outline,faces:faces.map(([x,z,yaw,length,face,street],j) => {
+  const e = {k,j,x,z,yaw,length,face,street,trees:[],lamps:[],shelter:false,cafe:false,works:0,bike:false,
+    station:false,outer:true,borough:true,dist:Infinity}
+  edges.push(e)
+  return e
+})})
+
+// Where a row lies on the map, by its place in the row as the readers above
+// name them: for sorting rows by place without making their records
+// (planFile.js). A junction's row and a face's start with their x and z.
+export const COLUMN = {points:10,outline:0,faces:1,faceStreet:5}
+
 export function readPlan(json) {
   if (json.version !== PLAN_VERSION) throw new Error('Island plan version '+json.version)
-  const streets = rows(json.streets,([a,b,width,cls,ab,ba,oneway,yaw,left,right,points,band,name,dataLanes]) =>
-    ({a,b,width,cls,lanes:[ab,ba],oneway,yaw,fronts:[left,right],points,band,name,dataLanes}))
-  const junctions = rows(json.junctions,([x,z,px,pz,list,yaws,outline]) =>
-    ({x,z,phase:[px,pz],streets:list,yaws,outline}))
+  const streets = rows(json.streets,r => streetRow(r))
+  const junctions = rows(json.junctions,r => junctionRow(r))
   const edges = []
-  const blocks = rows(json.blocks,([outline,faces],k) => ({outline,faces:faces.map(([x,z,yaw,length,face,street],j) => {
-    const e = {k,j,x,z,yaw,length,face,street,trees:[],lamps:[],shelter:false,cafe:false,works:0,bike:false,
-      station:false,outer:true,borough:true,dist:Infinity}
-    edges.push(e)
-    return e
-  })}))
+  const blocks = rows(json.blocks,(r,k) => blockRow(r,k,edges))
   const zones = (json.zones?.rows ?? []).map(([name,ring,cars,taxis,parked,people,phone = 1]) => ({name,ring,cars,taxis,parked,people,phone}))
   return {streets,junctions,blocks,edges,shore:json.shore.rows,piers:json.piers.rows,parks:json.parks.rows,zones}
 }

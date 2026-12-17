@@ -84,13 +84,13 @@ test('far walls behind a neighbour are left out, or start at its roof',async () 
   const {heightAt} = await import('../src/island/scale.js')
   const rect = (x,z,w,d) => Float32Array.from([x,z,x+w,z,x+w,z+d,x,z+d])
   // Three in a row along x: 20 m, 20 m and 40 m tall; one alone.
-  const far = {count:4,id:[1,2,3,4],bin:[1,2,3,4],height:[200,200,400,200],family:[0,0,0,0],tile:[0,0,0,0],
-    rings:[rect(0,0,10,20),rect(10,0,10,20),rect(20,0,10,20),rect(100,100,10,20)]}
+  const rings = [rect(0,0,10,20),rect(10,0,10,20),rect(20,0,10,20),rect(100,100,10,20)]
+  const far = {count:4,id:[1,2,3,4],bin:[1,2,3,4],height:[200,200,400,200],family:[0,0,0,0],tile:[0,0,0,0],ring:b => rings[b]}
   const feet = wallFeet(far)
-  assert.equal(feet[3],null,'a free building keeps every wall')
-  assert.equal(feet[0].filter(v => v === Infinity).length,1)
-  assert.equal(feet[1].filter(v => v === Infinity).length,2,'both party walls of the middle one')
-  assert.deepEqual(Array.from(feet[2]).filter(v => v > 0),[Math.fround(heightAt(20))],'the tower shows above its neighbour')
+  assert.equal(feet.of(3),null,'a free building keeps every wall')
+  assert.equal(feet.of(0).filter(v => v === Infinity).length,1)
+  assert.equal(feet.of(1).filter(v => v === Infinity).length,2,'both party walls of the middle one')
+  assert.deepEqual(Array.from(feet.of(2)).filter(v => v > 0),[Math.fround(heightAt(20))],'the tower shows above its neighbour')
   const grid = {i0:0,j0:0,cols:1,rows:1}
   const all = buildFarTier(far,grid,[0,1,0,1]), seen = buildFarTier(far,grid,[0,1,0,1],feet)
   // Three walls hidden of sixteen: two triangles each.
@@ -99,7 +99,7 @@ test('far walls behind a neighbour are left out, or start at its roof',async () 
   assert.ok(y.some(v => Math.abs(v-(-19.2+heightAt(20))) < 1e-3),'a wall starts at the lower roof')
   // A building left out hides nothing.
   const open = wallFeet(far,bin => bin === 2)
-  assert.equal(open[0],null)
+  assert.equal(open.of(0),null)
 })
 
 test('a distant far region draws each building as its own box',async () => {
@@ -108,8 +108,8 @@ test('a distant far region draws each building as its own box',async () => {
   // A notched house in a row of three, and an L-shaped block that does not fill its box.
   const notched = [10,0,20,0,20,20,16,20,16,17,13,17,13,20,10,20]
   const ell = [100,100,160,100,160,120,120,120,120,160,100,160]
-  const far = {count:4,id:[1,2,3,4],bin:[1,2,3,4],height:[200,200,200,300],family:[0,0,0,0],tile:[0,0,0,0],
-    rings:[rect(0,0,10,20),notched,rect(20,0,10,20),ell].map(r => Float32Array.from(r))}
+  const rings = [rect(0,0,10,20),notched,rect(20,0,10,20),ell].map(r => Float32Array.from(r))
+  const far = {count:4,id:[1,2,3,4],bin:[1,2,3,4],height:[200,200,200,300],family:[0,0,0,0],tile:[0,0,0,0],ring:b => rings[b]}
   const feet = wallFeet(far), grid = {i0:0,j0:0,cols:1,rows:1}
   const full = buildFarTier(far,grid,[0,1,0,1],feet), simple = buildFarTier(far,grid,[0,1,0,1],feet,true)
   // One tile: its span covers the whole index.

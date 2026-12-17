@@ -56,10 +56,14 @@ export function covers(t,height) {
 // as on a wall into a court or a gap between buildings), so the front
 // door goes where the street is.
 export function gaps(t) {
+  // Five numbers a stretch of street, one after another (its two ends and
+  // half its width), read by their place: a wall looks at every stretch
+  // some thirty times, and taking a list of five apart each time was half
+  // of all the memory a tile's build ran through.
   const segs = []
   for (const s of t.streets ?? []) {
     const p = s.points
-    for (let i = 0; i+3 < p.length; i += 2) segs.push([p[i],p[i+1],p[i+2],p[i+3],(s.width ?? 10)/2])
+    for (let i = 0; i+3 < p.length; i += 2) segs.push(p[i],p[i+1],p[i+2],p[i+3],(s.width ?? 10)/2)
   }
   const out = []
   for (let b = 0; b < t.count; b++) {
@@ -73,10 +77,10 @@ export function gaps(t) {
       // March out along the wall's normal until a street's paving.
       for (let d = 1; d <= 40 && list[k] === Infinity; d += 1.5) {
         const x = mx+nx*d, z = mz+nz*d
-        for (const [x0,z0,x1,z1,half] of segs) {
-          const ex = x1-x0, ez = z1-z0, l2 = ex*ex+ez*ez
+        for (let e = 0; e < segs.length; e += 5) {
+          const x0 = segs[e], z0 = segs[e+1], ex = segs[e+2]-x0, ez = segs[e+3]-z0, l2 = ex*ex+ez*ez
           const u = l2 ? Math.max(0,Math.min(1,((x-x0)*ex+(z-z0)*ez)/l2)) : 0
-          if (Math.hypot(x-x0-ex*u,z-z0-ez*u) <= half) { list[k] = d; break }
+          if (Math.hypot(x-x0-ex*u,z-z0-ez*u) <= segs[e+4]) { list[k] = d; break }
         }
       }
     }
