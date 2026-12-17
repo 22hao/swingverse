@@ -36,7 +36,7 @@
 // room for those in sight (LOW_NAMES).
 import {Frustum,Matrix4,Scene,Sphere,Vector3,WebGLRenderTarget} from 'three'
 import {encodeUp,encodeName,readDown,blank,modeOf,moveOf,since,aloft,modes,moves,RATE,RENAMES,RENAME,OFF,AIR,SWING,WALL,
-  VAULT,SWIM,JUMP,LAND,WALLRUN,HOIST} from './wire.js'
+  VAULT,SWIM,JUMP,LAND,WALLRUN,HOIST,PAUSE,PAUSE_EVERY} from './wire.js'
 import {trace,clear,push,read} from './trace.js'
 import {mirrored} from './retarget.js'
 import {lines} from './lines.js'
@@ -49,8 +49,24 @@ import {budget} from './budget.js'
 import {settled} from './calm.js'
 import {sighted} from './sight.js'
 
-// Drawn this far behind the newest news, in ms: one update and its jitter.
-const DELAY=225
+// Each other player is drawn far enough behind their news to be drawn
+// between two updates, not guessed past the newest: just over the longest
+// the newest has lately had to last before the next came. At least DELAY ms
+// (one update and its jitter, for those sent every update), at most LATEST
+// (those far off, sent once a second, and a little late). A longer wait is
+// taken at once; a shorter one is come down to over a moment, EASE ms each
+// ms, rather than leaping ahead.
+export const DELAY=225, LATEST=1400, EASE=.7
+// News came `need` ms after the moment of the newest before it.
+export function behind(slot,need){
+  slot.need=need>slot.need?need:(slot.need+need)/2
+  slot.want=Math.min(LATEST,Math.max(DELAY,slot.need+25))
+  if(slot.want>slot.delay)slot.delay=slot.want
+}
+// A frame `ms` after the last: closer to their news, if they can be.
+export function ease(slot,ms){
+  if(slot.delay>slot.want)slot.delay=Math.max(slot.want,slot.delay-ms*EASE)
+}
 // Most others held at once.
 const ROOM=320
 // Most others drawn at once, as characters and light figures together:
@@ -105,6 +121,21 @@ const FAR=400, FAR_LINE=800, SHAPE=24
 const CLEAR_CAMERA=[1.6,4.5], CLEAR_PLAYER=[1.2,3.2], INSIDE=.7
 // A name is drawn from this far above someone's feet, in metres.
 const HEAD=1.9
+// Someone unheard for SILENT ms, or paused for as long as anyone is shown
+// paused (wire.js), fades out over FADE ms and is gone.
+export const SILENT=4000, FADE=500
+// A pause heard at `now`, first or again, `s` saying how long it has been:
+// they stay on show as long as it may.
+export function hold(slot,s,now){
+  slot.last=now
+  slot.until=now+PAUSE-s.pausedFor*1000
+}
+// How much of someone is still shown at `now` as they leave: all of them
+// while heard, and from the moment they are not, less and less until none.
+export function going(slot,now){
+  if(!slot.fading&&(now-slot.last>SILENT||slot.still&&now>slot.until))slot.fading=now
+  return slot.fading?Math.max(0,1-(now-slot.fading)/FADE):1
+}
 
 const ropes=ropeKinds.map(w=>w.tint)
 
@@ -265,7 +296,8 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
     slots.push({id:0,heard:trace(),ts:0,clock:0,offset:0,last:0,
       cx:0,cy:0,cz:0,x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,mode:0,age:0,hand:0,serial:0,dye:0,outfit:0,person:0,
       ax:0,ay:0,az:0,touchdown:Infinity,impact:0,quality:0,clearance:0,tension:0,dive:false,windup:false,wet:false,
-      move:0,moveAge:0,wall:0,
+      need:0,want:DELAY,delay:DELAY,
+      move:0,moveAge:0,wall:0,paused:false,still:false,until:0,fading:0,frozen:false,heldT:0,heldClock:0,
       line:false,hold:0,phase:0,clip:-1,from:0,to:0,blend:1,mirror:1,frame:0,d2:0,fade:0,seen:false,
       full:false,actor:null,pace:0,rise:0,caught:-Infinity,catchSpeed:0,flip:0,
       anchors:[new Vector3(),new Vector3()],runWall:new Vector3(),facing:new Vector3(),
@@ -285,30 +317,49 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
   function take(id,s){
     let slot=byId.get(id)
     const now=performance.now()
+    let again=false,need=-1
     if(!slot){
       slot=free.pop()
       if(!slot)return
       slot.id=id;clear(slot.heard);slot.cx=slot.cy=slot.cz=0;slot.clip=-1;slot.line=false;slot.hold=0;slot.seen=false
       slot.mode=0;slot.serial=0;slot.pace=slot.rise=slot.catchSpeed=0;slot.caught=-Infinity
       slot.clock=s.time;slot.offset=now-s.time;slot.phase=Math.random()
+      slot.still=slot.frozen=false;slot.fading=0
+      slot.need=0;slot.want=slot.delay=DELAY
       byId.set(id,slot)
       live.push(slot)
     }else{
-      // Unwrap the sender's 16-bit clock; drop anything not newer.
+      // Unwrap the sender's 16-bit clock; drop anything not newer. A pause
+      // said again keeps them on show; anything after it, however long
+      // after, begins them again from where they are held.
       const step=since(slot.ts,s.time)
-      if(step<=0)return
-      slot.clock+=step
+      if(slot.still&&step)again=true
+      else{
+        if(step<=0){
+          if(slot.still&&s.paused)hold(slot,s,now)
+          return
+        }
+        need=now-slot.clock-slot.offset
+        slot.clock+=step
+      }
     }
-    slot.ts=s.time
-    // The sender's clock against ours: the quickest arrival sets it, and it
-    // creeps later by a millisecond a second so a drifting clock is followed.
-    const seen=now-slot.clock
-    slot.offset=seen<slot.offset?seen:slot.offset+Math.min(5,(now-slot.last)/1000)
-    slot.last=now
-    const r=now-DELAY
+    let r=now-slot.delay
     const had=read(slot.heard,r,was)
     const ox=was.x+slot.cx,oy=was.y+slot.cy,oz=was.z+slot.cz
+    if(again){clear(slot.heard);slot.clock=s.time;slot.offset=now-s.time}
+    else{
+      // The sender's clock against ours: the quickest arrival sets it, and it
+      // creeps later by a millisecond a second so a drifting clock is followed.
+      const seen=now-slot.clock
+      slot.offset=seen<slot.offset?seen:slot.offset+Math.min(5,(now-slot.last)/1000)
+    }
+    slot.ts=s.time
+    slot.last=now
+    slot.fading=0
+    slot.still=s.paused
+    if(s.paused)hold(slot,s,now)
     push(slot.heard,slot.clock+slot.offset,s)
+    if(need>=0){behind(slot,need);r=now-slot.delay}
     slot.outfit=s.outfit;slot.person=one<0?s.person:one
     characters?.want(slot.person)
     // Whatever the new news moves, the figure glides there.
@@ -341,6 +392,8 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
   const named=(id,text)=>sight?sight.named(id,text):labels.name(id,text)
   function hear(id,s){
     const fresh=!byId.has(id)
+    // Not someone paused for as long as anyone is shown paused.
+    if(fresh&&s.paused&&s.pausedFor*1000>=PAUSE)return
     take(id,s)
     // Somewhere to be on the map before their first frame is drawn.
     const slot=fresh&&byId.get(id)
@@ -437,12 +490,44 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
   }
   connect()
 
-  // This player's state, while playing.
+  // This player's state, while playing. Paused, or away from the page for
+  // as long as it still runs, where they stopped, as of the last frame
+  // drawn: said again about once a second, for PAUSE at most (wire.js).
   const mine=blank()
+  let drew=0,held=0,heldSent=0
   function send(now){
-    if(!socket||socket.readyState!==1||paused()||document.hidden)return
+    if(!socket||socket.readyState!==1)return
+    if(paused()||document.hidden)return pause(now)
+    held=0
     if(now-sent<1000/RATE-4)return
     sent=now
+    fill(now)
+    mine.paused=false
+    put()
+  }
+  function pause(now){
+    if(!held){
+      held=heldSent=now
+      // Just after the last update, so it is taken as news.
+      fill(Math.max(drew||now,sent+1))
+      mine.paused=true;mine.pausedFor=0
+      return put()
+    }
+    if(now-held>=PAUSE||now-heldSent<PAUSE_EVERY-50)return
+    heldSent=now
+    mine.pausedFor=Math.floor((now-held)/1000)
+    put()
+  }
+  // No frames are drawn while paused, nor while the page is hidden.
+  const beat=setInterval(()=>{if(paused()||document.hidden)send(performance.now())},250)
+  const hiding=()=>{if(document.hidden)send(performance.now())}
+  document.addEventListener('visibilitychange',hiding)
+  function put(){
+    const bytes=encodeUp(mine)
+    stats.up+=bytes.byteLength+6
+    socket.send(bytes)
+  }
+  function fill(now){
     const m=game.motor,a=m.action
     mine.time=Math.round(now)&65535
     mine.x=m.position.x;mine.y=m.position.y;mine.z=m.position.z
@@ -462,9 +547,6 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
     mine.moveAge=mine.move===HOIST?a.hoist:a.moveAge
     mine.wall=mine.move===WALLRUN&&a.runWall?Math.atan2(a.runWall.x,a.runWall.z):0
     if(mine.move===WALLRUN&&!a.runWall)mine.move=0
-    const bytes=encodeUp(mine)
-    stats.up+=bytes.byteLength+6
-    socket.send(bytes)
   }
 
   // ---- The budget ---------------------------------------------------
@@ -587,22 +669,26 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
   ctx.tick(each)
   function each(t,dt,cam){
     const t0=performance.now()
+    drew=t0
     send(t0)
     const step=last?Math.min(.1,(t0-last)/1000):0
     last=t0
     clock+=step
-    const r=t0-DELAY
     const {figures:most,lines:mostLines,reach,swing}=tiers[tier]
     view.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
     frustum.setFromProjectionMatrix(view,cam.coordinateSystem,cam.reversedDepth)
     const ex=cam.position.x,ey=cam.position.y,ez=cam.position.z
     const fade=Math.exp(-step*5)
-    for(let i=live.length-1;i>=0;i--)if(t0-live[i].last>4000)drop(live[i].id)
+    for(let i=live.length-1;i>=0;i--)if(going(live[i],t0)<=0)drop(live[i].id)
     let n=0
     for(let i=0;i<live.length;i++){
       const s=live[i]
       const before=s.mode,line=s.serial
-      read(s.heard,r,s)
+      ease(s,step*1000)
+      read(s.heard,t0-s.delay,s)
+      // Held where they paused, and as they were: their clocks stop too.
+      if(s.paused&&!s.frozen){s.frozen=true;s.heldT=t;s.heldClock=clock}
+      else if(!s.paused)s.frozen=false
       s.cx*=fade;s.cy*=fade;s.cz*=fade
       s.x+=s.cx;s.y+=s.cy;s.z+=s.cz
       const hand=s.hand,flat=Math.hypot(s.vx,s.vz)
@@ -643,6 +729,8 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
       for(let k=0;k<n&&m<near.length;k++){
         const s=live[nearest[k]],d=Math.sqrt(s.d2)
         if(d>=fullReach*1.2)break
+        // Someone fading out does so as a light figure.
+        if(s.fading)continue
         const o=near[m++]
         o.s=s;o.d=d;o.a=d>INSIDE?1:0;o.full=!!s.actor;o.ready=characters.ready(s.person)
       }
@@ -670,24 +758,25 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
       const size=Math.min(4,Math.max(1,SHAPE/tall))
       if(s.full){
         act(s,t0)
-        const actor=characters.place(s,clock,step,tall,ropes[s.dye%6])
+        const actor=characters.place(s,s.paused?s.heldClock:clock,s.paused?0:step,tall,ropes[s.dye%6])
         if(actor){
           if(holders.indexOf(s)<0)holders.push(s)
           fulls++
           if(sight&&legible(tall)>0)sight.shown(s.id,t0)
-          labels.put(s.id,s.x,s.y+HEAD,s.z,tall)
+          labels.put(s.id,s.x,s.y+HEAD,s.z,tall,1,s.paused)
           // What a light figure shows next begins from nothing.
           s.clip=-1
           continue
         }
         s.full=false
       }
-      const a=fadeOf(s,d,far,farLine)
+      const a=fadeOf(s,d,far,farLine)*going(s,t0)
       if(a<=.02||figs>=most)continue
       // Their person's figures, once those are made.
       const light=characters?.figure(s.person)
       if(!light||light.count>=light.limit)continue
-      pose(s,step,t)
+      if(s.paused)pose(s,0,s.heldT)
+      else pose(s,step,t)
       const fd=light.data,o=light.count++*light.stride
       fd[o]=s.x;fd[o+1]=s.y;fd[o+2]=s.z;fd[o+3]=s.yaw
       fd[o+4]=pick[0];fd[o+5]=pick[1];fd[o+6]=pick[2];fd[o+7]=size
@@ -695,7 +784,7 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
       figs++;farthest=d
       // Their name, over the figure as drawn, faded by how far they are.
       if(sight&&legible(tall)>0)sight.shown(s.id,t0)
-      labels.put(s.id,s.x,s.y+HEAD*size,s.z,tall,a)
+      labels.put(s.id,s.x,s.y+HEAD*size,s.z,tall,a,s.paused)
       if(s.line&&ropeCount<mostLines){
         // From the hand that holds it, as posed.
         const frame=pick[2]<.5?pick[0]:pick[1]
@@ -741,6 +830,7 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
   // too: off the scene, out of the GPU, and nothing more of it each frame.
   function stop(all=false){
     stopped=true;clearTimeout(timer);clearTimeout(teller);clearTimeout(asker);socket?.close()
+    clearInterval(beat);document.removeEventListener('visibilitychange',hiding)
     removeEventListener('pagehide',hide)
     moment('left',{all})
     if(!all||ended)return

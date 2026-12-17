@@ -376,14 +376,14 @@ export function courses(host) {
     }
   }
 
-  // The pause menu's entry says what it does now: back to the maker during
-  // a test run, else make one; from a linked course, the way out; and on a
+  // The pause menu's entry says what it does now: back to the builder during
+  // a test run, else the Course Builder; from a linked course, the way out; and on a
   // course this browser published, its page again.
   function menu() {
     const entry = document.querySelector('.ink-controls [data-do="maker"]')
     const out = document.querySelector('.ink-controls [data-do="leaveCourse"]')
     const page = document.querySelector('.ink-controls [data-do="ownCourse"]')
-    if (entry) entry.querySelector('span').textContent = kind === 'try' ? 'Back to the maker' : 'Make a course'
+    if (entry) entry.querySelector('span').textContent = kind === 'try' ? 'Back to builder' : 'Course Builder'
     if (out) out.hidden = kind !== 'link'
     if (page) page.hidden = !mine()
   }

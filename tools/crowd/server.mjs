@@ -4,7 +4,7 @@
 // the rooms' logic (src/crowd/room.js) is what a hosted version would run.
 //
 //   node tools/crowd/server.mjs [--build build] [--port 4173] [--host 127.0.0.1]
-//     [--bots 50] [--tracks out/crowd/tracks.json] [--log 10] [--board]
+//     [--bots 50] [--tracks out/crowd/tracks.json] [--log 10] [--pauses 0] [--board]
 //
 // A page asks for a city's room at /crowd?city=manhattan. A page may also
 // ask for its room to hold `&bots=N` stand-ins (0 to 300), for trying.
@@ -29,9 +29,11 @@ import {createBots} from './bots.mjs'
 const {values:opt}=parseArgs({options:{build:{type:'string',default:'build'},port:{type:'string',default:'4173'},
   host:{type:'string',default:process.env.HOST||'127.0.0.1'},bots:{type:'string',default:'50'},
   tracks:{type:'string',default:'out/crowd/tracks.json'},log:{type:'string',default:'10'},cap:{type:'string'},
-  gather:{type:'string'},profile:{type:'string'},board:{type:'boolean'},help:{type:'boolean'}}})
+  gather:{type:'string'},profile:{type:'string'},pauses:{type:'string',default:'0'},board:{type:'boolean'},
+  help:{type:'boolean'}}})
 if(opt.help){
-  console.log('node tools/crowd/server.mjs [--build build] [--port 4173] [--host 127.0.0.1] [--bots 50] [--tracks FILE] [--log S] [--cap N] [--gather X,Z,R[,Y]] [--profile FILE] [--board]')
+  console.log('node tools/crowd/server.mjs [--build build] [--port 4173] [--host 127.0.0.1] [--bots 50] [--tracks FILE] [--log S] [--cap N] [--gather X,Z,R[,Y]] [--profile FILE] [--pauses SHARE] [--board]')
+  console.log('  --pauses has that share of stand-ins (0 to 1) pause now and then, as a page does.')
   console.log('  --profile places stand-ins as players really are (bots.mjs), where a city has race flights.')
   console.log('  --gather moves every stand-in\'s flight to pass within R m of X,Z: the worst case, for measuring.')
   process.exit(0)
@@ -40,6 +42,7 @@ const tracks=existsSync(opt.tracks)?JSON.parse(readFileSync(opt.tracks,'utf8')):
 const cap=Number(opt.cap||CAP)
 const gather=opt.gather?opt.gather.split(',').map(Number):null
 const profile=opt.profile&&existsSync(opt.profile)?JSON.parse(readFileSync(opt.profile,'utf8')):null
+const pausing=Math.max(0,Math.min(1,Number(opt.pauses)||0))
 const fill=Math.max(0,Math.min(300,Number(opt.bots)|0))
 // The rooms are this server's; the board, when asked for, is the one the
 // Worker's own routes read and write.
@@ -57,7 +60,7 @@ const verify=(name,key)=>asked&&key?asked(name,key):alone(name)
 const lobby=createLobby({cap,make(city,index){
   const room=createRoom({city,index,cap,verify})
   if(index===0){
-    room.bots=createBots(tracks[city]||[],room,{gather,profile})
+    room.bots=createBots(tracks[city]||[],room,{gather,profile,pausing})
     room.bots.set(fill)
   }
   return room

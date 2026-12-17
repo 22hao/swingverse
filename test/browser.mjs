@@ -10,6 +10,7 @@ import { chromium } from 'playwright-core'
 import worker from '../worker/index.js'
 import { start as island } from '../src/game/routes/manhattan.js'
 import { leaving } from './leaving.mjs'
+import { stations } from '../src/radio/stations.js'
 
 const {values:{edge,local,minimal,keys,touch,help},positionals}=parseArgs({allowPositionals:true,options:{
   edge:{type:'boolean'},local:{type:'boolean'},minimal:{type:'boolean'},keys:{type:'boolean'},touch:{type:'boolean'},
@@ -64,6 +65,12 @@ for(const path of assets){
 }
 const sizes=new Map(blocks.map(path=>[path,statSync(join(build,path)).size]))
 const hashes=new Map(assets.map(path=>[path,sha(readFileSync(join(build,path)))]))
+// The radio's stations, played from their own servers: here each answers
+// with the city's own sounds, as a stream would, open to any page.
+const radio=new Set(stations.flatMap(s=>s.streams.map(x=>new URL(x.url).origin)))
+const air=readFileSync(join(build,assets.find(path=>path.endsWith('.mp3'))))
+const tuneIn=route=>route.fulfill({status:200,body:air,
+  headers:{'Content-Type':'audio/mpeg','Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}})
 const cache=join(homedir(),'.cache/ms-playwright')
 const executablePath=process.env.CHROME||(existsSync(cache)&&readdirSync(cache)
   .filter(n=>n.startsWith('chromium_headless_shell-')).sort().reverse()
@@ -111,7 +118,11 @@ function observe(){
   const play=AudioBufferSourceNode.prototype.start,connect=AudioNode.prototype.connect
   AudioBufferSourceNode.prototype.start=function(){
     const result=play.apply(this,arguments)
-    // The city's sheet is mono and the score's phrases stereo.
+    // The radio's static (src/radio/grain.js): short, one
+    // channel, made on the spot, and heard in the pause menu too.
+    if(this.buffer.numberOfChannels===1&&this.buffer.duration<2)return result
+    // The city's sheet is mono and the score's phrases, the radio's
+    // Soundtrack, stereo.
     q.buffers.add(this.buffer.numberOfChannels)
     q.voices.add(this)
     this.addEventListener('ended',()=>q.voices.delete(this),{once:true})
@@ -127,7 +138,7 @@ function observe(){
     return result
   }
   q.audible=()=>{
-    if(!q.meter||q.context.state!=='running'||q.buffers.size!==2||!q.voices.size)return false
+    if(!q.meter||q.context.state!=='running'||!q.buffers.has(1)||!q.voices.size)return false
     const wave=new Float32Array(q.meter.fftSize)
     q.meter.getFloatTimeDomainData(wave)
     return wave.some(v=>Math.abs(v)>.0001)
@@ -194,7 +205,10 @@ const crowdScript=assets.find(path=>path.endsWith('.js')&&readFileSync(join(buil
 // Whether a page asked anything of the crowd: its script, or the site
 // whether it has one.
 const crowdAsked=paths=>paths.filter(path=>path==='/crowd'||path===crowdScript)
-const later=path=>own.includes(path)||shared.includes(path)||debug.includes(path)||making.includes(path)||crowding.includes(path)
+// The big map's place names load the first time it opens, which not every
+// visit does: one small script per city, named after it.
+const places=assets.filter(path=>/^\/assets\/(manhattan|sunset)-[\w-]+\.js$/.test(path))
+const later=path=>own.includes(path)||shared.includes(path)||debug.includes(path)||making.includes(path)||crowding.includes(path)||places.includes(path)
 // The scripts the Manhattan visit fetched: a city's own parts load only in
 // that city, so between them the two cities fetch the whole release.
 const fetched=new Set()
@@ -257,7 +271,7 @@ async function expect(check,message){
 // the city and "Made with RenderBoy", each as [x,y,width,height], or null
 // unseen. The count and the credit fold, so theirs is the right edge.
 function hud(page){
-  return page.evaluate(()=>Object.fromEntries(['.corner .pause','.corner .music','.corner .discord','.ink-route .watch .face',
+  return page.evaluate(()=>Object.fromEntries(['.corner .pause','.corner .discord','.ink-route .watch .face',
     '.ink-route .map','.ink-live .chip','.ink-city .toggle .chip','#made-with'].map(q=>{
     const e=document.querySelector(q),r=e?.getBoundingClientRect()
     if(!r?.width||getComputedStyle(e).visibility!=='visible'||e.closest('[hidden]'))return [q,null]
@@ -504,6 +518,7 @@ async function visit(touch){
   await page.route('**/*',route=>{
     const url=new URL(route.request().url())
     if(url.origin===root.origin||edge&&isBeacon(url))return route.continue()
+    if(radio.has(url.origin))return tuneIn(route)
     fail('Unexpected external request to '+url.origin)
     return route.abort()
   })
@@ -529,14 +544,18 @@ async function visit(touch){
     assert.equal(await page.locator('#dawn-percent').textContent(),'100%')
     assert.equal(await page.locator('#dawn').getAttribute('data-type'),'ready')
     assert.equal(await page.locator('#poster,#open-full').count(),0,'Poster or full-game link shown outside a frame')
-    assert.equal(await page.locator('a[href]:not(.credit a,.renderboy,.discord),img,.mark,.watermark').count(),0)
+    assert.equal(await page.locator('a[href]:not(.credit a,.renderboy,.discord,.radio-site a),img,.mark,.watermark').count(),0)
+    // The radio's line to the station's own page, in a tab of its own.
+    assert.deepEqual(await page.locator('.radio-site a').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel])),
+      [[stations[0].listen,'_blank','noopener']])
     // The one other link: the game's Discord server, in a tab of its own.
     assert.deepEqual(await page.locator('a.discord').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel])),
       [['https://discord.gg/WaTgK5aXce','_blank','noopener']])
     assert.equal(await page.locator('svg.logo:not(.renderboy svg)').count(),0)
     // "Made with RenderBoy" in the corner and on the pause menu and race
-    // card, each leaving for its page in a tab of its own.
-    for(const [href,target,rel,text] of await page.locator('a.renderboy').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel,a.textContent])))
+    // card (there read out, the name alone on show), each leaving for its
+    // page in a tab of its own.
+    for(const [href,target,rel,text] of await page.locator('a.renderboy').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel,a.getAttribute('aria-label')||a.textContent])))
       assert.deepEqual([href,target,rel,text],['https://renderboy.dev/?ref=swingverse','_blank','noopener','Made with RenderBoy'])
     assert.equal(await page.locator('#made-with').count(),1)
     assert.doesNotMatch(await page.locator('body').innerText(),/\bundefined\b|\bNaN\b/)
@@ -582,22 +601,69 @@ async function desktop(page,responses){
   assert(await page.locator('.corner .pause').isHidden())
   await press('h')
   assert(await page.locator('.corner .pause').isVisible())
-  // Pause and Music are seen on a desktop too, and M is Music's key.
-  for(const q of ['.corner .pause','.corner .music'])
-    assert(await page.locator(q).evaluate(e=>+getComputedStyle(e).opacity)>.5,q+' cannot be seen')
-  for(const on of ['false','true']){
-    await press('m')
-    await page.waitForFunction(on=>document.querySelector('.corner .music').getAttribute('aria-pressed')===on,on)
-  }
-  // Sound and music are on by default and start with the first key.
+  // Pause is seen on a desktop too, and the top row has no music button:
+  // the radio's pill under the map is its one control.
+  assert(await page.locator('.corner .pause').evaluate(e=>+getComputedStyle(e).opacity)>.5,'.corner .pause cannot be seen')
+  assert.equal(await page.locator('.corner .music,[data-do="toggleMusic"]').count(),0,'A music button is left in the HUD')
+  // Sound and the radio are on by default and start with the first key.
   await page.waitForFunction(()=>qa.audible())
-  assert.deepEqual(responses.map(pathOf).filter(p=>p.endsWith('.mp3')).sort(),
-    assets.filter(p=>p.endsWith('.mp3')).sort())
-  log('The city and the score decoded and playing from the first key')
+  // The city's sheet, and none of the score's phrases until the Soundtrack
+  // is chosen on the radio.
+  const mp3s=()=>responses.filter(r=>new URL(r.url()).origin===root.origin).map(pathOf).filter(p=>p.endsWith('.mp3')).sort()
+  const score=assets.filter(p=>/\/rooftops-\d+[^/]*\.mp3$/.test(p))
+  assert.equal(score.length,16)
+  assert.deepEqual(mp3s(),assets.filter(p=>p.endsWith('.mp3')&&!score.includes(p)).sort())
+  log('The city\'s MP3 decoded and playing from the first key, and no score')
+  // The radio is the music: its pill says it is on the air, and M turns it
+  // off, the pill staying as Radio off, dimmed, and on. U opens its tuner
+  // under the pill, the game paused and the pause card out of the way, and
+  // Escape closes it and plays on. Off, a tap on the pill opens the tuner
+  // and turns the radio back on. The tuner's Soundtrack fetches the score
+  // and plays it, the station let go, and a station brings the radio back.
+  // Away from Cloudflare it is on wherever the clock is not set in Europe.
+  if(!edge){
+    const status=()=>page.locator('.ink-radio').getAttribute('data-status')
+    await page.waitForFunction(()=>document.querySelector('.ink-radio')?.dataset.status==='live')
+    assert(responses.some(r=>radio.has(new URL(r.url()).origin)),'The radio did not ask its station')
+    await press('m')
+    await page.waitForFunction(()=>document.querySelector('.ink-radio').dataset.status==='off')
+    assert(await page.locator('.ink-radio .radio-now').isVisible(),'The pill went with the radio off')
+    assert.match(await page.locator('.ink-radio .radio-now').innerText(),/radio\s*off/i)
+    await press('m')
+    await page.waitForFunction(()=>document.querySelector('.ink-radio').dataset.status==='live')
+    assert.equal(await status(),'live')
+    assert.equal(await page.locator('dialog .radio-tuner').count(),0,'The tuner is not in the pause menu')
+    await press('u')
+    await page.waitForFunction(()=>document.querySelector('dialog[open] .ink-radio .radio-tuner:not([hidden])'))
+    assert(!await page.locator('dialog > article').first().isVisible(),'The pause card shows over the tuner')
+    const pill=await page.locator('.ink-radio .radio-now').boundingBox(),tuner=await page.locator('.radio-tuner').boundingBox()
+    assert(tuner.y>=pill.y+pill.height,'The tuner is not under its pill')
+    await press('Escape')
+    await page.waitForFunction(()=>!document.querySelector('dialog[open]')&&document.querySelector('.radio-tuner').hidden)
+    assert.equal(await status(),'live')
+    await press('m')
+    await page.waitForFunction(()=>document.querySelector('.ink-radio').dataset.status==='off')
+    await page.locator('.ink-radio .radio-now').click()
+    await page.waitForFunction(()=>document.querySelector('dialog[open] .ink-radio .radio-tuner:not([hidden])'))
+    await page.waitForFunction(()=>document.querySelector('.ink-radio').dataset.status!=='off')
+    await page.locator('.radio-presets .radio-score').click()
+    await page.waitForFunction(()=>document.querySelector('.ink-radio').dataset.source==='score')
+    assert.match(await page.locator('.ink-radio .radio-now').innerText(),/soundtrack/i)
+    await press('Escape')
+    await page.waitForFunction(()=>!document.querySelector('dialog[open]')&&document.querySelector('.ink-radio').dataset.status==='live')
+    await page.waitForFunction(()=>qa.buffers.has(2)&&qa.audible())
+    assert.deepEqual(mp3s(),assets.filter(p=>p.endsWith('.mp3')).sort())
+    await press('u')
+    await page.locator('.radio-presets button:not(.radio-score)').first().click()
+    await page.waitForFunction(()=>document.querySelector('.ink-radio').dataset.source==='radio')
+    await press('Escape')
+    await page.waitForFunction(()=>!document.querySelector('dialog[open]')&&document.querySelector('.ink-radio').dataset.status==='live')
+    log('The radio plays from the first key, M turns it off and on, the pill stays as Radio off and a tap on it turns it on, U opens its tuner over a pause, and its Soundtrack fetches and plays the score')
+  }
   await pause(page)
   await page.waitForFunction(()=>!qa.voices.size)
   // One Sound switch for the city and the music, and the browser remembers it.
-  // The card's own switches: the corner's Music button rides in the dialog while paused.
+  // The card has no music switch: the radio's is its pill.
   assert.equal(await page.locator('dialog article [data-do="toggleMusic"],dialog article [data-do="toggleEffects"]').count(),0)
   await pressed(page,'toggleSound',true)
   await option(page,'toggleSound').click()
@@ -699,11 +765,25 @@ async function desktop(page,responses){
   }
   await option(page,'reset').click()
   await page.waitForFunction(()=>qa.skyNight===1&&qa.night===1&&qa.audible())
-  // B no longer switches the painted look off, and M and N are not keys:
-  // sound and the sunset are the menu's switches.
+  // B no longer switches the painted look off: sound and the sunset are
+  // the menu's switches. N opens the big map now.
   await press('b')
-  await press('m')
+  // N opens the big map over a still frame, and again goes back to play;
+  // from the pause menu it opens too, and Esc goes back to the menu.
+  const atlas=page.locator('dialog[open] article.atlas')
   await press('n')
+  await atlas.waitFor()
+  await press('n')
+  await page.waitForFunction(()=>!document.querySelector('dialog[open]'))
+  await pause(page)
+  await press('n')
+  await atlas.waitFor()
+  await press('Escape')
+  await atlas.waitFor({state:'hidden'})
+  assert(await page.locator('dialog[open]').isVisible(),'Esc on the map left the pause menu')
+  await press('Escape')
+  await page.waitForFunction(()=>!document.querySelector('dialog[open]'))
+  log('Big map opened and closed from its key, in play and paused')
   assert.deepEqual(await page.evaluate(()=>[qa.skyNight,qa.audible()]),[1,true])
   await pause(page)
   await option(page,'toggleSound').click()
@@ -791,7 +871,7 @@ async function mobile(page){
     return {x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2),id}
   }
   const buttons=()=>Promise.all(['.stick','[data-hold="grip"]','[data-hold="jump"]',
-    '[data-hold="dive"]','.pause','.music'].map((selector,i)=>pad(selector,i+1)))
+    '[data-hold="dive"]','.pause'].map((selector,i)=>pad(selector,i+1)))
   const [stick,grip,jump,dive]=await buttons()
   const active=await eye(page)
   const forward={...stick,y:stick.y-60}
@@ -843,9 +923,9 @@ async function mobile(page){
   await page.setViewportSize({width:844,height:390})
   await screen(page,'landscape')
   await buttons()
-  // Pause and Music are the buttons in the corner: Restart in Pause's menu puts the player on the tower.
+  // Pause is the one button in the corner: Restart in Pause's menu puts the player on the tower.
   assert.equal(await page.locator('.play>button').count(),0)
-  assert.equal(await page.locator('.corner button').count(),2,'Pause and Music should be the only buttons over the play')
+  assert.equal(await page.locator('.corner button').count(),1,'Pause should be the only button over the play')
   await page.locator('.pause').tap()
   await option(page,'reset').tap()
   await page.waitForFunction(()=>!document.querySelector('dialog').open&&qa.eye[1]>459)
@@ -880,6 +960,7 @@ async function manhattan(touch=false){
   await page.route('**/*',route=>{
     const url=new URL(route.request().url())
     if(url.origin===root.origin||edge&&isBeacon(url))return route.continue()
+    if(radio.has(url.origin))return tuneIn(route)
     fail('Unexpected external request to '+url.origin)
     return route.abort()
   })
@@ -935,6 +1016,52 @@ async function manhattan(touch=false){
   }
 }
 
+// In the United Kingdom and the European Union the radio is not offered:
+// its pill is the Soundtrack's, the game's own score, the tuner holds it
+// alone, M turns it off and on, and no station is asked for.
+async function europe(){
+  const page=await browser.newPage({viewport:{width:720,height:450},serviceWorkers:'block'})
+  page.setDefaultTimeout(120000)
+  const errors=[],asked=[]
+  page.on('pageerror',e=>errors.push(e.stack||e.message))
+  page.on('response',r=>asked.push(pathOf(r)))
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url())
+    if(url.origin===root.origin||edge&&isBeacon(url))return route.continue()
+    errors.push('Unexpected external request to '+url.origin)
+    return route.abort()
+  })
+  try{
+    await page.addInitScript(()=>{if(!localStorage.getItem('swing-map'))localStorage.setItem('swing-map','sunset')})
+    await page.addInitScript(observe)
+    await page.goto(new URL('/?country=GB',root).href)
+    await page.locator('#dawn').waitFor({state:'hidden'})
+    const press=k=>page.keyboard.press(k)
+    await press('h')
+    await press('h')
+    await page.waitForFunction(()=>document.querySelector('.ink-radio')?.dataset.source==='score'&&
+      document.querySelector('.ink-radio').dataset.status==='live')
+    assert.match(await page.locator('.ink-radio .radio-now').innerText(),/soundtrack/i)
+    await page.waitForFunction(()=>qa.buffers.has(2)&&qa.audible())
+    assert.equal(asked.filter(p=>/\/rooftops-\d+[^/]*\.mp3$/.test(p)).length,16)
+    await press('m')
+    await page.waitForFunction(()=>document.querySelector('.ink-radio').dataset.status==='off')
+    assert.match(await page.locator('.ink-radio .radio-now').innerText(),/music\s*off/i)
+    await press('m')
+    await page.waitForFunction(()=>document.querySelector('.ink-radio').dataset.status==='live')
+    await press('u')
+    await page.waitForFunction(()=>document.querySelector('dialog[open] .ink-radio .radio-tuner:not([hidden])'))
+    assert(await page.locator('.radio-band').isHidden(),'A dial where the radio is not offered')
+    assert(await page.locator('.radio-presets').isHidden(),'Stations where the radio is not offered')
+    await press('Escape')
+    await page.waitForFunction(()=>!document.querySelector('dialog[open]'))
+    assert.deepEqual(errors,[])
+    log('In the UK and EU the pill is the Soundtrack\'s, the score plays, M turns it off and on, and no station is asked for')
+  }finally{
+    await page.close()
+  }
+}
+
 let server
 try{
   if(local){
@@ -948,6 +1075,7 @@ try{
   if(keyboard)await manhattan()
   if(phone)await manhattan(true)
   if(keyboard)await visit(false)
+  if(keyboard&&!edge)await europe()
   if(phone)await visit(true)
 }finally{
   server?.close()

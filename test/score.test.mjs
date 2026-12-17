@@ -88,6 +88,7 @@ test('the drums join the score where the audio clock has it',async()=>{
   try{
     const {createSound}=await import('../src/sound.js')
     const sound=createSound()
+    sound.soundtrack(true)
     assert.equal(sound.start(),true)
     await settle()
     // The game's clock loses a little on every frame, as it does when frames are dropped.

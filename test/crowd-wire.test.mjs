@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {blank,writeState,readState,stateSize,encodeUp,readUp,encodeFrame,encodeWelcome,readDown,modeOf,moveOf,since,aloft,
-  modes,moves,BASE,LONGEST,RATE,UP_STATE,FRAME,WELCOME,GROUND,AIR,SWING,LAND,SWIM,WALLRUN,HOIST,LONG} from '../src/crowd/wire.js'
+  modes,moves,BASE,LONGEST,RATE,UP_STATE,FRAME,WELCOME,GROUND,AIR,SWING,LAND,SWIM,WALLRUN,HOIST,LONG,PAUSED,PAUSE,PAUSE_EVERY} from '../src/crowd/wire.js'
 import {createRoom,tidy,cities} from '../src/crowd/room.js'
 
 const state=more=>Object.assign(blank(),{time:1234,x:812.25,y:96.5,z:-2301.75,vx:12,vy:-30,vz:44,yaw:1.2,dye:3,outfit:4,person:2},more)
@@ -153,4 +153,96 @@ test('the room passes on only what it has read and checked', () => {
   const far=tidy(state({hand:1,ax:900,ay:900,az:0}),cities.sunset)
   assert.equal(far.hand,0)
   assert.ok(b)
+})
+
+test('a pause goes and comes back with the state, and how long it has lasted', () => {
+  const s=state({mode:SWING,hand:2,ax:4,ay:30,az:-2,tension:.4,move:WALLRUN,moveAge:.5,wall:1,paused:true,pausedFor:17})
+  const {out,n}=back(s)
+  // One byte past the line, as a move's age would be.
+  assert.equal(n,BASE+6+1)
+  assert.equal(out.paused,true)
+  assert.equal(out.pausedFor,17)
+  // Where and as they were, line and all; the move itself is not said.
+  for(const k of ['time','x','y','z','mode','hand','ax','ay','az'])assert.equal(out[k],s[k],k)
+  near(out.vx,12,1.5);near(out.tension,.4,1/30)
+  assert.equal(out.move,0);assert.equal(out.moveAge,0);assert.equal(out.wall,0)
+  // Longer than a byte holds is said as the most it does.
+  assert.equal(back(state({paused:true,pausedFor:900})).out.pausedFor,255)
+  // Not paused, nothing changes and nothing is added.
+  const plain=back(state({mode:GROUND,move:moves.indexOf('skid'),moveAge:.2}))
+  assert.equal(plain.n,BASE+1)
+  assert.equal(plain.out.paused,false);assert.equal(plain.out.pausedFor,0)
+  assert.ok(PAUSED>=moves.length&&PAUSED<16)
+  assert.ok(PAUSE===60000&&PAUSE_EVERY<=PAUSE)
+})
+
+test('a page or a room that knows no pause reads one as no move, and its own states as ever', () => {
+  // A state written before pauses were known, without the fields at all.
+  const old=state({mode:AIR,move:moves.indexOf('zip'),moveAge:.3})
+  delete old.paused;delete old.pausedFor
+  const view=new DataView(new ArrayBuffer(LONGEST))
+  const n=writeState(view,0,old),out=blank()
+  assert.equal(readState(view,0,out),n)
+  assert.equal(out.paused,false);assert.equal(moves[out.move],'zip')
+  // A pause, read as one that knows only the moves: one past the list, so
+  // none, with one byte after it to skip, as for any move.
+  writeState(view,0,state({mode:SWING,hand:1,ax:1,ay:20,az:0,paused:true,pausedFor:3}))
+  const act=view.getUint8(17)&15
+  assert.equal(act,PAUSED)
+  assert.ok(act>=moves.length)
+  assert.equal(stateSize(view,0),BASE+6+1)
+  // A room that knows no pause writes it on as a state with no move, and
+  // keeps the rest: the line is still held.
+  const read=blank()
+  readState(view,0,read)
+  read.paused=false
+  const again=new DataView(new ArrayBuffer(LONGEST))
+  const m=writeState(again,0,read),heard=blank()
+  assert.equal(m,BASE+6)
+  readState(again,0,heard)
+  assert.equal(heard.paused,false);assert.equal(heard.move,0);assert.equal(heard.hand,1);assert.equal(heard.ay,20)
+  // An update and a frame with a pause in them are read whole.
+  const up=new Uint8Array(encodeUp(state({paused:true,pausedFor:2})))
+  const bytes=readUp(up),o=blank()
+  assert.equal(bytes.length,up.length-1)
+  readState(new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),0,o)
+  assert.equal(o.pausedFor,2)
+})
+
+test('the room passes on a pause as each of its few updates comes, and not after', () => {
+  const room=createRoom({city:'sunset'})
+  const heard=[]
+  const a=room.join({send(){}},0)
+  room.join({send:m=>heard.push(m)},0)
+  const states=()=>{
+    const got=[]
+    for(const m of heard)readDown(m instanceof ArrayBuffer?m:m.buffer.slice(m.byteOffset,m.byteOffset+m.byteLength),{onState:(id,o)=>got.push({id,...o})})
+    heard.length=0
+    return got
+  }
+  const where=cities.sunset
+  const s=state({x:where.x[0]+10,z:where.z[0]+10,mode:SWING,hand:1,ax:2,ay:30,az:1})
+  assert.ok(room.receive(a,encodeUp(s),0))
+  room.step(50)
+  assert.equal(states().length,1)
+  // Paused: passed on once for each time it is said...
+  assert.ok(room.receive(a,encodeUp({...s,time:1300,paused:true,pausedFor:0}),1000))
+  room.step(1050)
+  let got=states()
+  assert.equal(got.length,1)
+  assert.equal(got[0].paused,true);assert.equal(got[0].hand,1);assert.equal(got[0].time,1300)
+  // ...and not in between, nor once they have stopped saying it.
+  for(let t=1100;t<2000;t+=50)room.step(t)
+  assert.equal(states().length,0)
+  assert.ok(room.receive(a,encodeUp({...s,time:1300,paused:true,pausedFor:1}),2000))
+  room.step(2050)
+  got=states()
+  assert.equal(got.length,1);assert.equal(got[0].pausedFor,1)
+  for(let t=2100;t<9000;t+=50)room.step(t)
+  assert.equal(states().length,0)
+  // Playing again, they are passed on as anyone is.
+  assert.ok(room.receive(a,encodeUp({...s,time:9000}),9000))
+  room.step(9050)
+  got=states()
+  assert.equal(got.length,1);assert.equal(got[0].paused,false)
 })

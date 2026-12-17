@@ -199,5 +199,5 @@ export function play(ctx,asset,first){
   // drawn as the game's own character. The same one when they do play.
   const castOf=(id,model,look)=>build(id,model||asset,look)
   return {lens,get actor(){return actor},get playing(){return playing},swap,cast:castOf,castLater:later,uncast,motor,step,render,reset,summit,state,listen,race:own,web:fiber.dye,
-    course,get t(){return t},get challengeOn(){return own.active},get finished(){return own.finished}}
+    course,get routes(){return routes},get t(){return t},get challengeOn(){return own.active},get finished(){return own.finished}}
 }

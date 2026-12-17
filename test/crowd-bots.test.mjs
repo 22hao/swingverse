@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {enrich,createBots,E} from '../tools/crowd/bots.mjs'
 import {createRoom} from '../src/crowd/room.js'
-import {blank,readState,GROUND,AIR,SWING,LAND,JUMP} from '../src/crowd/wire.js'
+import {blank,readState,GROUND,AIR,SWING,LAND,JUMP,PAUSE,PAUSE_EVERY} from '../src/crowd/wire.js'
 
 // A flight as recorded: ten rows a second of place, velocity, heading, the
 // recorded mode (0 ground, 1 air, 2 swing, 6 jump, 7 land) and the line.
@@ -91,4 +91,52 @@ test('a stand-in is heard like anyone else', () => {
     }
   }
   for(const mode of [GROUND,AIR,SWING,LAND])assert.ok(seen.has(mode),'mode '+mode)
+})
+
+test('a stand-in that pauses is held, says so about once a second for no longer than a page, then carries on', () => {
+  const {track}=flight()
+  const room=createRoom()
+  let seed=7
+  const random=()=>(seed=seed*16807%2147483647)/2147483647
+  const bots=createBots([track],room,{random,pausing:1})
+  room.bots=bots
+  bots.set(2)
+  const out=blank(),runs=new Map()
+  let paused=0,resumed=0
+  for(let now=0;now<400000;now+=100){
+    bots.step(now)
+    for(const b of bots.members){
+      const view=new DataView(b.state.buffer,b.state.byteOffset,b.state.byteLength)
+      assert.equal(readState(view,0,out),b.state.length)
+      const run=runs.get(b)
+      if(out.paused){
+        if(!run){runs.set(b,{time:out.time,x:out.x,y:out.y,z:out.z,from:now,said:[]});paused++}
+        const r=runs.get(b)
+        // Held: the same time and place for all of it.
+        assert.equal(out.time,r.time);assert.equal(out.x,r.x);assert.equal(out.y,r.y);assert.equal(out.z,r.z)
+        assert.ok(out.pausedFor<PAUSE/1000)
+        if(b.fresh)r.said.push(now)
+      }else if(run){
+        // Between ten seconds and seventy, said again about once a second
+        // while a page would, and not after.
+        const long=now-run.from
+        assert.ok(long>=10000-200&&long<=70000+200,'paused for '+long)
+        for(let i=1;i<run.said.length;i++)assert.ok(run.said[i]-run.said[i-1]>=PAUSE_EVERY&&run.said[i]-run.said[i-1]<=PAUSE_EVERY+200)
+        assert.ok(run.said.at(-1)-run.from<PAUSE)
+        assert.equal(run.said.length,Math.min(60,Math.ceil(long/1000)))
+        runs.delete(b);resumed++
+      }
+    }
+  }
+  assert.ok(paused>=2&&resumed>=2)
+  // None pause unless asked.
+  const plain=createBots([track],createRoom(),{random})
+  plain.set(3)
+  for(let now=0;now<300000;now+=500){
+    plain.step(now)
+    for(const b of plain.members){
+      readState(new DataView(b.state.buffer,b.state.byteOffset,b.state.byteLength),0,out)
+      assert.equal(out.paused,false)
+    }
+  }
 })

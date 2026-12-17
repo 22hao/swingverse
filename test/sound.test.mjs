@@ -1,6 +1,6 @@
-// One Sound switch: the effects and the music on and off together, kept in
+// One Sound switch: the effects and the radio on and off together, kept in
 // one setting, and a browser that muted either of the two old switches
-// starts muted. The Music button turns the score alone off and on.
+// starts muted. The radio's switch (M) turns the radio alone off and on.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -46,14 +46,14 @@ test('a browser that muted the sound or the music starts muted',async()=>{
   }
 })
 
-test('the Music button turns off the score alone, and the browser keeps it',async()=>{
+test('M and the radio switch turn off the radio alone, and the browser keeps it',async()=>{
   const {sound:s, store, restore} = await sound()
   try {
     assert.equal(s.music,true)
     s.toggleMusic()
     assert.deepEqual([s.on,s.music],[true,false])
     assert.deepEqual([...store.map],[['swing-tune','off']])
-    // The Sound switch leaves the score off.
+    // The Sound switch leaves the radio off.
     s.toggle()
     s.toggle()
     assert.deepEqual([s.on,s.music],[true,false])
@@ -63,7 +63,7 @@ test('the Music button turns off the score alone, and the browser keeps it',asyn
   } finally { restore() }
 })
 
-test('a browser starts with the music as it was left, and asking for music turns the sound on',async()=>{
+test('a browser starts with the radio as it was left, and asking for it turns the sound on',async()=>{
   const {sound:s, store, restore} = await sound({'swing-tune':'off'})
   try {
     assert.deepEqual([s.on,s.music],[true,false])

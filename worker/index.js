@@ -133,6 +133,16 @@ export async function tend(env,now=Date.now()){
   return counts
 }
 
+// The country the page is opened from, for the radio (src/radio/stations.js),
+// which stays off where it needs rights the game does not have. It goes out
+// in the page's own Server-Timing header, which the page reads with no
+// request of its own. Cloudflare's guess, or where there is none, as when
+// the page is served on this computer, ?country=GB to try another.
+export function country(request,url){
+  const code=String((request.cf?request.cf.country:url.searchParams.get('country'))??'').toUpperCase()
+  return /^[A-Z0-9]{2}$/.test(code)?code:null
+}
+
 export default {
   async fetch(request,env,ctx){
     const url=new URL(request.url),path=url.pathname
@@ -147,6 +157,8 @@ export default {
     response.headers.set('Referrer-Policy','strict-origin-when-cross-origin')
     if(path==='/'||path==='/index.html'){
       response.headers.set('Content-Security-Policy','frame-ancestors '+embedders)
+      const place=country(request,url)
+      if(place)response.headers.append('Server-Timing','country;desc='+place)
     }else{
       response.headers.set('Content-Security-Policy',"frame-ancestors 'none'")
       response.headers.set('X-Frame-Options','DENY')

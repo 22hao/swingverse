@@ -12,7 +12,7 @@ import {prepare} from '../game/motion/geometry.js'
 import {fit} from '../render/shadows.js'
 import {aerial} from '../render/aerial.js'
 import {perf} from '../perf.js'
-import {TILE} from './format.js'
+import {TILE,decodeBase} from './format.js'
 import {STREET,WATER} from './build.js'
 import {landMask} from './land.js'
 import {Layer,lid,paint} from './build.js'
@@ -1412,6 +1412,12 @@ export async function island(ctx,progress) {
   const [bx0,bz0,bx1,bz1] = index.bounds
   ctx.edges = [['x',bx0-500,1],['x',bx1+500,-1],['z',bz0-700,1],['z',bz1+700,-1]]
   ctx.towers = towers
+  // The land's outline and the parks for the big map, read from the land
+  // file when the map first opens (routes/atlas.js).
+  ctx.basemap = () => fetch(path(index.files.base)).then(r => {
+    if (!r.ok) throw new Error(r.status+' '+index.files.base)
+    return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  }).then(decodeBase)
   // Its canyons stand about twice as tall as the city's and its falls are
   // longer and slower (no dive held): the shade looks further down a fall,
   // takes towers lower over the body, counts a slower drop as a long one,

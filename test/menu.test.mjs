@@ -1,5 +1,5 @@
-// The pause menu's card: Restart and the Leaderboard side by side, with a
-// place for a panel the game may offer, the settings from one list as
+// The pause menu's card: Restart, the Leaderboard, a place for the panel
+// the game offers and the Course Builder side by side, the settings from one list as
 // round switches, and no list of controls.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -15,7 +15,7 @@ const order = text => [...text.matchAll(/<button\b([^>]*)>/g)].map(([,attrs])=>
 const between = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)))
 
 test('the card reads: Resume, the actions, the settings, then Get Updates',()=>{
-  assert.deepEqual(order(html),['resume','reset','board','entry','named','maker','leaveCourse','ownCourse',...SETTINGS.map(s=>s.do)])
+  assert.deepEqual(order(html),['resume','reset','board','entry','maker','leaveCourse','ownCourse',...SETTINGS.map(s=>s.do)])
   const at = needle => html.indexOf(needle)
   assert(at('<header>') < at('class="actions"'))
   assert(at('class="actions"') < at('class="settings"'))
@@ -25,10 +25,14 @@ test('the card reads: Resume, the actions, the settings, then Get Updates',()=>{
   const actions = between(html,'class="actions"','class="settings"')
   assert.match(actions,/data-do="reset"[^>]*aria-keyshortcuts="R"[\s\S]*<span>Restart<\/span><kbd>R<\/kbd>/)
   assert.match(actions,/data-do="board"[^>]*aria-keyshortcuts="Tab"[\s\S]*<span>Leaderboard<\/span><kbd>Tab<\/kbd>/)
-  // Make a course stands under them, alone until a linked course gives a way out.
+  // The Course Builder stands with them, last, its mark a few bricks.
+  const first = between(html,'class="actions"','class="actions make"')
+  assert.match(first,/<button class="entry"[\s\S]*data-do="maker" type="button">\s*<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m1\.8 13\.9[^"]*"\/><\/svg><span>Course Builder<\/span>\s*<\/button>\s*<\/div>/)
+  // Under them, a row hidden until a linked course gives a way out.
   const make = between(html,'class="actions make"','class="settings"')
-  assert.match(make,/data-do="maker"[\s\S]*<span>Make a course<\/span>/)
+  assert(!make.includes('data-do="maker"'))
   assert.match(make,/<button data-do="leaveCourse" type="button" hidden>/)
+  assert.match(css,/^\.ink-controls \.actions\.make:not\(:has\(>:not\(\[hidden\]\)\)\) \{display:none\}$/m)
   // On a course they published, its author finds its page here.
   assert.match(make,/<button data-do="ownCourse" type="button" hidden>[\s\S]*<span>Your course<\/span>/)
   // Without SIGNUP=on there is no room for the form.
@@ -110,12 +114,11 @@ test('each setting shows only to the players it is for, where the device can do 
 })
 
 test('a panel the game offers has one place, hidden until offered',()=>{
-  // The third action: its name and swatch come from the game (overlay.js offer).
+  // The third action: its name and swatch come from the game (overlay.js
+  // offer). The name is in that panel, with no button of its own.
   const actions = between(html,'class="actions"','class="settings"')
   assert.match(actions,/<button class="entry" type="button" hidden><i class="swatch"><\/i><span><\/span><\/button>/)
-  // The fourth, after it: the same, with a drawn mark.
-  assert.match(actions,/<button class="named" type="button" hidden><svg[^>]*>.*?<\/svg><span><\/span><\/button>/)
-  assert(actions.indexOf('class="entry"') < actions.indexOf('class="named"'))
+  assert(!html.includes('class="named"'))
 })
 
 test('four actions sit in two rows of two, and in one row on a short wide screen',()=>{
@@ -144,32 +147,49 @@ test('the menu lists no controls: they are on the strip at the start',()=>{
   assert.doesNotMatch(css,/\.ink-controls \.(guide|extra|more)\b/)
 })
 
-test('the credit ends the card: four buttons, two to a row, each a mark and its words',()=>{
+test('the credit ends the card: four quiet links, two to a row, each a mark and a short name',()=>{
   const line = html.slice(html.indexOf('class="credit"'))
   const links = [...line.matchAll(/<a ([^>]*)>(.*?)<\/a>/g)].map(([,attrs,inner])=>
     [attrs.match(/href="([^"]+)"/)[1],inner.replace(/<[^>]+>/g,''),attrs,inner])
   // Read in rows: Contribute and Discord, then RenderBoy and the author.
   assert.deepEqual(links.map(([href,text])=>[href,text]),
     [['https://github.com/earthtojake/swingverse','Contribute'],['https://discord.gg/WaTgK5aXce','Discord'],
-      ['https://renderboy.dev/?ref=swingverse','Made with RenderBoy'],['https://x.com/earthtojake','Made by @earthtojake']])
+      ['https://renderboy.dev/?ref=swingverse','RenderBoy'],['https://x.com/earthtojake','earthtojake']])
+  // The last two read out in full.
+  assert.deepEqual(links.map(([,,attrs])=>attrs.match(/aria-label="([^"]+)"/)?.[1]),
+    [undefined,undefined,'Made with RenderBoy','Made by @earthtojake'])
   // Each opens apart from the game, without a hold on it, and a gamepad
   // reaches each. The words name it; its mark is hidden from a screen reader.
   for (const [,,attrs,inner] of links) {
     assert.match(attrs,/target="_blank" rel="noopener"/)
     assert.match(attrs,/\bdata-pad\b/)
-    assert.doesNotMatch(attrs,/aria-label/)
     assert.match(inner,/^<svg class="[^"]+" aria-hidden="true"|^<svg aria-hidden="true"/)
     assert.match(inner,/<span>.+<\/span>$/)
   }
   // Only the corner's Discord link is the .discord one.
   assert(!line.includes('class="discord"'))
-  // A grid of buttons as the card's own, two to a row, and on a phone on
-  // its side one row of four, so the card keeps to the screen.
+  // Two to a row, and on a phone on its side one row of four, so the card
+  // keeps to the screen. Quieter than the card's buttons: a soft ink, no
+  // fill and no box, but large enough to read and a thumb's height on a
+  // touch screen.
   const grid = css.match(/\.ink-controls \.credit \{[^}]*\}/)[0]
   assert.match(grid,/display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
-  assert.match(css,/\.ink-controls \.credit a \{[^}]*background:#fff8e6;[^}]*border:2px solid/)
+  const each = css.match(/\.ink-controls \.credit a \{[^}]*\}/)[0]
+  assert.match(each,/color:#55303d;/)
+  assert.match(each,/font-weight:700;/)
+  assert.match(grid,/font-size:14px;/)
+  assert.match(grid,/border-top:1\.5px solid #73444b33;/)
+  assert.match(each,/background:none;/)
+  assert.match(each,/border:0;/)
+  assert.match(css,/^\.ink-controls\.touch \.credit a \{height:44px\}$/m)
   const side = css.slice(css.indexOf('@media (max-height:575px) and (min-width:540px) {'))
   assert.match(side.slice(0,side.indexOf('\n}\n')),/\.ink-controls \.credit \{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/)
+})
+
+test('Course Builder reads in full: a long name takes two lines, and the desktop card two by two has room for one',()=>{
+  assert.match(css,/^\.ink-controls \.actions span \{overflow:hidden;text-overflow:ellipsis;white-space:normal;text-wrap:balance\}$/m)
+  const desk = css.slice(css.indexOf('@media (min-width:540px) and (min-height:576px) {'))
+  assert.match(desk.slice(0,desk.indexOf('\n}\n')),/\.ink-controls\.keys \.actions\[data-n="4"\] button \{padding-inline:8px\}/)
 })
 
 test('the leaderboard keeps the pause card\'s place; only a run\'s results stand in the middle',()=>{

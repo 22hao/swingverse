@@ -821,28 +821,20 @@ async function touch(){
   }})
   const {page,run,shot,card,hud,inView,through,peek,frames,marks,apart}=game
   await page.locator('.ink-controls.touch').waitFor()
-  // Pause and Music are the buttons in the corner, with the Discord link
-  // before them. Restart is in Pause's menu.
+  // Pause is the button in the corner, with the Discord link before it, and
+  // no music button: the radio's pill under the map is its control.
+  // Restart is in Pause's menu.
   const pause=await inView(page.locator('.corner .pause'),'Pause')
   assert(pause.width>=40&&pause.height>=44,'Pause should be a full tap target')
-  const music=await inView(page.locator('.corner .music'),'Music')
-  assert(music.width>=40&&music.height>=44,'Music should be a full tap target')
-  assert(apart(music,pause)&&music.x+music.width<=pause.x&&Math.abs(music.y-pause.y)<1,'Music should be beside Pause')
+  assert.equal(await page.locator('.corner .music,[data-do="toggleMusic"]').count(),0,'A music button is left in the HUD')
   const discord=await inView(page.locator('.corner .discord'),'Discord')
   assert(discord.width>=40&&discord.height>=44,'Discord should be a full tap target')
-  assert(apart(discord,music)&&discord.x+discord.width<=music.x&&Math.abs(discord.y-music.y)<1,'Discord should be beside Music')
+  assert(apart(discord,pause)&&discord.x+discord.width<=pause.x&&Math.abs(discord.y-pause.y)<1,'Discord should be beside Pause')
   assert.equal(await page.locator('.corner .discord').getAttribute('href'),'https://discord.gg/WaTgK5aXce')
   assert.equal(await page.locator('.corner .discord').getAttribute('target'),'_blank')
   assert.equal(await page.locator('.corner .discord').getAttribute('rel'),'noopener')
-  assert.equal(await page.locator('.corner button').count(),2,'Pause and Music should be the only buttons over the play')
+  assert.equal(await page.locator('.corner button').count(),1,'Pause should be the only button over the play')
   assert.equal(await page.locator('.play>button').count(),0)
-  // A tap turns the score off, and the next visit finds it so; another, on.
-  for(const [on,kept] of [['false','off'],['true',null]]){
-    await page.locator('.corner .music').tap()
-    await page.waitForFunction(on=>document.querySelector('.corner .music').getAttribute('aria-pressed')===on,on)
-    assert.equal(await page.evaluate(()=>localStorage.getItem('swing-tune')),kept)
-    assert.equal(await page.evaluate(()=>localStorage.getItem('swing-sound')),null)
-  }
   const restart=async()=>{
     await page.locator('.corner .pause').tap()
     await page.locator('dialog .actions [data-do="reset"]').tap()
@@ -1097,7 +1089,8 @@ async function gamepad(){
   await press(B)
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   assert.equal((await game.peek()).race,'idle')
-  // The pause menu's Character entry opens its panel on the person playing.
+  // The pause menu's Character entry opens its panel, the name first, on
+  // the person playing.
   // The D-pad moves across the people, down through the outfits and to the
   // rope colors, A applies at once, a locked outfit stays as it was, and B
   // goes back to the menu, then closes it.
@@ -1159,8 +1152,16 @@ async function gamepad(){
   assert.equal(await page.locator('[data-web="mint"]').getAttribute('aria-pressed'),'true')
   assert.equal(await page.locator('.outfit-say').textContent(),'Rope color: Mint')
   assert.equal((await stored()).rope,'mint')
+  // Up from the people is the name's Save, left of it the name's field,
+  // where A goes back to Save, and up from Save is Back.
   for(let i=0;i<4;i++)await press(UP)
-  assert.equal(await focused(),'back','Up from the people should reach Back')
+  assert.equal(await focused(),'keep','Up from the people should reach the name\'s Save')
+  await press(LEFT)
+  assert.equal(await page.evaluate(()=>document.activeElement?.name),'name','Left of Save should be the name\'s field')
+  await press(A)
+  assert.equal(await focused(),'keep')
+  await press(UP)
+  assert.equal(await focused(),'back','Up from Save should reach Back')
   await press(B)
   await page.waitForFunction(()=>document.querySelector('article.panel').hidden&&document.querySelector('dialog').open)
   assert.equal(await label(),'Character','B should return to the entry that opened the panel')
@@ -1252,9 +1253,10 @@ const pill={
   },
   hud:['.ink-route .watch .face','.ink-route .note','.ink-route .split','.ink-route .map','.ink-route .hint','.ink-route .tip .range',
     '.ink-today','.ink-controls .cue','.ink-controls output','#open-full'],
-  thumbs:['.ink-controls .corner .pause','.ink-controls .corner .music','.ink-controls .corner .discord','.ink-controls [data-hold]','.ink-controls .stick'],
+  thumbs:['.ink-controls .corner .pause','.ink-controls .corner .discord','.ink-controls [data-hold]','.ink-controls .stick',
+    '.ink-radio .radio-now'],
   // The top row, which the first-visit line and the strip under it keep below.
-  top:['.ink-route .map','.ink-controls .corner .pause','.ink-controls .corner .music','.ink-controls .corner .discord','.ink-live .chip','.ink-city .toggle .chip','#open-full'],
+  top:['.ink-route .map','.ink-controls .corner .pause','.ink-controls .corner .discord','.ink-live .chip','.ink-city .toggle .chip','#open-full'],
   intro:['.ink-route .hint','.ink-controls .play .cue']
 }
 // Notes when the pill first shows, when it folds, when the first-visit line
@@ -1319,19 +1321,19 @@ async function liveDesktop(){
   await page.setViewportSize({width:340,height:600})
   await game.frames(3)
   await inView(chip,'340x600 count')
-  await pill.apart(game,'340x600 run',['.ink-live .chip','.ink-city .toggle .chip','.corner .music','.corner .pause'],pill.hud)
+  await pill.apart(game,'340x600 run',['.ink-live .chip','.ink-city .toggle .chip','.corner .pause'],pill.hud)
   await shot('live-desktop-narrow')
   await page.setViewportSize({width:960,height:540})
-  // One row: the count, the city, Music, Pause. In full or folded, and
+  // One row: the count, the city, Pause. In full or folded, and
   // with a longer name, nothing in it meets.
   await page.setViewportSize({width:1280,height:720})
-  const chips=['.ink-live .chip','.ink-city .toggle .chip','.corner .music','.corner .pause']
+  const chips=['.ink-live .chip','.ink-city .toggle .chip','.corner .pause']
   for(const name of [null,'A Course Of Twenty Four!']){
     if(name)await page.evaluate(name=>document.querySelector('.ink-city .toggle .name').textContent=name,name)
     await game.frames(3)
     const row=await Promise.all(chips.map(s=>page.locator(s).boundingBox()))
     for(const [i,b] of row.entries()){
-      // One row of pills, all of one height, Music and Pause round.
+      // One row of pills, all of one height, Pause round.
       assert(Math.abs(b.y-row[1].y)<1.5&&Math.abs(b.height-row[1].height)<1.5,`${chips[i]} is not in the row: ${JSON.stringify(row)}`)
       if(i>1)assert(Math.abs(b.width-b.height)<.5,chips[i]+' is not round')
       if(i)assert(b.x>row[i-1].x+row[i-1].width&&b.x-row[i-1].x-row[i-1].width<16,`The row is out of order: ${JSON.stringify(row)}`)
@@ -1413,15 +1415,15 @@ async function liveTouch(){
   assert(!hintGone,'The first-visit line went before the fold')
   await page.waitForFunction(()=>document.querySelector('.ink-live .word').getBoundingClientRect().width===0)
   await shot('live-touch-folded')
-  // One row at the top: the count, the course list, then Discord, Music and
+  // One row at the top: the count, the course list, then Discord and
   // Pause, each a full target for a thumb, Pause at the right edge, all
   // clear of the reach a thumb on the action buttons is read with. In a
   // frame, where the link to the full game holds the corner, the count goes
   // under the pause button, or beside it on the left in a short frame (a
   // phone on its side, or the X card's own size).
   const city=page.locator('.ink-city .toggle .chip')
-  const corner=['.ink-controls .corner .discord','.ink-controls .corner .music','.ink-controls .corner .pause']
-  // The count, the city, Discord, Music, Pause in one row. On a narrow
+  const corner=['.ink-controls .corner .discord','.ink-controls .corner .pause']
+  // The count, the city, Discord, Pause in one row. On a narrow
   // screen the city goes under the row at its right edge, and on a narrower
   // phone on its side the title card takes the count's place while it shows.
   const row=async (what,w,h)=>{
@@ -1516,8 +1518,8 @@ async function liveTouch(){
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await pill.settled(page,true)
   // During a run the pill is folded, clear of the clock and everything else.
-  // The clock is under the row at the right, but on a phone on its side,
-  // where it stays by the map and a narrower one's pill gives way to it.
+  // The clock is under the row at the right, on a phone on its side too,
+  // where it stops short of Jump.
   await leave()
   await rest(.3)
   await page.locator('.ink-route .watch').waitFor()
@@ -1529,21 +1531,27 @@ async function liveTouch(){
       const what=`${w}x${h}${framed?' framed':''} run`
       assert(await node.evaluate(e=>e.classList.contains('folded')),what+': in full during a run')
       const side=h<=480&&w>=1.5*h
-      // The X card's own size, or a narrower phone on its side: the race
-      // clock and its notes reach the pill's place, and it gives way to them.
-      if(framed?w<=384||h<=300:side&&w<=799){
+      // The X card's own size: the race clock and its notes reach the
+      // pill's place, and it gives way to them.
+      if(framed&&(w<=384||h<=300)){
         await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ink-live')).visibility==='hidden')
-        if(framed)await shot('live-touch-xcard-run')
-        else await shot('live-touch-short-run')
+        await shot('live-touch-xcard-run')
         continue
       }
       assert(await node.evaluate(e=>getComputedStyle(e).visibility==='visible'),what+': hidden during a run')
       if(framed)await under(what,h<=575&&w>=420,w,h)
       else await row(what,w,h)
       await pill.apart(game,what,['.ink-live .chip','.ink-live'],[...pill.hud,...pill.thumbs])
-      if(!framed&&!side){
+      if(!framed){
         const face=await page.locator('.ink-route .watch .face').boundingBox(),p=await pause.boundingBox()
-        assert(face.y>=p.y+p.height-.5&&Math.abs(face.x+face.width-(w-14))<=1.5,`${what}: the clock is not under the row at the right ${JSON.stringify([face,p])}`)
+        assert(face.y>=p.y+p.height-.5,`${what}: the clock is not under the row ${JSON.stringify([face,p])}`)
+        if(!side)assert(Math.abs(face.x+face.width-(w-14))<=1.5,`${what}: the clock is not at the right ${JSON.stringify([face,p])}`)
+        // On its side, it keeps right of the map and left of Jump.
+        else{
+          const map=await page.locator('.ink-route .map').boundingBox(),jump=await page.locator('[data-hold="jump"]').boundingBox()
+          assert(face.x>map.x+map.width&&face.x+face.width<jump.x,`${what}: the clock is not between the map and Jump ${JSON.stringify([face,map,jump])}`)
+          if(w===740)await shot('live-touch-side-run')
+        }
         if(w<=599){
           const t=await city.boundingBox()
           assert(face.y>=t.y+t.height-.5,`${what}: the clock is not under the city ${JSON.stringify([face,t])}`)
@@ -1563,7 +1571,7 @@ async function liveTouch(){
     }
   }
   await game.done()
-  log('Live count on a touch screen: one row with the course list, Discord, Music and Pause, folds after four seconds, clear of the HUD upright, on its side and framed')
+  log('Live count on a touch screen: one row with the course list, Discord and Pause, folds after four seconds, clear of the HUD upright, on its side and framed')
 }
 
 // A course of four orbs in a line off the summit, as the maker keeps one.

@@ -17,7 +17,7 @@ import { wallRun } from './motion/wallrun.js'
 // leaderboard row records the version it was set on; boards carry over.
 export const PHYSICS_VERSION = '2.6'
 
-const G = 23.5
+export const G = 23.5
 const { clamp } = MathUtils
 const home = new Vector3(-1.5,0,13.5)
 const flat = v => Math.hypot(v.x,v.z)

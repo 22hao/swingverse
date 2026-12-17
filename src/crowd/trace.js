@@ -10,10 +10,21 @@
 // on; and where the instant is one at which the velocity jumps (a landing,
 // a jump), the path is drawn to it and away from it rather than smoothly
 // through it.
-import {GROUND,LAND,SWIM,WALL,VAULT,SWING,LONG} from './wire.js'
+//
+// A player who has paused (wire.js) is held where and as they stopped:
+// nothing carries on past that update, not even the time at what they
+// were doing.
+//
+// Past the newest state, when the next is late, a player in the air falls
+// as the game's gravity has them fall, until the ground they were to meet;
+// one swinging goes on as they were going, as before; one standing on
+// something, or in the air on a line not yet swung from, goes on only a
+// moment, then holds, rather than walk on over an edge that is not known.
+import {GROUND,LAND,SWIM,WALL,VAULT,SWING,AIR,JUMP,LONG} from './wire.js'
+import {G} from '../game/motor.js'
 
 // Samples kept, and the fields of one.
-export const K=4, F=26
+export const K=10, F=26
 const T=0,X=1,VX=4,YAW=7,MODE=8,HAND=9,DYE=10,AX=11,AGE=14,FALL=15,IMPACT=16,ROOM=17,MOVE=18,MOVEAGE=19,
   TENSION=20,QUALITY=21,FLAGS=22,WALLS=23,LINE=24
 
@@ -24,6 +35,8 @@ const planted=mode=>mode===GROUND||mode===LAND||mode===SWIM||mode===WALL||mode==
 // Whether the later of two ages, h seconds apart, is of something begun
 // since the earlier.
 const restarted=(a,b,h)=>b<h+.05&&b+.08<a+h
+// Seconds carried on past the newest state: in the air, and otherwise.
+export const FLY=1.2, STEP=.3
 
 export function trace(){
   return {ring:new Float64Array(K*F),n:0,head:K-1,lines:0}
@@ -44,8 +57,13 @@ export function push(tr,t,s){
   R[o+YAW]=s.yaw;R[o+MODE]=s.mode;R[o+HAND]=s.hand;R[o+DYE]=s.dye
   R[o+AGE]=s.age;R[o+FALL]=s.touchdown;R[o+IMPACT]=s.impact;R[o+ROOM]=s.clearance
   R[o+MOVE]=s.move;R[o+MOVEAGE]=s.moveAge;R[o+TENSION]=s.tension;R[o+QUALITY]=s.quality
-  R[o+FLAGS]=(s.dive?1:0)|(s.windup?2:0)|(s.wet?4:0)
+  R[o+FLAGS]=(s.dive?1:0)|(s.windup?2:0)|(s.wet?4:0)|(s.paused?8:0)
   R[o+WALLS]=s.wall
+  // A pause does not say what move it came in: the one going on before,
+  // if they were still at the same thing.
+  if(s.paused&&had&&R[p+MODE]===s.mode){
+    R[o+MOVE]=R[p+MOVE];R[o+MOVEAGE]=R[p+MOVE]?R[p+MOVEAGE]+(t-R[p+T])/1000:0;R[o+WALLS]=R[p+WALLS]
+  }
   // A line is one line for as long as the same hand holds it and nothing
   // says it was cast again; its anchor is where it was first heard to be.
   let line=0,ax=0,ay=0,az=0
@@ -83,7 +101,8 @@ function moving(R,c,past,o){
 // The player at local time r, into o: x,y,z, vx,vy,vz, yaw; mode and age;
 // hand, serial (the line's number, 0 for none), ax,ay,az (its anchor) and
 // dye; touchdown, impact, clearance, tension, quality; move, moveAge and
-// wall; dive, windup and wet. Returns false with nothing heard.
+// wall; dive, windup and wet; and paused, while held where they paused.
+// Returns false with nothing heard.
 export function read(tr,r,o){
   const R=tr.ring,n=tr.n
   if(!n)return false
@@ -91,16 +110,22 @@ export function read(tr,r,o){
   while(i<n-1&&R[at(tr,i+1)+T]<=r)i++
   const a=at(tr,i)
   if(i===n-1||R[a+T]>r){
-    // Before the first or past the newest: carry on along the velocity a
-    // little way, then hold.
-    const dt=clamp((r-R[a+T])/1000,-.2,1.2)
-    o.x=R[a+X]+R[a+VX]*dt;o.y=R[a+X+1]+R[a+VX+1]*dt;o.z=R[a+X+2]+R[a+VX+2]*dt
-    o.vx=R[a+VX];o.vy=R[a+VX+1];o.vz=R[a+VX+2]
+    // Before the first or past the newest: carry on a little way, then
+    // hold (above); paused, hold at once.
+    const paused=!!(R[a+FLAGS]&8),mode=R[a+MODE]
+    const air=(mode===AIR||mode===JUMP)&&!R[a+LINE],swing=mode===SWING&&R[a+LINE]>0
+    const dt=paused?0:clamp((r-R[a+T])/1000,-.2,air?Math.min(FLY,Math.max(0,R[a+FALL])):swing?FLY:STEP)
+    // Falling only forwards, and only while it lasts.
+    const fall=air&&dt>0?dt:0
+    o.x=R[a+X]+R[a+VX]*dt;o.y=R[a+X+1]+R[a+VX+1]*dt-G/2*fall*fall;o.z=R[a+X+2]+R[a+VX+2]*dt
+    o.vx=R[a+VX];o.vy=R[a+VX+1]-G*fall;o.vz=R[a+VX+2]
     o.yaw=R[a+YAW]
     state(R,a,dt,o);held(R,a,o);moving(R,a,dt,o)
     o.clearance=R[a+ROOM];o.tension=R[a+TENSION]
+    o.paused=paused
     return true
   }
+  o.paused=false
   const b=at(tr,i+1)
   const ta=R[a+T],tb=R[b+T],h=(tb-ta)/1000,u=(r-ta)/(tb-ta)
   const leap=(R[b+X]-R[a+X])**2+(R[b+X+1]-R[a+X+1])**2+(R[b+X+2]-R[a+X+2])**2

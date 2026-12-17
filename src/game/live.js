@@ -91,8 +91,8 @@ const style = `
   --right:env(safe-area-inset-right,0px);
   position:fixed;
   /* One row at the top right: this count, then the pills (below), whose
-     width citySwitch keeps in --pills, then Music and Pause, and on a touch
-     screen Discord before them. */
+     width citySwitch keeps in --pills, then Pause, and on a touch screen
+     Discord before it. */
   z-index:3;
   top:calc(var(--top) + 12px);
   right:calc(var(--right) + 20px + var(--pills,120px));
@@ -167,9 +167,9 @@ const style = `
 @media (max-width:699px) {
   body:not(:has(>#open-full)) .ink-live .word {display:none}
 }
-/* Discord, Music and Pause end the row as round pills (below). */
-body:not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 98px + var(--pills,120px))}
-body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 136px + var(--pills,120px))}
+/* Pause, and Discord on a touch screen, end the row as round pills (below). */
+body:not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 59px + var(--pills,120px))}
+body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 96px + var(--pills,120px))}
 /* A touch screen: a little smaller. The button is 44px tall for a thumb;
    the pill sits in it. */
 body:has(.ink-controls.touch) .ink-live {font-size:15px}
@@ -198,9 +198,9 @@ body:has(>#open-full) .ink-live .chip {padding:7px 11px 7px 10px}
   body:has(>#open-full):has(.ink-route .hint:not([hidden])) .ink-live {opacity:0;visibility:hidden}
 }
 /* A short frame (a phone on its side) has the jump button high on the right:
-   the pill goes beside Pause and Music, to their left. */
+   the pill goes beside Pause, to its left. */
 @media (max-height:575px) and (min-width:420px) {
-  body:has(>#open-full) .ink-live {top:calc(var(--top) + 51px);right:calc(var(--right) + 118px)}
+  body:has(>#open-full) .ink-live {top:calc(var(--top) + 51px);right:calc(var(--right) + 66px)}
 }
 @media (prefers-reduced-motion:reduce) {
   .ink-live,.ink-live.on,.ink-live .word,.ink-live .n b {transition:none}
@@ -316,12 +316,12 @@ body:has(>#open-full) .ink-live .chip {padding:7px 11px 7px 10px}
 .ink-city .courses .note {margin:6px 10px 8px;color:#e8dccb;font-size:14px}
 .ink-city .courses .act {justify-content:center;width:calc(100% - 10px);margin:2px 5px 6px;padding:0 12px;border-radius:9px;
   background:rgba(255,243,220,.12);font:italic 800 16px/1 'Barlow Condensed',sans-serif;letter-spacing:.02em;text-transform:uppercase}
-/* Music and Pause end the row, as pills of the same make and height,
-   round: on a desktop 33px each and 6px apart, in the corner. There Discord
-   sits bottom right instead, just right of "Made with RenderBoy" and of its
+/* Pause ends the row, a pill of the same make and height, round: on a
+   desktop 33px, 6px from the course list, in the corner. There Discord sits
+   bottom right instead, just right of "Made with RenderBoy" and of its
    height (screen.css). */
-body:not(:has(>#open-full)) .ink-city {right:calc(var(--right) + 92px)}
-body:not(:has(>#open-full)) .ink-city .toggle .name {max-width:min(240px,calc(100vw - 316px))}
+body:not(:has(>#open-full)) .ink-city {right:calc(var(--right) + 53px)}
+body:not(:has(>#open-full)) .ink-city .toggle .name {max-width:min(240px,calc(100vw - 277px))}
 body:not(:has(>#open-full)) .ink-controls:not(.touch) .corner {top:calc(var(--top) + 17.5px)}
 .ink-controls:not(.touch) .corner :is(button,a) {
   width:33px;
@@ -348,8 +348,8 @@ body:has(.ink-controls.touch) .ink-city .chip {padding:7px 10px 7px 11px}
 /* A touch screen: 30px pills, as tall as its chips, each in a 40x44 target
    for a thumb, at the same right edge. */
 body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-controls .corner {top:calc(var(--top) + 12px);right:calc(var(--right) + 9px);gap:0}
-body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-city {right:calc(var(--right) + 130px)}
-body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-city .toggle .name {max-width:min(240px,calc(100vw - 354px))}
+body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-city {right:calc(var(--right) + 90px)}
+body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-city .toggle .name {max-width:min(240px,calc(100vw - 314px))}
 body:not(:has(>#open-full)) .ink-controls.touch .corner :is(button,a) {width:40px;height:44px;opacity:1;color:#fff3dc;isolation:isolate}
 body:not(:has(>#open-full)) .ink-controls.touch .corner .rim {display:none}
 body:not(:has(>#open-full)) .ink-controls.touch .corner :is(button,a) svg:last-child {width:16px;height:16px}
@@ -367,21 +367,12 @@ body:not(:has(>#open-full)) .ink-controls.touch .corner .down::before {backgroun
    course list wraps under the row, at its right edge, where a name has its
    room. */
 @media (max-width:599px) and (min-height:481px),(max-width:599px) and (max-aspect-ratio:1499/1000) {
-  body:not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 92px)}
-  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 130px)}
+  body:not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 53px)}
+  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-live {right:calc(var(--right) + 90px)}
   body:not(:has(>#open-full)) .ink-city,
   body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-city {top:calc(var(--top) + 56px);right:calc(var(--right) + 14px)}
   body:not(:has(>#open-full)) .ink-city .toggle .name,
   body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-city .toggle .name {max-width:min(240px,calc(100vw - 170px))}
-}
-/* A phone on its side keeps the race clock by the map, top left, for the
-   action buttons down its right edge: during a run a long name stops short
-   of it, and in a narrower one the count gives way to it. */
-@media (max-height:480px) and (min-aspect-ratio:3/2) {
-  body:has(.ink-controls.touch):not(:has(>#open-full)):has(.ink-route .watch:not([hidden])) .ink-city .toggle .name {max-width:min(240px,calc(100vw - 500px))}
-}
-@media (max-height:480px) and (min-aspect-ratio:3/2) and (max-width:799px) {
-  body:has(.ink-controls.touch):not(:has(>#open-full)):has(.ink-route .watch:not([hidden])) .ink-live {opacity:0;visibility:hidden}
 }
 /* A short one, or one on its side: the title card leans left of the row. */
 @media (max-height:350px) and (min-width:420px),(max-height:480px) and (min-aspect-ratio:3/2) {

@@ -11,6 +11,8 @@ const ground = '#2e2c3a', river = '#26548c', arrow = '#ff7a4a'
 // towers warm, the tallest gold.
 const tiers = [30,80,150,250]
 const roofs = ['#5c5678','#8070a8','#b082be','#e896aa','#ffce78']
+// The same colours on the big map (atlas.js), so it reads as this map grown.
+export const colours = {paper,ink,cool,ground,river,arrow,roofs}
 const reach = 420
 // Metres to a pixel of the plan of the city drawn under the map.
 const plan = 2

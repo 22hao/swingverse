@@ -82,7 +82,7 @@ test('keep: its buttons join the gamepad\'s way round the card only while in the
 
 test('keep: each piece goes back to its own home, and only those marked for it join the gamepad\'s way',()=>{
   const p = page(), kept = keeper(p.dialog,p.body)
-  const controls = node('controls'), corner = node('corner',['music','pause']), count = node('count',['count'])
+  const controls = node('controls'), corner = node('corner',['pause']), count = node('count',['count'])
   controls.append(corner)
   p.body.append(count)
   kept.keep(p.chip,p.back)
@@ -131,8 +131,12 @@ test('paused, the HUD is the one in play: kept, shown and undimmed',()=>{
   assert.match(controls,/body:has\(\.ink-controls dialog\[open\]\)::after \{[^}]*position:fixed;[^}]*z-index:0;[^}]*pointer-events:none;/)
   // Only the first-visit line and the pointer into the scene give way to the card.
   assert.match(hud,/dialog\[open\]\) \.ink-route :is\(\.hint,\.tip\) \{visibility:hidden\}/)
-  // The card keeps clear of the row at the top and, on a desktop, the credit at the foot.
-  assert.match(controls,/\.ink-controls:not\(\.touch\) dialog \{--below:50px\}/)
+  // On a desktop the card keeps clear of the row at the top and the credit at
+  // the foot; on a touch screen it stands in the middle, over the HUD.
+  assert.match(controls,/body:not\(:has\(>#open-full\)\) \.ink-controls:not\(\.touch\) dialog \{--above:60px;--below:50px\}/)
+  for (const rule of controls.match(/[^{}\n]*\{--above:[^}]*\}/g)) assert.match(rule,/\.ink-controls:not\(\.touch\) dialog/,rule)
+  assert.match(controls,/^\.ink-controls\.touch dialog>article \{z-index:5\}$/m)
+  assert.match(controls,/^body:has\(\.ink-controls\.touch\) \.ink-city\.open \{z-index:6\}$/m)
   assert.doesNotMatch(screen,/dialog\[open\]\) #made-with/)
 })
 
@@ -160,7 +164,7 @@ test('on a desktop of laptop height the whole pause card fits, clear of the keys
   const A = '.ink-controls:not(.touch) dialog>article:first-child'
   assert(block.includes('.ink-controls:not(.touch) dialog:has(>article:first-child:not([hidden])) {width:560px}'))
   for (const rule of [' .actions[data-n="4"] {flex-wrap:nowrap}',' .settings[data-n] {--cols:var(--n)}',
-    ' .credit {margin-top:8px;grid-template-columns:repeat(4,minmax(0,1fr));font-size:12.5px}',
+    ' .credit {margin-top:8px;padding-top:2px;grid-template-columns:repeat(4,minmax(0,1fr))}',
     ' .news .signup :is(.join,.done) {grid-column:2;grid-row:1/span 2}'])
     assert(block.includes(A+rule),rule)
   // It keeps to the right: no margin of its own.

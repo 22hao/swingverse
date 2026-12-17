@@ -14,23 +14,23 @@ async function decode(ctx,bytes,seconds) {
   return {buffer,delay}
 }
 
-// The city's sheet is decoded once and kept. The score's phrases are kept as
-// they come, a few megabytes of MP3, and decoded as the song reaches them. All
-// of them are fetched here, as the one file was: once the music plays, no
-// phrase waits on the network.
+// The city's sheet is decoded once and kept, from the first tap.
 async function load(ctx) {
-  const [city,...music] = await Promise.all([
-    fetched(new URL('../out/sound/crossings.mp3',import.meta.url)),
-    ...Array.from({length:count},(_,i)=>fetched(new URL(`../out/sound/rooftops-${i}.mp3`,import.meta.url))),
-  ])
-  return {music,city:await decode(ctx,city,lengths.city)}
+  return {city:await decode(ctx,await fetched(new URL('../out/sound/crossings.mp3',import.meta.url)),lengths.city)}
+}
+// The score, once it is chosen on the radio's tuner and not before: its
+// phrases are kept as they come, a few megabytes of MP3, and decoded as the
+// song reaches them. All of them are fetched at once: once the music plays,
+// no phrase waits on the network.
+function loadScore() {
+  return Promise.all(Array.from({length:count},(_,i)=>fetched(new URL(`../out/sound/rooftops-${i}.mp3`,import.meta.url))))
 }
 
 // One Sound switch for the score and everything else, on unless turned off
 // in this browser. A browser that turned either off when they were two
 // switches ('swing-music') starts with it off.
 const key = 'swing-sound', older = 'swing-music'
-// The Music button beside Pause: the score alone, kept in its own setting.
+// The music's own switch (the radio's tuner, and M), kept in its own setting.
 const tuneKey = 'swing-tune'
 const score = new Set(['music','lift','drive'])
 function stored(on) {
@@ -58,11 +58,32 @@ export function createSound() {
   const cue = createScene()
   const playing = new Map()
   const heard = stored()
-  // Two levels, the score and the rest. Sound is both; Music, the score alone.
+  // Two levels, the music and the rest. Sound is both; Music, the music
+  // alone, which is the radio (radio/index.js) unless the score is chosen.
   let tune = tuned()
   const on = { music:heard && tune, effects:heard }
   let ctx, master, mix, bank, loading, last, generation=0
   let enabled = false, audible = false
+  // Whether the score is the music; until when it plays on, fading out,
+  // once it is not; and its phrases, fetched the first time it is chosen.
+  let chosen = false, until = 0, scoring = null, notes = null
+  const playsScore = () => chosen && on.music
+  // The score's level: up as it is chosen, down as it is left, a gentle
+  // crossfade with the radio's own.
+  function level(time = .011) {
+    if (!audible) return
+    const now = ctx.currentTime
+    mix.effects.level.gain.setTargetAtTime(+on.effects,now,.011)
+    mix.music.level.gain.setTargetAtTime(+playsScore(),now,playsScore() ? Math.max(time,.011) : time)
+    if (!chosen) until = Math.max(until,now+Math.max(time*6,.1))
+  }
+  function fetchScore() {
+    if (!chosen || !enabled) return
+    scoring ??= loadScore().then(music=>{ notes = music }).catch(error=>{
+      scoring = null
+      console.warn('Could not load the score',error)
+    })
+  }
   function stop() {
     if (!audible) return
     audible = false
@@ -95,6 +116,7 @@ export function createSound() {
       ctx.suspend()
       console.warn('Could not load sound',error)
     })
+    fetchScore()
     return enabled
   }
   // The Sound switch: everything on or off, the score only if it is wanted.
@@ -102,13 +124,21 @@ export function createSound() {
     on.effects = value
     on.music = value && tune
     stored(value)
-    if (audible) for (const part in mix) mix[part].level.gain.setTargetAtTime(+on[part],ctx.currentTime,.011)
+    level()
     return start()
+  }
+  // The radio's tuner: the score as the music, or not, faded in or out.
+  function soundtrack(value) {
+    if (chosen === !!value) return
+    chosen = !!value
+    level(.15)
+    // Chosen in a pause, it is fetched then, to be ready as play goes on.
+    fetchScore()
   }
   function toggle() {
     return set(!on.effects)
   }
-  // The Music button. With the sound off, it turns both on.
+  // The music's switch. With the sound off, it turns both on.
   function toggleMusic() {
     tune = !on.music
     tuned(tune)
@@ -147,7 +177,7 @@ export function createSound() {
       const turn = {}
       phrases.set(n,turn)
       // Decoding empties the bytes it is given: it gets a copy.
-      decode(ctx,bank.music[file(n)].slice(0),lengths.music).then(({buffer,delay})=>{
+      decode(ctx,notes[file(n)].slice(0),lengths.music).then(({buffer,delay})=>{
         // The voice stopped, or the phrase went by, while it was decoding.
         if (phrases.get(n)!==turn) return
         const cue = entry(n,zero,ctx.currentTime,ctx.sampleRate)
@@ -171,6 +201,9 @@ export function createSound() {
 
   function submit(id,name,at,rate,loop,left,right) {
     const now = ctx.currentTime
+    // The score and its overdubs only while it is chosen, or fading out;
+    // with Music off it keeps its place, silent, as before.
+    if (score.has(name) && !(notes && (chosen || now < until))) return
     let voice = playing.get(id)
     if (!voice && name==='music') {
       voice = scored(at,now,left)
@@ -237,7 +270,7 @@ export function createSound() {
       mix = {}
       for (const part in on) {
         const level = ctx.createGain(), pair = ctx.createChannelMerger(2)
-        level.gain.value = +on[part]
+        level.gain.value = part === 'music' ? +playsScore() : +on[part]
         level.connect(master)
         pair.connect(level)
         mix[part] = {level,pair}
@@ -255,7 +288,11 @@ export function createSound() {
     }
   }
   document.addEventListener('visibilitychange',()=>{ if (document.hidden) stop() })
-  return { start, toggle, toggleMusic, set, effect, update, get enabled(){return enabled},
+  return { start, toggle, toggleMusic, soundtrack, set, effect, update, get enabled(){return enabled},
     get on(){return on.effects},
-    get music(){return on.music} }
+    get music(){return on.music},
+    // Whether the score's phrases are here, fetched once it was chosen.
+    get scored(){return !!notes},
+    // The audio context, once a tap has made one: the radio plays through it.
+    get context(){return ctx} }
 }

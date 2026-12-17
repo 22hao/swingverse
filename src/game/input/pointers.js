@@ -115,6 +115,24 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
       Math.abs(y-(r.top+r.bottom)/2) <= Math.max(r.height,56)/2
   }
 
+  // The corner map, when it shows: a click or tap on it opens the big map.
+  // Its place moves only with the window, so it is measured once a second
+  // at most; a thumb finds it from a little outside its rim.
+  let chart = null
+  function onMap(x,y) {
+    const map = document.querySelector('.ink-route:not([hidden]) .map:not([hidden])')
+    if (!map) return false
+    const now = performance.now()
+    if (chart?.map !== map || now-chart.at > 1000) {
+      const r = map.getBoundingClientRect()
+      chart = {map, at:now, x:(r.left+r.right)/2, y:(r.top+r.bottom)/2, r:r.width/2}
+    }
+    return chart.r > 0 && Math.hypot(x-chart.x,y-chart.y) <= Math.max(chart.r,28)+4
+  }
+  on(canvas,'mousemove',e=>{
+    if (!captured()) canvas.classList.toggle('on-map',!state.paused && onMap(e.clientX,e.clientY))
+  })
+
   // The action buttons as they are drawn just now: each one's role, centre
   // and radius.
   function cluster() {
@@ -181,7 +199,11 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     const source = { target, id, x:e.clientX, y:e.clientY, ox:e.clientX, oy:e.clientY }
     const action = target.dataset.hold
     if (e.pointerType === 'mouse' && (captured() || action)) return
-    if (action) {
+    if (!action && (touch || e.button === 0) && onMap(source.x,source.y)) {
+      // A press on the corner map: a click or tap opens the big map, and
+      // dragged away it turns the view, as anywhere else.
+      source.role = 'map'
+    } else if (action) {
       if (action === 'grip') {
         if (swing) return
         swing = source
@@ -210,7 +232,7 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     active.set(id,source)
     if (e.isTrusted) target.setPointerCapture(id)
     ui.activity(touch || action ? 'touch' : 'keys')
-    if (e.pointerType === 'mouse' && e.button === 0) lock(e)
+    if (e.pointerType === 'mouse' && e.button === 0 && source.role !== 'map') lock(e)
   }
 
   // A thumb that has stayed where it landed: a tap, so far.
@@ -275,9 +297,12 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
       if (to !== on && !(to.role === 'grip' && swing)) return change(p,to)
     }
     if (p === move || p === swing) return stick(p)
-    if (p.role === 'tip') {
+    if (p.role === 'tip' || p.role === 'map') {
       if (pinch || still(p)) return
-      orbit(p)
+      if (e.pointerType === 'mouse') {
+        p.role = 'mouse'
+        canvas.classList.add('looking')
+      } else orbit(p)
     }
     if (p.role === 'orbit' && pinch) {
       const other = p === pinch[0] ? pinch[1] : pinch[0]
@@ -303,7 +328,7 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     } else if (p.role === 'mouse') {
       canvas.classList.remove('looking')
     } else if (p.role === 'orbit') pinch = null
-    else if (p.role !== 'tip') {
+    else if (p.role !== 'tip' && p.role !== 'map') {
       if (p === swing) {
         swing = null
         aimX = aimY = whip = 0
@@ -320,6 +345,7 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     if (!p) return
     release(p)
     if (p.role === 'tip' && e.type === 'pointerup' && still(p)) invoke('face')
+    if (p.role === 'map' && e.type === 'pointerup' && still(p)) invoke('map',e)
   }
   on(canvas,'pointerdown',down)
   on(ui.pad,'pointerdown',down)

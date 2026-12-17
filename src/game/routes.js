@@ -267,6 +267,14 @@ export function createRoutes(ctx, own = chosen) {
 
   const poll = ()=>news.shift()
 
+  // What the big map draws, made when it first opens: every footprint of
+  // the city (on the island every tower, where the corner map keeps those
+  // near the course), the water, north and the course. `land`, on the
+  // island: its outline and parks, fetched then.
+  let charted = null
+  const chart = ()=>charted ??= {blocks:ctx.towers ? footprints(ctx.towers) : blocks,water,north,start,course,
+    land:ctx.basemap ?? null}
+
   reset()
   // A course a player made is let go of when done with: its spheres and
   // its panel leave the page.
@@ -277,7 +285,9 @@ export function createRoutes(ctx, own = chosen) {
     trail = panel = orb = null
   }
 
-  return {reset,roam,retitle,step,draw,painted,poll,dispose,
+  return {reset,roam,retitle,step,draw,painted,poll,dispose,chart,
+    // The start and the checkpoints, for the big map to draw.
+    way:{start,course},
     get roaming(){return run.roaming},
     get titled(){return run.hint},
     get state(){return run.state},

@@ -12,7 +12,7 @@ import {database} from './d1.mjs'
 
 // The panel imports its own style sheet, which Node does not read.
 register('data:text/javascript,export async function load(u,c,n){return u.endsWith(".css")?{format:"module",source:"",shortCircuit:true}:n(u,c)}')
-const {markup,said,usernamePanel}=await import('../src/game/routes/username.js')
+const {markup,said,usernameSection}=await import('../src/game/routes/username.js')
 
 // A browser's storage, and the Worker's own handler behind fetch: with a
 // database, or as a site with no board.
@@ -35,7 +35,7 @@ function site(board=true){
 
 test('the name field is one field wherever a name is asked for',()=>{
   assert.match(typing,new RegExp('maxlength="'+longest+'"'))
-  // The Username panel's field is that field.
+  // The Character panel's name field is that field.
   assert.ok(markup().includes('<input name="name" '+typing+' '))
   // Tidied as it is typed, by the board's own rule.
   const heard=[]
@@ -55,7 +55,7 @@ test('a name the board did not take is refused in the board\'s words',()=>{
   assert.equal(refusal({error:'name',reason:'unheard of'}),reasons.blocked)
   assert.match(refusal({error:'busy'}),/moment/)
   assert.match(refusal({error:'offline'}),/reach the leaderboard/)
-  // The Username panel says the same, and names the player when it is taken.
+  // The name's section says the same, and names the player when it is taken.
   assert.equal(said({error:'name',reason:'short'}),reasons.short)
   assert.equal(said({error:'offline'}),refusal({error:'offline'}))
   assert.equal(said({name:'Swift Heron'}),'Saved. You are Swift Heron.')
@@ -141,19 +141,18 @@ function page(){
       focus(){document.activeElement=this},select(){},setSelectionRange(a,b){this.range=[a,b]},scrollIntoView(){},
       click(){this.heard.click?.({target:this})},closest:()=>null,setAttribute(){},contains:e=>parts.includes(e)},more)
   }
-  const form=element(),field=element(),keep=element(),back=element({closest:s=>s==='.back'?back:null}),say=element()
-  const parts=[form,field,keep,back,say]
-  const node=element({querySelector:s=>({form,input:field,'.keep':keep,'.back':back,'.say':say})[s]})
+  const form=element(),field=element(),keep=element(),say=element(),elsewhere=element()
+  const parts=[form,field,keep,say]
+  const node=element({querySelector:s=>({form,input:field,'.keep':keep,'.say':say})[s]})
   node.click=()=>{}
   keep.click=()=>form.heard.submit({preventDefault(){}})
-  back.click=()=>node.heard.click({target:back})
   const document=globalThis.document={activeElement:null,createElement:()=>node}
-  return {node,form,field,keep,back,say,document}
+  return {node,form,field,keep,say,elsewhere,document}
 }
 const answered=async()=>{for(let i=0;i<12;i++)await new Promise(resolve=>setTimeout(resolve,2))}
 
-test('the Username panel saves the name through the board, and says what the board says',async()=>{
-  const {field,say,form,back,keep,node,document}=page()
+test('the name\'s section of the Character panel saves the name through the board, and says what the board says',async()=>{
+  const {field,say,form,keep,node,elsewhere,document}=page()
   const asked=[]
   let answers=[]
   const board={name:'',rename:async name=>{
@@ -162,13 +161,14 @@ test('the Username panel saves the name through the board, and says what the boa
     if(reply.name)board.name=reply.name
     return reply
   }}
-  const panel=usernamePanel({board,wait:0})
-  assert.equal(panel.label,'Username')
-  let left=0
-  // With no name yet, one to start from, ready to type over.
-  panel.open({append(){}},()=>left++)
+  const panel=usernameSection({board,wait:0})
+  assert.equal(panel.node,node)
+  // With no name yet, one to start from, ready to type over; the panel
+  // keeps the focus where it puts it, so no keyboard rises by itself.
+  elsewhere.focus()
+  panel.fill()
   assert.deepEqual(check(field.value),{name:field.value})
-  assert.equal(document.activeElement,field)
+  assert.equal(document.activeElement,elsewhere)
   const submit=()=>form.heard.submit({preventDefault(){}})
   // A name the rules refuse never reaches the board.
   field.value='ab'
@@ -198,7 +198,7 @@ test('the Username panel saves the name through the board, and says what the boa
   assert.equal(say.textContent,'Saved. You are Swift Heron.')
   assert.equal(say.classes.has('bad'),false)
   assert.equal(field.value,'Swift Heron')
-  assert.equal(document.activeElement,back)
+  assert.equal(document.activeElement,keep)
   // The same name again is not sent again.
   submit()
   await answered()
@@ -216,15 +216,15 @@ test('the Username panel saves the name through the board, and says what the boa
   await answered()
   assert.match(say.textContent,/reach the leaderboard/)
   // Opened again: the name it holds, and nothing said.
-  panel.open({append(){}},()=>left++)
+  panel.fill()
   assert.equal(field.value,'Swift Heron')
   assert.equal(say.textContent,'')
-  // Back leaves.
-  back.click()
-  assert.equal(left,1)
-  // A gamepad: from the field, up turns the letter, right moves on, a
-  // press goes to Save, and a press there saves.
-  panel.open({append(){}},()=>left++)
+  // A gamepad: into the field on its first letter; up turns the letter,
+  // right moves on, a press goes to Save, and a press there saves.
+  panel.fill()
+  panel.enter()
+  assert.equal(document.activeElement,field)
+  assert.deepEqual(field.range,[0,1])
   panel.navigate(-2)
   assert.equal(field.value,'T')
   panel.navigate(1)
@@ -245,13 +245,16 @@ test('the Username panel saves the name through the board, and says what the boa
   await answered()
   assert.equal(asked.at(-1),'TBB')
   assert.equal(board.name,'TBB')
-  // Round the stops: Back, the field, Save.
-  assert.equal(document.activeElement,back)
-  panel.navigate(1)
+  // Saved, the focus stays on Save. Left from Save is the field, on its
+  // first letter; any other way out of the section is the panel's (false).
+  assert.equal(document.activeElement,keep)
+  assert.equal(panel.navigate(-2),false)
+  assert.equal(panel.navigate(2),false)
+  assert.equal(panel.navigate(1),false)
+  panel.navigate(-1)
   assert.equal(document.activeElement,field)
   assert.deepEqual(field.range,[0,1])
-  panel.navigate(-1)
-  assert.equal(document.activeElement,back)
-  panel.navigate(-1)
-  assert.equal(document.activeElement,keep)
+  assert.equal(panel.navigate(-1),false)
+  elsewhere.focus()
+  assert.equal(panel.navigate(0),false)
 })

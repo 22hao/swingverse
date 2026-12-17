@@ -1,5 +1,5 @@
 // "Made with RenderBoy": one address, a tab of its own, the same words and
-// logo in the corner and on the cards.
+// logo in the corner and on the cards, where the name alone shows.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -53,12 +53,14 @@ test('loading shows the link under the percentage, and play in the corner',()=>{
   }
 })
 
-test('the cards say Contribute, Discord, Made with RenderBoy and the author\'s line',()=>{
-  assert.equal(text(credit),'ContributeDiscordMade with RenderBoyMade by @earthtojake')
-  assert(credit.includes(renderboy('made')))
+test('the cards say Contribute, Discord, RenderBoy and the author\'s name, the last two read out in full',()=>{
+  assert.equal(text(credit),'ContributeDiscordRenderBoyearthtojake')
+  assert(credit.includes(renderboy('made',true)))
+  assert.match(renderboy('made',true),/^<a class="renderboy made" href="[^"]+" target="_blank" rel="noopener" aria-label="Made with RenderBoy" data-pad>/)
+  assert(renderboy('made',true).includes('data-pad>'+LOGO+'<span>RenderBoy</span></a>'))
   assert.match(credit,/^<small class="credit"><a class="source" href="https:\/\/github\.com\/earthtojake\/swingverse" target="_blank" rel="noopener" data-pad><svg class="github" aria-hidden="true"/)
   assert.match(credit,/<a class="server" href="https:\/\/discord\.gg\/WaTgK5aXce" target="_blank" rel="noopener" data-pad><svg aria-hidden="true"/)
-  assert.match(credit,/<a class="author" href="https:\/\/x\.com\/earthtojake" target="_blank" rel="noopener" data-pad><svg class="x" aria-hidden="true"[^]*<span>Made by <b>@earthtojake<\/b><\/span><\/a><\/small>$/)
+  assert.match(credit,/<a class="author" href="https:\/\/x\.com\/earthtojake" target="_blank" rel="noopener" aria-label="Made by @earthtojake" data-pad><svg class="x" aria-hidden="true"[^]*<span>earthtojake<\/span><\/a><\/small>$/)
 })
 
 test('the corner folds to the logo as the count of players does',()=>{

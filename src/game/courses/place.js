@@ -44,9 +44,10 @@ export function world(ctx,motor) {
   const within = edgesOf(ctx)
 
   // What a point stands over: the floor's height, or the water's, or null
-  // below the street.
+  // below the street. A floor that moves (a car, a tram) says so.
   function under(x,y,z) {
     const floor = feet.below(x,y,z,y-LOW+40)
+    if (floor?.s?.dynamic) return {y:floor.y,water:false,moving:true}
     if (floor) return {y:floor.y,water:false}
     if (waterAt?.(x,z)) return {y:WATER,water:true}
     return y >= STREET ? {y:STREET,water:false} : null

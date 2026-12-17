@@ -29,11 +29,18 @@
 // A share of them carry a name, as players who have been on the leaderboard
 // do: one of the game's own suggestions, sent to the room once for each new
 // player and checked there like anyone's.
-import {writeState,blank,modes,GROUND,AIR,SWING,WALL,SWIM,JUMP,LAND} from '../../src/crowd/wire.js'
+//
+// With `pausing`, that share of them pause now and then, as a page does
+// (wire.js): held where they are for PAUSES seconds, saying so about once a
+// second for as long as a page would, then silent until they carry on.
+import {writeState,blank,modes,GROUND,AIR,SWING,WALL,SWIM,JUMP,LAND,PAUSE,PAUSE_EVERY} from '../../src/crowd/wire.js'
 import {suggest} from '../../src/game/routes/names.js'
 
 // The share of stand-ins with a name.
 export const NAMED=.6
+// How long a pausing stand-in plays between pauses, and how long it stays
+// paused, in seconds.
+export const PLAYS=[15,90], PAUSES=[10,70]
 
 // The modes as recorded: the fifth was a dive, which is now air with a flag.
 const recorded=[GROUND,AIR,SWING,WALL,SWIM,AIR,JUMP,LAND]
@@ -116,7 +123,7 @@ export function enrich(track){
 // With gather [x,z,r] or [x,z,r,y], each bot's flight is moved so that its
 // middle lies within r m of x,z (and at height y): everyone close at once,
 // for measuring.
-export function createBots(tracks,room,{random=Math.random,gather=null,profile=null}={}){
+export function createBots(tracks,room,{random=Math.random,gather=null,profile=null,pausing=0}={}){
   const members=[],state=blank(),view=new DataView(new ArrayBuffer(32))
   const usable=tracks.filter(t=>t.data.length>=12*20)
   const more=new Map()
@@ -146,6 +153,25 @@ export function createBots(tracks,room,{random=Math.random,gather=null,profile=n
     // A new player: their name, if any, is still to be told to the room.
     bot.name=random()<NAMED?suggest(random):null
     bot.said=false
+  }
+  const between=([a,b])=>a+(b-a)*random()
+  // A pausing stand-in, once it has played a while: held, or carrying on.
+  // Returns whether it is held.
+  function paused(bot,dt){
+    if(!bot.pauser)return false
+    if(!bot.pause){
+      bot.plays-=dt
+      if(bot.plays>0)return false
+      bot.pause={time:Date.now(),left:between(PAUSES),held:0,said:-Infinity}
+    }
+    const p=bot.pause
+    p.left-=dt
+    if(p.left<=0){bot.pause=null;bot.plays=between(PLAYS);bot.fresh=false;return false}
+    // Said again about once a second, and not after PAUSE.
+    bot.fresh=p.held<PAUSE&&p.held-p.said>=PAUSE_EVERY
+    if(bot.fresh){p.said=p.held;write(bot)}
+    p.held+=dt*1000
+    return true
   }
   function use(bot,track,clock){
     if(bot.track)flying.set(bot.track,flying.get(bot.track)-1)
@@ -218,7 +244,11 @@ export function createBots(tracks,room,{random=Math.random,gather=null,profile=n
 
   function add(){
     const bot={id:room.claim(),state:null,x:0,y:0,z:0,dx:0,dy:0,dz:0,track:null,clock:0,length:0,
+      pauser:false,plays:0,pause:null,fresh:false,paused:false,
       dye:0,outfit:0,person:0,name:null,said:false,racer:false,visit:0,age:0,attempt:0,attemptLeft:0}
+    // Whether it pauses now and then is its own, whoever it plays.
+    bot.pauser=random()<pausing
+    bot.plays=between(PLAYS)
     if(live)arrive(bot,true);else spread(bot)
     write(bot)
     members.push(bot)
@@ -231,7 +261,9 @@ export function createBots(tracks,room,{random=Math.random,gather=null,profile=n
     const extra=moreOf(bot.track)
     const near=extra[(i+1)*E+AGE]+(at-i-1)*dt>=0?b:a
     const mix=k=>data[a+k]+(data[b+k]-data[a+k])*f
-    state.time=Date.now()&65535
+    const p=bot.pause
+    state.time=(p?p.time:Date.now())&65535
+    state.paused=!!p;state.pausedFor=p?Math.floor(p.held/1000):0
     state.x=mix(0)+bot.dx;state.y=mix(1)+bot.dy;state.z=mix(2)+bot.dz
     state.vx=mix(3);state.vy=mix(4);state.vz=mix(5)
     let dy=data[b+6]-data[a+6]
@@ -252,11 +284,13 @@ export function createBots(tracks,room,{random=Math.random,gather=null,profile=n
     bot.state=new Uint8Array(view.buffer.slice(0,n))
     bot.x=state.x;bot.y=state.y;bot.z=state.z;bot.yaw=state.yaw;bot.mode=state.mode;bot.hand=state.hand
     bot.ax=state.ax;bot.ay=state.ay;bot.az=state.az
+    bot.paused=!!p
   }
   function step(now){
     const dt=last===null?0:Math.min(1,(now-last)/1000)
     last=now
     for(const bot of members){
+      if(paused(bot,dt))continue
       bot.clock+=dt
       if(live)advance(bot,dt)
       else if(bot.clock>=bot.length){

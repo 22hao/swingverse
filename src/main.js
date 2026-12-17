@@ -27,13 +27,16 @@ import {savedBest} from './game/routes.js'
 import {closet} from './game/closet.js'
 import {webs,swatch} from './game/fiber/webs.js'
 import {racePanel} from './game/routes/panel.js'
-import {usernamePanel} from './game/routes/username.js'
+import {usernameSection} from './game/routes/username.js'
 import {island,remember,linkedMap,mapName} from './map.js'
 import {room} from './island/spare.js'
 import {splitMode,wideMode} from './island/perf/runs.js'
 import {earlyMode,androidPhone} from './island/perf/early.js'
 import {livePill,citySwitch,hold} from './game/live.js'
 import {dancer} from './game/dances.js'
+import {atlas} from './game/routes/atlas.js'
+import {door} from './game/routes/plot.js'
+import {free,aim,landing,arrived,grounds} from './game/routes/travel.js'
 
 let canvas=document.getElementById('scene')
 const screen=document.getElementById('dawn')
@@ -45,6 +48,9 @@ const params=new URLSearchParams(location.search)
 const proof=__CAPTURE__&&params.has('proof')
 // The capture target can also run the real loop and menus, to test them step by step.
 const live=proof&&params.has('live')
+// The radio, the game's music (radio/index.js), loads once play begins;
+// ?radio=0 leaves it out, as a capture does, and the score is the music.
+const tuner=params.get('radio')!=='0'&&!proof
 let lost=false,again=false,refused='silent'
 // Everyone else in the city, once joined (crowd/): left at once when the
 // graphics are lost, so a page that reloads to get them back is one player.
@@ -63,6 +69,9 @@ let opening=false,lived=false,started=false,ending=()=>({})
 // timeline as the graphics are lost (gfx:lost), with what the crowd drew.
 let holding=()=>null
 const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
+// How long the way to a spot picked on the big map waits at most for the
+// city there to arrive, in seconds, as the way to a course's start does.
+const TRIP=14
 // In Manhattan a phone's High stays within the light tier's pixels and samples.
 const gfx=graphics(params,proof,{capPhoneHigh:island,city:mapName}),{low,quality,portions}=gfx
 const report=proof?null:vitals()
@@ -202,7 +211,7 @@ function castOf(game,wardrobe){
 function realtime(ctx,game,wardrobe){
   const sound=createSound()
   const assist=cameraAssist(),pulse=haptics()
-  // Sound and music are on by default. Browsers let them start on the first key or tap.
+  // Sound and the radio are on by default. Browsers let them start on the first key or tap.
   for(const type of ['keydown','pointerdown','pointerup','touchend'])addEventListener(type,()=>{sound.start()},{capture:true})
   // Both records carry the look played in: three short ids, nothing more.
   const looking=()=>lookOf(wardrobe)
@@ -233,6 +242,8 @@ function realtime(ctx,game,wardrobe){
     togglePause(){
       // The course maker and a course's own cards hold the game until done.
       if(courses?.holds)return
+      // Escape, B or a click outside the big map opened from the menu goes back to the menu.
+      if(chart.showing&&chart.from==='menu')return ui.menu.view('menu')
       state.paused=!state.paused
       // Opening the menu is a moment to look for a board that was out of reach.
       if(state.paused){stats?.idle();board.retry()}
@@ -248,7 +259,12 @@ function realtime(ctx,game,wardrobe){
     },
     quality(){gfx.cycle();sync()},
     toggleSound(){sound.toggle();sync()},
+    // M, and the tuner's power switch: the music on or off, the radio or the
+    // game's own score.
     toggleMusic(){sound.toggleMusic();sync()},
+    // U: the tuner, as a tap on its pill (on a gamepad, the pill is on the
+    // pause menu's way round).
+    openRadio(){radio?.toggle(true)},
     assist,
     haptics:pulse,
     multiplayer:online,
@@ -275,6 +291,22 @@ function realtime(ctx,game,wardrobe){
         panel.board(race.finished||courses?.finished?'results':'menu',tabbed)
       }
     },
+    // The map's key, a click or tap on the corner map, Y on a gamepad,
+    // or the big map's Close: the big
+    // map over a still frame, as the leaderboard opens from play. Again, it
+    // goes back to play, or to the menu it was opened from. Not on the
+    // results card, nor in the moment before it comes up.
+    map(){
+      if(courses?.holds)return
+      const step=door({showing:chart.showing,from:chart.from,paused:state.paused,viewing:ui.menu.viewing,
+        finished:race.finished,able:!!race.chart})
+      if(step?.close==='play')this.togglePause()
+      else if(step?.close)ui.menu.view('menu')
+      else if(step?.open){
+        if(step.open==='play')this.togglePause()
+        chart.open(step.open)
+      }
+    },
     // T, a tap on the race's arrow or a click of the right stick turns the
     // view to the sphere the race leads to.
     face(){if(!state.paused)game.lens.face()},
@@ -288,6 +320,8 @@ function realtime(ctx,game,wardrobe){
     // card that clears the race too, for a clean retry from the start.
     // During a course a player made, its own start; in the maker, nothing.
     reset(){
+      trip?.note?.()
+      trip=null
       if(courses?.holds)return
       if(courses?.racing)courseAttempts?.restart()
       if(courses?.retry())return resume()
@@ -314,9 +348,21 @@ function realtime(ctx,game,wardrobe){
     }
   }
   const ui=controls(canvas,actions)
+  // Without the radio, the game's own score is the music.
+  let radio=null
+  if(!tuner)sound.soundtrack(true)
+  else import('./radio/index.js').then(m=>{
+    radio=m.radio({sound,paused:()=>state.paused,
+      hold(on){if(on!==state.paused)actions.togglePause()},
+      music:()=>actions.toggleMusic(),
+      keep:(node,back)=>ui.menu.keep(node,back)})
+    sync()
+  }).catch(()=>{sound.soundtrack(true);sync()})
   // The Character panel, offered to the pause menu: a person, an outfit or a
   // rope color applies at once, on the figure behind it.
-  const character=outfitPanel({wardrobe:{
+  // The player's name, the leaderboard's, is its first section: changed
+  // there, and told to the others in the city as it changes.
+  const character=outfitPanel({name:usernameSection({board}),wardrobe:{
     get list(){return wardrobe.list},
     get worn(){return wardrobe.worn},
     choose(id){
@@ -349,13 +395,59 @@ function realtime(ctx,game,wardrobe){
     }
   }})
   ui.menu.offer(character)
-  // The player's name, the leaderboard's: changed here, and told to the
-  // others in the city as it changes.
-  ui.menu.offer(usernamePanel({board}),'named')
   follow(()=>people?.rename())
   const panel=racePanel({host:ui.menu.raceCard,board,view:ui.menu.view,device:()=>ui.device,
     outfits:()=>ui.menu.openPanel('race')})
   ui.menu.raceKeys=panel.navigate
+  const chart=atlas({host:ui.menu.atlasCard,view:ui.menu.view,race,routes:()=>game.routes,camera:ctx.camera,
+    motor:game.motor,low,device:()=>ui.device,trip:{free:roams,aim:(x,z)=>aim(x,z,city()),go:travel}})
+
+  // Going somewhere from the big map (routes/travel.js), in free roam only:
+  // never during a run or at its finish, nor on a player's course. The
+  // city round the spot arrives first, in a streamed city, then the player
+  // stands there, still, the view behind them, with the course off until
+  // a restart, so no run can start but from its own start.
+  let trip=null,here=null
+  const city=()=>here??=grounds(ctx,game.motor)
+  function roams(){
+    return !trip&&free({state:race.state,roaming:race.roaming,course:!!courses?.current||!!courses?.holds})
+  }
+  function travel(x,z){
+    if(!roams())return
+    // Facing the way the view looks now, with the view behind.
+    const e=ctx.camera.matrixWorld.elements,fx=-e[8],fz=-e[10]
+    trip={x,z,y:120,yaw:fx||fz?Math.atan2(-fx,-fz):0,t:0,calm:0,note:null}
+    resume()
+    if(ctx.island)trip.note=ui.say('On the way…',(TRIP+1)*1000)
+  }
+  // A frame of the way there: the city drawn from over the spot while it
+  // arrives, then the player put down in it.
+  function travelling(dt){
+    const w=trip,cam=ctx.camera
+    w.t+=dt
+    if(ctx.island){
+      cam.position.set(w.x+40,w.y+30,w.z+40)
+      cam.lookAt(w.x,w.y-30,w.z)
+      ctx.render(game.t+w.t,dt,cam.position.clone().set(w.x,w.y,w.z),game.actor)
+      w.calm=w.t>.25&&arrived(ctx.island.tiles,w)?w.calm+1:0
+      if(w.calm<=4&&w.t<=TRIP)return
+    }
+    trip=null
+    w.note?.()
+    ctx.cut?.()
+    // Asked again as the city stands now: in free roam still, and a place to stand.
+    const spot=free({state:race.state,roaming:race.roaming,course:!!courses?.current||!!courses?.holds})&&
+      landing(w.x,w.z,city())
+    if(!spot){
+      ui.say('Nowhere to stand there',2200)
+      refresh=true
+      return
+    }
+    heard()
+    game.reset({position:spot,heading:Math.PI+w.yaw,view:{yaw:w.yaw,pitch:.32,zoom:6.1},start:game.t})
+    race.roam()
+    sync()
+  }
   board.on(e=>{if(e.type==='status')sync()})
   board.probe()
   // How many are playing now. A click opens the leaderboard, as Tab does.
@@ -437,6 +529,7 @@ function realtime(ctx,game,wardrobe){
   function heard(){
     for(let news;(news=race.poll());){
       attempts?.heard(news)
+      radio?.hear(news)
       if(news.type==='start'){card=0;prize=[]}
       else if(news.type==='pass'){
         sound.effect((bell,out)=>chime(bell,out,news.index,news.last))
@@ -460,6 +553,7 @@ function realtime(ctx,game,wardrobe){
     ui.sync({...state,sound:sound.on,music:sound.music,assist:assist.on,haptics:pulse.on,multiplayer:online.on,
       boundary:game.motor.action.boundary,quality:quality.mode,board:board.available})
     sound.update(game.listen())
+    radio?.sync()
     pending=0;lastStep=prev=performance.now()
     refresh=true
   }
@@ -483,12 +577,21 @@ function realtime(ctx,game,wardrobe){
     // returns.
     playing.show(!ui.hide)
     switcher.show(!ui.hide)
+    radio?.show(!ui.hide)
     switcher.name(courses?.title)
     // A queued callback may predate a reset or resume.
     now=Math.max(now,prev)
     const elapsed=(now-prev)*.001
     prev=now
     if((state.paused||!elapsed)&&!refresh&&!resize)return
+    // The way to a spot picked on the big map draws the frame, until there.
+    if(trip&&courses?.holds){trip.note?.();trip=null}
+    if(trip){
+      if(resize)fit()
+      refresh=false
+      travelling(elapsed)
+      return
+    }
     // The course maker, or the way to a course's start, draws the frame.
     if(courses?.holds){
       // No dance goes on into the maker.

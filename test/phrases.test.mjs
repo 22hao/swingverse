@@ -21,6 +21,8 @@ async function player({t=0,rate=48000,extra=0,store={}}={}){
   globalThis.localStorage={getItem:k=>store[k]??null,setItem(){},removeItem(){}}
   const {createSound}=await import('../src/sound.js')
   const sound=createSound()
+  // The score as the music, as the radio's Soundtrack.
+  if(!store.radio)sound.soundtrack(true)
   const on=sound.start()
   await settle()
   const game={audio,sound,on,t,peak:0,paused:false,
@@ -328,6 +330,26 @@ test('with the sound off, nothing is fetched or decoded',async()=>{
     await game.run(1)
     assert.equal(game.audio.ctx,null)
     assert.deepEqual([game.audio.fetched,game.audio.decodes,game.audio.started],[[],[],[]])
+  }finally{
+    game.restore()
+  }
+})
+
+test('until the soundtrack is chosen, no phrase is fetched; chosen, it fades in, and left, it fades out',async()=>{
+  const game=await player({t:50,store:{radio:true}})
+  try{
+    await game.run(2)
+    assert.deepEqual([game.audio.fetched,music(game.audio)],[['crossings.mp3'],[]])
+    assert.equal(game.sound.scored,false)
+    game.sound.soundtrack(true)
+    await game.run(2)
+    assert.equal(game.audio.fetched.length,1+count)
+    assert.equal(game.sound.scored,true)
+    assert(music(game.audio).length>0,'The score did not come in')
+    game.sound.soundtrack(false)
+    await game.run(3)
+    const now=game.audio.ctx.currentTime
+    assert.equal(game.alive(now),0,'The score plays on after it was left')
   }finally{
     game.restore()
   }

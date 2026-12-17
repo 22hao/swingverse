@@ -1,6 +1,5 @@
 import { renderboy } from '../../renderboy.js'
 
-const NOTES = '<path d="M7.4 5.7 20.8 2.6l-.4 13.6-2.2.2.2-8.4-8.5 2-.3 8.6-2.3.1zM6.2 15.8c2-.6 3.6.4 3.4 2.2-.3 3.2-6.8 4.4-7 1.2-.1-1.7 1.7-2.9 3.6-3.4Zm10.8-2.2c2-.6 3.6.4 3.4 2.2-.3 3.2-6.8 4.4-7 1.2-.1-1.7 1.7-2.9 3.6-3.4Z"/>'
 const TWO = '<path d="M8.4 3.6c1.9 0 3.2 1.4 3.1 3.3-.1 1.8-1.4 3.1-3.2 3.1S5.2 8.6 5.3 6.8C5.4 5 6.6 3.7 8.4 3.6ZM1.6 19.6c.3-4.2 2.9-6.8 6.8-6.8 4 0 6.5 2.6 6.9 6.6z"/>'+
   '<path d="M16.6 5.2c1.6 0 2.8 1.2 2.7 2.8 0 1.6-1.2 2.7-2.8 2.7-1.5 0-2.6-1.2-2.6-2.8.1-1.5 1.2-2.7 2.7-2.7Zm-.5 7.4c3.8-.3 6.2 2.3 6.6 6.4l-6.2.3c0-2.7-.9-5-2.6-6.4z"/>'
 // Separate pen shapes for the solid marks and the lighter, broken outlines.
@@ -15,8 +14,6 @@ const marks = {
   play: '<path d="M5 2.3 21.6 12 4.1 22.5z"/>',
   sound: '<path d="m1 9 5.3-.4L12 3.7l-.7 16.6-5.6-4.7-4.8-.2z"/><path class="line" d="M15 8.6q4 3.5-.3 7.2m3.6-10.5q7 6.9-.2 13"/>',
   muted: '<path d="m1 9 5.3-.4L12 3.7l-.7 16.6-5.6-4.7-4.8-.2z"/><path class="line" d="m15.6 9.2 6.5 6m-.2-6.4-6.8 6.9"/>',
-  music: NOTES,
-  tacet: NOTES+'<path style="stroke:#140f28;stroke-width:5.5;fill:none" d="M3.4 2.6 20.8 21"/><path class="line" d="M3.4 2.6 20.8 21"/>',
   sun: '<path d="M5 15a7 7 0 0 1 14 0zM1 17l22-.5-.2 2-22-.3zm5 4.2 11.6-.7-1 1.9z"/><path class="line" d="m12 5 .2-3M6 7 4 4m14 3 2.5-3M3 11l-2.1-1m20.2 1 2-1"/>',
   moon: '<path d="M21 15A10 10 0 0 1 9 2C-.5 4-.5 18 8.1 21c5.5 2 11-.6 12.9-6Zm-3-14q0 4-5 4 4 1 4 5 1-4 5-4-4-1-4-5Z"/>',
   full: '<path class="line" d="m3 9 .5-5.6L9 3m6 .5h6l-.4 6M3 15l.3 5.8L9 21m6 0 5.7-.5L21 15"/>',
@@ -24,8 +21,10 @@ const marks = {
   reset: '<path d="M4 10A9.2 9.2 0 0 1 21 8.7c4 13-15 18-18 5.1 6.5 11 18.4 4 15-4.4-2.2-5.7-10-4.7-11.8.8l3.9 1-8.4 1.4L1 4z"/>',
   // A course of orbs: two, and the way between them.
   course: '<path class="line" style="stroke-dasharray:2.2 2.6" d="M8.6 14.6Q11 8.6 14.8 8.2"/><circle cx="6.2" cy="17.6" r="3.9"/><circle class="line" cx="17.8" cy="6.4" r="3.6"/>',
-  // A player's name: a head and shoulders.
-  name: '<path d="M12.2 2.3c2.7-.1 4.7 1.9 4.6 4.6-.1 2.6-2 4.5-4.7 4.5-2.6 0-4.5-2-4.4-4.7.1-2.5 1.9-4.3 4.5-4.4ZM3 21.5c.4-5 3.7-8.2 8.8-8.3 5.3-.1 8.7 3 9.2 8z"/>',
+  // The Course Builder: three bricks, two laid and one on top across them.
+  brick: '<path d="m1.8 13.9 9.4-.3.2 7-9.5.2zm11-.3 9.4.1-.1 7-9.3-.1zM6.7 5.4l10.6-.3.2 6.9-10.7.2z"/>',
+  // A map folded in three.
+  map: '<path d="M2.2 5.6 7.7 3.3l-.2 15.5-5.4 2.3zM9 3.2l6.1 2.3.1 15.4-6.4-2.2zm7.5 2.2 5.4-2.3-.2 15.5-5.3 2.3z"/>',
   trophy: '<path d="M6 2.6 18.3 2l-.6 5.2c3.9-1.7 4.8 2.9-.9 5.3-1 1.6-2.2 2.7-3.6 3.2l.3 2.8 3.3.4.3 2.6-10.5.3.2-2.8 3.5-.4.1-2.8C8.9 15.1 7.7 14 6.8 12.3 1.3 10.1 1.9 5.3 5.8 7.2zm-.1 6.7C4.6 8.3 4 9.2 6 10.4zm12 .2-.1 1.2c1.8-1.1 1.5-2.1.1-1.2z"/>',
   // The camera assist: a camera marked A, and struck through when off.
   auto: '<path class="line" d="M3.2 7.6 14.2 7.2l.3 9.8-11.3.2ZM14.6 10.9 20.8 8l-.2 8.4-5.8-2.8"/><path class="line" style="stroke-width:1.6" d="M6.5 14.5 8.8 9.6l2.3 4.9M7.4 12.9h2.8"/>',
@@ -44,17 +43,18 @@ export const DISCORD = 'https://discord.gg/WaTgK5aXce'
 
 // The foot of the pause menu and the race card, a grid of four buttons
 // read in rows: the game's source on GitHub (Contribute) and its Discord
-// server, then "Made with RenderBoy" (renderboy.js) and the author's line,
-// each a mark and its words, the words its name. Each leaves in a tab of
-// its own and is in a gamepad's reach (data-pad).
-const link = (cls, href, mark, words) => `<a class="${cls}" href="${href}" target="_blank" rel="noopener" data-pad>`+
+// server, then RenderBoy (renderboy.js) and the author, each a mark and a
+// short name; the last two read out in full ("Made with RenderBoy", "Made
+// by @earthtojake"). Each leaves in a tab of its own and is in a gamepad's
+// reach (data-pad).
+const link = (cls, href, mark, words, said='') => `<a class="${cls}" href="${href}" target="_blank" rel="noopener"${said ? ` aria-label="${said}"` : ''} data-pad>`+
   `${mark}<span>${words}</span></a>`
 const X = '<svg class="x" aria-hidden="true" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>'
 export const credit = '<small class="credit">'+
   link('source','https://github.com/earthtojake/swingverse','<svg class="github" aria-hidden="true" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>','Contribute')+
   link('server',DISCORD,icon('discord'),'Discord')+
-  renderboy('made')+
-  link('author','https://x.com/earthtojake',X,'Made by <b>@earthtojake</b>')+'</small>'
+  renderboy('made',true)+
+  link('author','https://x.com/earthtojake',X,'earthtojake','Made by @earthtojake')+'</small>'
 
 export const ring = `<svg class="rim" aria-hidden="true" viewBox="0 0 80 80">
   <path d="M41 3C19 2 4 19 4 40 3 59 20 77 39 77 62 77 76 59 76.5 39 77 19 61 4 41 3Z" fill="#140f28" fill-opacity=".52"/>

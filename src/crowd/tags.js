@@ -13,6 +13,10 @@ import * as T from 'three'
 // The canvas keeps two things apart, as red and green: the letters' dark
 // edge and the letters. The shader gives them the ink and paper of the
 // game's own strokes.
+//
+// Someone who has paused has a mark over their name, or where it would
+// be: two bars as tall as its capitals, in the same ink and paper, drawn
+// by the shader rather than painted, so it needs no cell.
 
 // One name's cell, in canvas pixels, and the letters' size in it.
 export const CELL_W=128, CELL_H=25, FONT=16
@@ -27,6 +31,9 @@ export const sized=(cols=COLS,rows=ROWS)=>[fitted(cols*CELL_W),fitted(rows*CELL_
 const SMALL=10, LARGE=12.5
 // The gap between a head and its label, in CSS pixels.
 const LIFT=3
+// The pause mark's width, and how far it is lifted over a name, in a
+// cell's pixels.
+export const MARK_W=20, OVER=16
 // The least time between two sendings of the canvas, in ms: names that
 // arrive together go together, and a busy room is not a canvas a frame.
 export const EVERY=400
@@ -43,23 +50,42 @@ const vertexShader=(wide,high)=>/*glsl*/`
 uniform vec4 viewport;
 uniform float ratio;     // drawn pixels to one CSS pixel
 attribute vec3 spot;     // the top of their head
-attribute vec4 cell;     // the name's corner in the canvas, fade, scale
+attribute vec4 cell;     // the name's corner in the canvas, fade, scale;
+                         // for a pause mark, -1 and its lift instead
 varying vec2 vAt;
 varying float vFade;
+varying float vMark;
 void main(){
   vec4 p=projectionMatrix*viewMatrix*vec4(spot,1.);
-  vec2 px=vec2(position.x*${CELL_W}.,position.y*${CELL_H}.)*cell.w+vec2(0.,${LIFT}.);
+  float mark=step(cell.x,-.5);
+  vec2 size=vec2(mix(${CELL_W}.,${MARK_W}.,mark),${CELL_H}.);
+  vec2 px=(position.xy*size+vec2(0.,mark*cell.y))*cell.w+vec2(0.,${LIFT}.);
   gl_Position=p;
   gl_Position.xy+=px*ratio*2.*p.w/viewport.zw;
-  vAt=cell.xy+vec2(position.x+.5,position.y)*vec2(${CELL_W/wide},${CELL_H/high});
+  // A name's place in the canvas; a mark's, in its own pixels as a cell's
+  // are laid out, from the top.
+  vAt=mix(cell.xy+vec2(position.x+.5,position.y)*vec2(${CELL_W/wide},${CELL_H/high}),
+    vec2(position.x*size.x,(1.-position.y)*size.y),mark);
   vFade=cell.z;
+  vMark=mark;
 }`
 const fragmentShader=/*glsl*/`
 uniform sampler2D atlas;
 varying vec2 vAt;
 varying float vFade;
+varying float vMark;
+// The pause mark at q: its edge and its bars, as the canvas has a name's.
+// Two bars from a capital's top to the line the letters stand on (y 7 to
+// 18), with the letters' edge of two and a half pixels around them.
+vec2 mark(vec2 q){
+  q=vec2(abs(q.x)-3.2,q.y-12.5);
+  vec2 d=abs(q)-vec2(1.3,5.1);
+  float r=length(max(d,0.))+min(max(d.x,d.y),0.)-.4;
+  return vec2(1.-smoothstep(1.9,3.1,r),1.-smoothstep(-.6,.6,r));
+}
 void main(){
   vec4 t=texture2D(atlas,vAt);
+  if(vMark>.5)t.rg=mark(vAt);
   float cover=max(t.r,t.g);
   float a=cover*vFade;
   if(a<.01)discard;
@@ -94,7 +120,8 @@ export function tags(ctx,most=50,canvas=document.createElement('canvas'),fonts=g
   geometry.setAttribute('position',new T.BufferAttribute(new Float32Array([-.5,0,0,.5,0,0,-.5,1,0,.5,1,0]),3))
   geometry.setIndex([0,1,2,2,1,3])
   const stride=7
-  const data=new Float32Array(most*stride)
+  // A row for each name, and one for each pause mark.
+  const data=new Float32Array(2*most*stride)
   const buffer=new T.InstancedInterleavedBuffer(data,stride).setUsage(T.DynamicDrawUsage)
   geometry.setAttribute('spot',new T.InterleavedBufferAttribute(buffer,3,0))
   geometry.setAttribute('cell',new T.InterleavedBufferAttribute(buffer,4,3))
@@ -145,7 +172,12 @@ export function tags(ctx,most=50,canvas=document.createElement('canvas'),fonts=g
     for(const cell of cells.values())paint(cell,texts[cell],false)
   },()=>{})
 
-  let n=0
+  let n=0,names=0
+  function row(x,y,z,u,v,shown,size){
+    const j=n++*stride
+    data[j]=x;data[j+1]=y;data[j+2]=z
+    data[j+3]=u;data[j+4]=v;data[j+5]=shown;data[j+6]=size
+  }
   return {mesh,data,stride,
     // The name `id` shows from now on, or null for none. Says whether it
     // has a label: with every cell taken, a new name has none.
@@ -167,23 +199,24 @@ export function tags(ctx,most=50,canvas=document.createElement('canvas'),fonts=g
     cell(id){return cells.get(id)??-1},
     // One frame's labels: begin, put each, flush. Every frame, with or
     // without labels: flush is also what sends new names to the GPU.
-    begin(){n=0},
+    begin(){n=names=0},
     // A label over the head at x,y,z of a player `tall` pixels high on
     // screen, as strong as the player is drawn (`alpha`, 0 to 1). Says
     // whether one is drawn: not for a player without a name or whose name
     // is not on the GPU yet, one too small to read or not showing, or past
-    // the most drawn at once.
-    put(id,x,y,z,tall,alpha=1){
+    // the most drawn at once. One who has `paused` has the pause mark over
+    // their name, or alone where a name would be, as strong.
+    put(id,x,y,z,tall,alpha=1,paused=false){
       const cell=cells.get(id)
-      if(cell===undefined||waiting[cell]||n>=most)return false
       const shown=fade(tall)*Math.min(1,Math.max(0,alpha))
       if(shown<=0)return false
-      const j=n++*stride
-      data[j]=x;data[j+1]=y;data[j+2]=z
-      data[j+3]=cell%cols*CELL_W/wide
-      data[j+4]=1-(Math.floor(cell/cols)+1)*CELL_H/high
-      data[j+5]=shown
-      data[j+6]=scale(tall)
+      const named=cell!==undefined&&!waiting[cell]&&names<most
+      if(named){
+        names++
+        row(x,y,z,cell%cols*CELL_W/wide,1-(Math.floor(cell/cols)+1)*CELL_H/high,shown,scale(tall))
+      }
+      if(!paused||n>=2*most)return named
+      row(x,y,z,-1,named?OVER:0,shown,scale(tall))
       return true
     },
     flush(now=performance.now()){

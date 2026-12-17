@@ -3,7 +3,7 @@
 // each label on show.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {tags,fade,scale,CELL_W,CELL_H,COLS,ROWS,HOLD,FONT,EVERY} from '../src/crowd/tags.js'
+import {tags,fade,scale,CELL_W,CELL_H,COLS,ROWS,HOLD,FONT,EVERY,OVER} from '../src/crowd/tags.js'
 
 // A canvas that keeps what is written on it, and where.
 function sheet(){
@@ -83,7 +83,8 @@ test('a frame\'s labels are rows in one buffer: where, which cell, how strong, h
   assert.equal(mesh.material.depthWrite,false)
   assert.equal(mesh.material.depthTest,true)
   assert.equal(mesh.material.transparent,true)
-  assert.equal(data.length,3*stride)
+  // A row for each name, and one for each pause mark.
+  assert.equal(data.length,2*3*stride)
   for(let i=0;i<COLS+2;i++)labels.name(i+1,'N'+i)
   labels.flush(0)
   labels.begin()
@@ -208,4 +209,41 @@ test('names painted before the page\'s face had loaded are painted again, once',
   await null
   await null
   assert.equal(plain.texts.length,1)
+})
+
+test('someone paused has the pause mark over their name, or where it would be', () => {
+  const {canvas}=sheet()
+  const labels=tags(null,3,canvas,null)
+  const {data,stride}=labels
+  labels.name(1,'Rook')
+  labels.flush(0)
+  labels.begin()
+  const row=i=>Array.from(data.subarray(i*stride,i*stride+stride))
+  // Named: the name, then the mark lifted over it, as strong and as large.
+  assert.equal(labels.put(1,10,20,30,100,.5,true),true)
+  assert.equal(labels.count,2)
+  const name=row(0),mark=row(1)
+  assert.ok(name[3]>=0)
+  assert.deepEqual(mark.slice(0,3),[10,20,30])
+  assert.equal(mark[3],-1);assert.equal(mark[4],OVER)
+  assert.ok(near(mark[5],name[5])&&near(mark[6],name[6]))
+  // No name: the mark alone, where the name would be.
+  assert.equal(labels.put(999,1,2,3,100,1,true),true)
+  assert.equal(labels.count,3)
+  assert.equal(row(2)[3],-1);assert.equal(row(2)[4],0)
+  // Too small to read, or not showing: neither.
+  assert.equal(labels.put(999,1,2,3,6,1,true),false)
+  assert.equal(labels.put(1,1,2,3,100,0,true),false)
+  assert.equal(labels.count,3)
+  // Not paused, no mark.
+  assert.equal(labels.put(1,0,0,0,100),true)
+  assert.equal(labels.count,4)
+  labels.flush()
+  assert.equal(labels.mesh.geometry.instanceCount,4)
+  // The most at once holds a mark for every one of them.
+  labels.begin()
+  for(let i=0;i<3;i++)assert.equal(labels.put(i?999:1,0,0,0,100,1,true),true)
+  assert.equal(labels.count,4)
+  assert.equal(labels.put(1,0,0,0,100,1,true),true)
+  assert.equal(labels.count,6)
 })

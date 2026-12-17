@@ -29,16 +29,25 @@
 //   u8  pose     bits 0-2 mode, 3-4 hand (0 none, 1 left, 2 right), 5-7 rope color
 //   u8  look     bits 0-2 outfit, 3-4 person (the game's own lists), 5 diving,
 //                6 winding up, 7 about to meet water
-//   u8  act      bits 0-3 move (0 none, then `moves`), 4-7 in fifteenths: the
-//                line's tension on a swing, else how well the last was let go
+//   u8  act      bits 0-3 move (0 none, then `moves`; 15 paused, PAUSED),
+//                4-7 in fifteenths: the line's tension on a swing, else how
+//                well the last was let go
 //   u8  age      seconds in this mode, 1/60 s; 255 for longer
 //   u8  fall     off the ground: seconds to touchdown, 1/50 s, 255 for none in
 //                sight; on it or in water: the speed it was met at, 1/4 m/s
 //   u8  room     metres of air below, 5/3 to the metre, up to 150 m
 //   i16 ax,ay,az (only with a hand) the line's anchor less the position, 1/16 m
-//   u8  moveAge  (only with a move) seconds in the move, 1/60 s
+//   u8  moveAge  (only with a move) seconds in the move, 1/60 s; paused, the
+//                whole seconds paused so far, 255 for longer
 //   u8  wall     (only running along a wall) the way the wall faces, 1/256
 //                of a turn
+//
+// A paused player sends where they stopped, as they were, with PAUSED for
+// a move: a page that knows no such move reads one past its list as none,
+// and the room before this one wrote it on as none. They send it again
+// about once a second (PAUSE_EVERY) with the same time and the seconds
+// paused so far, and stop after PAUSE: whoever reads the time as the
+// newest takes the repeats for news already heard.
 //
 // Messages, one per WebSocket binary frame:
 //   up    STATE   u8 type, state
@@ -71,6 +80,9 @@ export const modes=['ground','air','swing','wall','vault','swim','jump','land']
 export const GROUND=0, AIR=1, SWING=2, WALL=3, VAULT=4, SWIM=5, JUMP=6, LAND=7
 export const moves=[null,'zip','point','corner','launch','wallrun','perch','skid','roll','hoist']
 export const WALLRUN=5, HOIST=9
+// Not a move: the player has paused (above). They are shown paused for no
+// longer than PAUSE ms, and say so again every PAUSE_EVERY ms until then.
+export const PAUSED=15, PAUSE=60000, PAUSE_EVERY=1000
 // Off the ground the fall byte is the time to touchdown; otherwise it is
 // the speed the ground or the water was met at.
 export const aloft=mode=>mode!==GROUND&&mode!==LAND&&mode!==SWIM
@@ -85,7 +97,7 @@ const byte=(v,scale)=>finite(v)?clamp(Math.round(v*scale),0,255):255
 export function blank(){
   return {time:0,x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,mode:0,hand:0,dye:0,outfit:0,person:0,ax:0,ay:0,az:0,
     dive:false,windup:false,wet:false,move:0,tension:0,quality:0,age:0,touchdown:Infinity,impact:0,clearance:0,
-    moveAge:0,wall:0}
+    moveAge:0,wall:0,paused:false,pausedFor:0}
 }
 
 function speed(v){
@@ -119,7 +131,7 @@ export function writeState(view,at,s){
   view.setUint8(at+15,mode|(hand<<3)|(clamp(s.dye|0,0,7)<<5))
   view.setUint8(at+16,clamp(s.outfit|0,0,7)|(clamp(s.person|0,0,3)<<3)|(s.dive?32:0)|(s.windup?64:0)|(s.wet?128:0))
   const share=mode===SWING?s.tension:s.quality
-  view.setUint8(at+17,move|(clamp(Math.round((finite(share)?share:0)*15),0,15)<<4))
+  view.setUint8(at+17,(s.paused?PAUSED:move)|(clamp(Math.round((finite(share)?share:0)*15),0,15)<<4))
   view.setUint8(at+18,byte(s.age,AGES))
   view.setUint8(at+19,aloft(mode)?byte(s.touchdown,FALLS):clamp(Math.round((finite(s.impact)?s.impact:0)*4),0,255))
   view.setUint8(at+20,clamp(Math.round((finite(s.clearance)?s.clearance:0)*5/3),0,255))
@@ -130,8 +142,11 @@ export function writeState(view,at,s){
       n+=2
     }
   }
-  if(move)view.setUint8(at+n++,byte(s.moveAge,AGES))
-  if(move===WALLRUN)view.setUint8(at+n++,turn(s.wall))
+  if(s.paused)view.setUint8(at+n++,byte(s.pausedFor,1))
+  else{
+    if(move)view.setUint8(at+n++,byte(s.moveAge,AGES))
+    if(move===WALLRUN)view.setUint8(at+n++,turn(s.wall))
+  }
   return n
 }
 
@@ -158,6 +173,7 @@ export function readState(view,at,out){
   // A move past the list is no move, but its age is still there to be read.
   const move=act&15
   out.move=move<moves.length?move:0
+  out.paused=move===PAUSED
   out.tension=out.mode===SWING?(act>>4)/15:0
   out.quality=out.mode===SWING?0:(act>>4)/15
   out.age=view.getUint8(at+18)/AGES
@@ -170,7 +186,9 @@ export function readState(view,at,out){
     out.ax=view.getInt16(at+n,true)/16;out.ay=view.getInt16(at+n+2,true)/16;out.az=view.getInt16(at+n+4,true)/16
     n+=6
   }else out.ax=out.ay=out.az=0
-  out.moveAge=move?view.getUint8(at+n++)/AGES:0
+  out.pausedFor=out.paused?view.getUint8(at+n):0
+  out.moveAge=move&&!out.paused?view.getUint8(at+n)/AGES:0
+  if(move)n++
   out.wall=move===WALLRUN?view.getUint8(at+n++)/256*2*Math.PI:0
   // Hand 3 is not a hand: read it as none.
   if(out.hand===3)out.hand=0

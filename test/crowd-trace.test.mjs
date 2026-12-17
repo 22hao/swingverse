@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {trace,clear,push,read} from '../src/crowd/trace.js'
-import {blank,GROUND,AIR,SWING,SWIM,LAND,JUMP,LONG} from '../src/crowd/wire.js'
+import {trace,clear,push,read,FLY,STEP} from '../src/crowd/trace.js'
+import {G} from '../src/game/motor.js'
+import {blank,moves,GROUND,AIR,SWING,SWIM,LAND,JUMP,LONG} from '../src/crowd/wire.js'
 
 const state=more=>Object.assign(blank(),{age:LONG},more)
 const near=(a,b,by,what='')=>assert.ok(Math.abs(a-b)<=by,what+' '+a+' is not within '+by+' of '+b)
@@ -36,14 +37,52 @@ test('between two updates the path passes through both, at their speeds', () => 
 test('past the newest it carries on a little way, then holds', () => {
   const tr=trace()
   push(tr,1000,state({mode:GROUND,x:0,vx:4}))
-  near(at(tr,1500).x,2,1e-9)
-  near(at(tr,9000).x,4.8,1e-9)
+  near(at(tr,1200).x,.8,1e-9)
+  // On the ground, only a moment: an edge ahead is not known.
+  near(at(tr,1500).x,4*STEP,1e-9)
+  near(at(tr,9000).x,4*STEP,1e-9)
+  near(at(tr,1500).y,0,1e-9)
   near(at(tr,0).x,-.8,1e-9)
   // The time at it goes on as well.
   const tr2=trace()
   push(tr2,1000,state({mode:AIR,age:.2,touchdown:.9}))
   near(at(tr2,1500).age,.7,1e-9)
   near(at(tr2,1500).touchdown,.4,1e-9)
+})
+
+test('past the newest, someone in the air falls as the game has them fall, to where they were to land', () => {
+  const tr=trace()
+  push(tr,1000,state({mode:AIR,x:0,y:50,vx:6,vy:2,touchdown:.8}))
+  const o=at(tr,1500)
+  near(o.x,3,1e-9);near(o.y,50+2*.5-G/2*.25,1e-9);near(o.vy,2-G*.5,1e-9)
+  // Down to the moment they were to land, and held there.
+  const land=at(tr,1800)
+  near(land.y,50+2*.8-G/2*.64,1e-9)
+  for(const r of [2000,3000])near(at(tr,r).y,land.y,1e-9)
+  // With no ground in sight, for as long as anything is carried on.
+  const open=trace()
+  push(open,1000,state({mode:JUMP,y:80,vy:0,touchdown:Infinity}))
+  near(at(open,1000+FLY*1000).y,80-G/2*FLY*FLY,1e-9)
+  near(at(open,5000).y,80-G/2*FLY*FLY,1e-9)
+  // Not backwards from the first, nor on a line; swinging, along it as before.
+  near(at(open,900).y,80,1e-9)
+  const swing=trace()
+  push(swing,1000,state({mode:AIR,hand:1,ax:0,ay:30,az:0,y:10,vy:0,vx:5,touchdown:Infinity}))
+  near(at(swing,2000).y,10,1e-9);near(at(swing,2000).x,5*STEP,1e-9)
+  const swung=trace()
+  push(swung,1000,state({mode:SWING,hand:1,ax:0,ay:30,az:0,x:0,vx:5}))
+  near(at(swung,3000).x,5*FLY,1e-9)
+})
+
+test('drawn far enough behind, a step off an edge a second between updates is walked, then fallen', () => {
+  // Updates a second apart: on the roof, then falling since half a second.
+  const tr=trace()
+  push(tr,1000,state({mode:GROUND,x:0,y:100,vx:4,vy:0,age:3}))
+  push(tr,2000,state({mode:AIR,x:4,y:100-G/2*.25,vx:4,vy:-G*.5,age:.5,touchdown:2}))
+  // Level until the edge, below it after: never out over the air.
+  for(let r=1000;r<=1500;r+=50)near(at(tr,r).y,100,1e-6,'at '+r)
+  for(let r=1550;r<=2000;r+=50)assert.ok(at(tr,r).y<100)
+  near(at(tr,2000).y,100-G/8,1e-6)
 })
 
 test('what they are doing changes at the instant it did, not at the update', () => {
@@ -159,4 +198,30 @@ test('the heading turns the short way round', () => {
   push(tr,1000,state({yaw:.1}))
   push(tr,1200,state({yaw:2*Math.PI-.1}))
   near(at(tr,1100).yaw,0,1e-9)
+})
+
+test('someone paused is held where and as they stopped, however long after', () => {
+  const tr=trace()
+  push(tr,1000,state({mode:AIR,x:0,y:50,vx:10,vy:-5,age:.2,touchdown:.9,move:moves.indexOf('zip'),moveAge:.1}))
+  push(tr,1100,state({mode:AIR,x:1,y:49.5,vx:10,vy:-5,age:.3,touchdown:.8,paused:true}))
+  // On the way to where they stopped, as any movement.
+  const mid=at(tr,1050)
+  assert.equal(mid.paused,false);near(mid.x,.5,.02)
+  // Then held, still and unchanging, with no drift along their speed.
+  const first=at(tr,1100)
+  for(const r of [1100,1300,2400,9000,61000]){
+    const o=at(tr,r)
+    assert.equal(o.paused,true)
+    for(const k of ['x','y','z','age','touchdown','moveAge'])near(o[k],first[k],1e-9,k)
+    assert.equal(o.move,first.move)
+  }
+  near(first.x,1,1e-9);near(first.y,49.5,1e-9);near(first.age,.3,1e-9)
+  // The move they were in is still shown, as far into it as it was.
+  assert.equal(moves[first.move],'zip');near(first.moveAge,.2,1e-9)
+  // Their speed is kept, as how they looked, but not followed.
+  near(first.vx,10,1e-9)
+  // Moving again, they go on from there.
+  push(tr,70000,state({mode:AIR,x:1,y:49.5,vx:10,vy:-5}))
+  assert.equal(at(tr,70500).paused,false)
+  near(at(tr,70500).x,6,1e-9)
 })

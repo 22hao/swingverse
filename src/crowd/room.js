@@ -6,7 +6,9 @@
 // Each tick (RATE a second) every member is sent one frame: the states of
 // the NEAR others closest to it, every tick, and of everyone else about once
 // a second, in turn; and the ids of those who left. A member's own state is
-// never sent back to it.
+// never sent back to it. A member who has paused (wire.js) is passed on to
+// everyone as each of their few updates comes, and not at all once they
+// stop sending.
 //
 // A member may show a name (wire.js), and the room shows only what its
 // `verify` approved: it is asked once for each name a member sends, away
@@ -82,7 +84,7 @@ export function createRoom({city='manhattan',index=0,cap=CAP,random=Math.random,
     if(members.size>=cap)return null
     const id=freshId(held,random)
     taken.add(id)
-    const m={id,sink,state:null,x:0,y:0,z:0,heard:0,fresh:false,tokens:BURST,filled:now,slot:id%FAR,
+    const m={id,sink,state:null,x:0,y:0,z:0,heard:0,fresh:false,paused:false,tokens:BURST,filled:now,slot:id%FAR,
       names:RENAMES,named:now,sent:0,bytes:0}
     members.add(m)
     sink.send(encodeWelcome(id,index,members.size))
@@ -171,6 +173,7 @@ export function createRoom({city='manhattan',index=0,cap=CAP,random=Math.random,
     const n=writeState(view,0,scratch)
     m.state=bytes.slice(0,n)
     m.x=scratch.x;m.y=scratch.y;m.z=scratch.z
+    m.paused=scratch.paused
     m.heard=now
     m.fresh=true
     return true
@@ -237,7 +240,7 @@ export function createRoom({city='manhattan',index=0,cap=CAP,random=Math.random,
         const near=r<NEAR
         const stale=o.sink&&now-o.heard>STALE
         const due=(tick+o.id)%FAR===0
-        if(near?(stale?due:true):due){entries.push([o.id,o.state]);k++}
+        if(o.paused?o.fresh:near?(stale?due:true):due){entries.push([o.id,o.state]);k++}
       }
       if(entries.length||goneNow.length){
         const frame=encodeFrame(now,entries,goneNow)

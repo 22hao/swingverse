@@ -8,6 +8,7 @@
   cursor:grab;
 }
 .play-surface.looking {cursor:grabbing}
+.play-surface.on-map:not(.looking) {cursor:pointer}
 .ink-controls {
   --ink:#201b34;
   --sheet:#ffedcf;
@@ -136,7 +137,7 @@
 }
 .ink-controls .rim {position:absolute;inset:0;width:100%;height:100%;z-index:-1}
 .ink-controls .play button svg:last-child {width:53%;height:53%}
-/* Discord, Music and Pause, on every device: at the right edge, ending the
+/* Discord and Pause, on every device: at the right edge, ending the
    row of the count and the city switcher, as round pills (live.js). Fixed
    to the screen, they stay just where they are while paused, when the
    menu keeps them above its backdrop (keep.js), and Pause resumes. */
@@ -165,14 +166,12 @@
 }
 /* In a frame, the page's link to the full game (src/card.js) holds the
    top-right corner: pause moves below it, or beside it on a narrow card,
-   where the link shows its icon alone and there is no room for Music. The
-   full game has the Discord link. */
+   where the link shows its icon alone. The full game has the Discord link. */
 body:has(>#open-full) .ink-controls .corner {top:calc(var(--top) + 50px)}
 body:has(>#open-full) .ink-controls .discord {display:none}
 @media (max-width:419px) {
   body:has(>#open-full) .ink-controls .corner {top:calc(var(--top) + 8px);right:calc(var(--right) + 48px)}
   body:has(>#open-full) .ink-controls .corner .pause {width:40px;height:40px}
-  body:has(>#open-full) .ink-controls .corner .music {display:none}
 }
 .ink-controls .play button:focus-visible {opacity:1}
 @media (hover:hover) {
@@ -263,26 +262,26 @@ body:has(>#open-full) .ink-controls .discord {display:none}
   touch-action:pan-y;
 }
 .ink-controls dialog::backdrop {background:none}
-/* The HUD stays as it is in play, so the card keeps below it: below the
-   top row (live.js), and in a race below the clock too, which is under the
-   row at the right, or on a phone on its side by the map. On a desktop it
-   keeps above "Made with RenderBoy" and Discord at the foot too. */
-body:not(:has(>#open-full)) .ink-controls dialog {--above:60px}
-body:not(:has(>#open-full)) .ink-controls:not(.touch) dialog {--below:50px}
+/* The HUD stays as it is in play, so on a desktop the card keeps below it:
+   below the top row (live.js), and in a race below the clock too, which is
+   under the row at the right. It keeps above "Made with RenderBoy" and
+   Discord at the foot too. On a touch screen the card stands in the middle
+   of the screen instead, over whatever of the HUD it meets. */
+body:not(:has(>#open-full)) .ink-controls:not(.touch) dialog {--above:60px;--below:50px}
 /* With the pause card up, the keys' strip shows again at the foot (overlay.js):
    the card keeps clear of it too. */
 @media (min-height:576px) {
   body:not(:has(>#open-full)) .ink-controls:not(.touch) dialog:has(>article:first-child:not([hidden])) {--below:calc(clamp(14px,4vh,42px) + 50px)}
 }
-body:not(:has(>#open-full)):has(.ink-route:not([hidden]) .watch:not([hidden])) .ink-controls dialog {--above:132px}
+body:not(:has(>#open-full)):has(.ink-route:not([hidden]) .watch:not([hidden])) .ink-controls:not(.touch) dialog {--above:132px}
 @media (max-width:599px) and (min-height:481px),(max-width:599px) and (max-aspect-ratio:1499/1000) {
-  body:not(:has(>#open-full)) .ink-controls dialog {--above:104px}
-  body:not(:has(>#open-full)):has(.ink-route:not([hidden]) .watch:not([hidden])) .ink-controls dialog {--above:166px}
+  body:not(:has(>#open-full)) .ink-controls:not(.touch) dialog {--above:104px}
+  body:not(:has(>#open-full)):has(.ink-route:not([hidden]) .watch:not([hidden])) .ink-controls:not(.touch) dialog {--above:166px}
 }
-@media (max-height:480px) and (min-aspect-ratio:3/2) {
-  body:not(:has(>#open-full)) .ink-controls.touch dialog {--above:52px}
-  body:not(:has(>#open-full)):has(.ink-route:not([hidden]) .watch:not([hidden])) .ink-controls.touch dialog {--above:68px}
-}
+/* There the card is over the top row's pieces the dialog holds (keep.js),
+   but a list one of them opens is over the card. */
+.ink-controls.touch dialog>article {z-index:5}
+body:has(.ink-controls.touch) .ink-city.open {z-index:6}
 /* Paused, the frame dims under the HUD, which stays just as it is in play:
    the map and the clock under it, the rest kept in the dialog (keep.js). */
 body:has(.ink-controls dialog[open])::after {
@@ -343,11 +342,12 @@ body:has(.ink-controls dialog[open])::after {
 /* An X, for a card opened over the game itself. */
 .ink-controls header button.close {width:46px;padding:0}
 .ink-controls header button.close svg {width:20px;height:20px}
-/* Restart and the Leaderboard: the two things to do, side by side and
-   alike, in the ink outline of the email field below. A third, when the
-   game offers a panel (overlay.js), stands with them: then all three put
-   the mark above the word, and a key in the corner. With a fourth they
-   make two rows of two, each as the two alone are. */
+/* Restart, the Leaderboard, the Character panel the game offers
+   (overlay.js) and the Course Builder: the things to do, side by side and
+   alike, in the ink outline of the email field below. Three put the mark
+   above the word, and a key in the corner. Four make two rows of two, each
+   as two alone are, or one row on a wide card. Leave course and Your
+   course, a row under them, show only with a course on. */
 .ink-controls .actions {display:flex;gap:10px;margin-top:14px}
 .ink-controls .actions button {
   flex:1 1 0;
@@ -364,7 +364,9 @@ body:has(.ink-controls dialog[open])::after {
 .ink-controls .actions button:is(:hover,:active) {background:#ffe4bd}
 .ink-controls .actions :is(svg,kbd,.swatch) {flex-shrink:0}
 .ink-controls .actions svg {width:20px;height:20px}
-.ink-controls .actions span {overflow:hidden;text-overflow:ellipsis}
+/* A name too long for its tile, Course Builder on the narrowest, takes two
+   lines rather than losing its end. */
+.ink-controls .actions span {overflow:hidden;text-overflow:ellipsis;white-space:normal;text-wrap:balance}
 .ink-controls.keys .actions button {justify-content:flex-start;padding-inline:10px}
 .ink-controls .actions kbd {margin-left:auto}
 /* The offered panel's swatch: what it gives (the portrait of the person playing), in a ring of ink. */
@@ -374,6 +376,7 @@ body:has(.ink-controls dialog[open])::after {
 .ink-controls .actions[data-n="3"] kbd {position:absolute;top:3px;right:3px;margin:0;font-size:11px;padding:1px 3px;min-width:0}
 .ink-controls .actions[data-n="4"] {flex-wrap:wrap;gap:8px}
 .ink-controls .actions[data-n="4"] button {flex:1 1 calc(50% - 5px)}
+.ink-controls .actions.make:not(:has(>:not([hidden]))) {display:none}
 /* The settings: round switches with a short name and the state under it,
    in one row, or two when there are too many for one (overlay.js counts
    those on show into --n). A switch that is on is lit; one that is off is
@@ -415,28 +418,32 @@ body:has(.ink-controls dialog[open])::after {
 .ink-controls .settings .switch[aria-pressed="false"] {color:#73444b}
 .ink-controls .settings .switch[aria-pressed="false"] svg {background:none;box-shadow:inset 0 0 0 1.5px #73444b66;opacity:.8}
 .ink-controls .settings .switch[aria-pressed="false"] b {opacity:.8}
-/* The credit: four buttons in the card's own make, two to a row, each a
-   mark and its words, which take two lines where they need to. */
-.ink-controls .credit {grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0 0;font-size:13px;line-height:1.05}
+/* The credit: four quiet links at the card's foot, two to a row, each a
+   mark and a short name in a soft ink with no box, so they read apart from
+   the card's own buttons. They stay a thumb's height on a touch screen and
+   in a gamepad's reach. */
+.ink-controls .credit {grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 6px;margin:12px 0 0;padding-top:4px;border-top:1.5px solid #73444b33;font-size:14px;line-height:1.05}
 .ink-controls .credit a {
   display:flex;
   align-items:center;
-  justify-content:flex-start;
-  gap:6px;
+  justify-content:center;
+  gap:5px;
   min-width:0;
-  height:40px;
+  height:32px;
   margin:0;
-  padding:0 8px;
-  color:var(--ink);
-  background:#fff8e6;
-  border:2px solid var(--ink);
+  padding:0 4px;
+  color:#55303d;
+  background:none;
+  border:0;
+  border-radius:6px;
+  font-weight:700;
   text-decoration:none;
 }
-.ink-controls .credit span {min-width:0;max-height:100%;overflow:hidden;text-wrap:balance;text-align:left}
-.ink-controls .credit b {font-weight:700}
-.ink-controls .credit svg {flex:none;width:18px;height:18px;fill:currentColor}
-.ink-controls .credit .logo {width:22px;height:20px}
-.ink-controls .credit a:is(:hover,:active) {color:var(--ink);background:#ffe4bd}
+.ink-controls.touch .credit a {height:44px}
+.ink-controls .credit span {min-width:0;max-height:100%;overflow:hidden;text-wrap:balance;text-align:center}
+.ink-controls .credit svg {flex:none;width:15px;height:15px;fill:currentColor;opacity:.85}
+.ink-controls .credit .logo {width:18px;height:16px}
+.ink-controls .credit a:is(:hover,:active) {color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 /* The sign-up row, under the options, and the same field on the results card. */
 .ink-controls .news {grid-column:1/-1;position:relative;margin-top:12px;padding-top:13px}
 /* The separator: an ink stroke like the one under the heading. */
@@ -521,6 +528,8 @@ body:has(.ink-controls dialog[open])::after {
    in its corner. */
 @media (min-width:540px) and (min-height:576px) {
   .ink-controls .actions kbd {position:absolute;top:3px;right:3px;margin:0;font-size:11px;padding:1px 3px;min-width:0}
+  /* Two by two, a little less inside each tile: Course Builder fits on one line. */
+  .ink-controls.keys .actions[data-n="4"] button {padding-inline:8px}
 }
 @media (max-width:370px) {
   .ink-controls {font-size:14px}
@@ -570,8 +579,8 @@ body:has(.ink-controls dialog[open])::after {
   .ink-controls .news .signup .said {grid-column:1/-1}
   /* The credit in one row of four, in the same order, so the card keeps
      to the screen's height. */
-  .ink-controls .credit {margin-top:6px;grid-template-columns:repeat(4,minmax(0,1fr));font-size:12.5px}
-  .ink-controls .credit a {height:34px;padding:0 6px;gap:5px}
+  .ink-controls .credit {margin-top:6px;padding-top:2px;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .ink-controls .credit a {height:30px}
 }
 /* A desktop window of laptop height: the pause card wider and lower, as on
    a phone on its side, so all of it, Get Updates too, fits between the top
@@ -596,8 +605,8 @@ body:has(.ink-controls dialog[open])::after {
   .ink-controls:not(.touch) dialog>article:first-child .news .signup :is(.join,.done) {grid-column:2;grid-row:1/span 2}
   .ink-controls:not(.touch) dialog>article:first-child .news .signup .done {min-height:42px}
   .ink-controls:not(.touch) dialog>article:first-child .news .signup .said {grid-column:1/-1}
-  .ink-controls:not(.touch) dialog>article:first-child .credit {margin-top:8px;grid-template-columns:repeat(4,minmax(0,1fr));font-size:12.5px}
-  .ink-controls:not(.touch) dialog>article:first-child .credit a {height:36px;padding:0 6px;gap:5px}
+  .ink-controls:not(.touch) dialog>article:first-child .credit {margin-top:8px;padding-top:2px;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .ink-controls:not(.touch) dialog>article:first-child .credit a {height:30px}
 }
 @media (max-height:575px) and (min-width:540px) and (max-width:639px) {
   .ink-controls {font-size:14px}
@@ -606,6 +615,7 @@ body:has(.ink-controls dialog[open])::after {
   .ink-controls .actions button {gap:5px;font-size:15px}
   .ink-controls .actions[data-n="4"] {gap:6px}
   .ink-controls .actions[data-n="4"] button {gap:4px;font-size:13px;padding-inline:2px}
+  .ink-controls .credit {font-size:13px}
   .ink-controls .settings span {font-size:12px}
 }
 @media (max-height:370px) and (min-width:540px) {

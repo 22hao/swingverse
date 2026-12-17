@@ -52,18 +52,9 @@ body:not(:has(>#open-full)) .ink-route :is(.watch,.watch.watch) {
 body:not(:has(>#open-full)) .ink-route .split {left:auto;right:158px}
 body:not(:has(>#open-full)) .ink-route .note {margin:-3px 5px 0 0}
 /* A phone on its side has the action buttons down its right edge: the clock
-   stays by the map, top left, as in a frame. */
+   is under the row there too, as on every screen, and stops short of Jump. */
 @media(max-height:480px) and (min-aspect-ratio:3/2){
-  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route :is(.watch,.watch.watch) {
-    top:calc(var(--top) + clamp(12px, 2.4vh, 28px));
-    right:auto;
-    left:calc(var(--left) + clamp(12px, 2vw, 36px));
-    align-items:flex-start;
-    transform-origin:top left;
-  }
-  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route.mapped :is(.watch,.watch.watch) {left:calc(var(--left) + clamp(12px, 2vw, 36px) + var(--map) + 10px)}
-  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route .split {right:auto;left:158px}
-  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route .note {margin:-3px 0 0 5px}
+  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route :is(.watch,.watch.watch) {right:calc(var(--right) + clamp(18px,5vw,60px) + 76px)}
 }
 /* A narrow screen wraps the course list under the row: the clock goes
    under it. */
@@ -199,7 +190,7 @@ body:not(:has(>#open-full)) .ink-route .tip.by-clock {--t:192px}
   body:not(:has(>#open-full)) .ink-route .tip.by-clock {--t:232px}
 }
 @media(max-height:480px) and (min-aspect-ratio:3/2){
-  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route .tip.by-clock {--t:87px}
+  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route .tip.by-clock {--t:122px}
 }
 @media(max-aspect-ratio:1/1),(max-width:500px) {
   .ink-route .tip.thumbs {--l:29px;--r:29px;--b:calc(var(--base) + 276px)}
