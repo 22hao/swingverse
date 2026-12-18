@@ -34,7 +34,8 @@ import {lodsOf,reachOf} from './perf/lods.js'
 import {chunk,CHUNK,SQUARE,CELL as SIDE,bounds,written} from './perf/chunks.js'
 import {runner} from './perf/runs.js'
 import {sure,settled} from './perf/sure.js'
-import {cell,hold} from './perf/cell.js'
+import {grid as colliders} from './perf/grid.js'
+import {kerb} from './perf/kerb.js'
 import {fading,FADE} from './perf/fade.js'
 import {REACH as TIER,LOW as TIER_LOW} from './facade/kit.js'
 import {merged} from './perf/merged.js'
@@ -151,7 +152,6 @@ const RESHOW = 8
 const SORT_MS = 1.2
 // Light is baked again for tile changes within this distance of its centre.
 const LIGHT_NEAR = 700
-const CELL = 32
 // The island is far longer than the old city: past a kilometre its air
 // thickens more slowly, so the far end of the island still reads.
 // The named downtown towers keep clear air against the sun (look/keep.js).
@@ -754,13 +754,17 @@ export async function island(ctx,progress) {
     owner.spent = null
     done()
   }
-  const cells = new Map()
-  const cellKey = (i,j) => (i+32768)*65536+(j+32768)
-  let nextId = 1 << 26, version = 0
+  // The coarse grid shared by all tiles, which the colliders are found by
+  // (perf/grid.js). A collider joins it: x,y,z,w,h,d,yaw,r (a building's,
+  // unless it names its own tag and grip).
+  const solids = colliders(), admit = solids.admit
+  let version = 0
   // The grounds' colliders never leave.
   const fixed = {shapes:[],cells:[]}
   for (const c of still) admit(fixed,c)
-  collide = shapes => { for (let k = 0; k+6 < shapes.length; k += 7) admit(fixed,shapes.subarray(k,k+7)); version++ }
+  // Nor do the far shores': theirs wait outside the grid, and join it where
+  // a box asked about first touches them (fixed.shapes has those that have).
+  collide = shapes => { solids.wait(fixed,shapes); version++ }
   for (const shapes of held.splice(0)) collide(shapes)
   // A tile's build is asked again once if it fails; failing again, the
   // tile stays drawn by the far tier and takes the far tier's boxes for
@@ -1251,22 +1255,6 @@ export async function island(ctx,progress) {
       else if (want === 'drop') dropExtra(tile,name)
     }
   }
-  // A collider joins the coarse grid shared by all tiles: x,y,z,w,h,d,yaw,r
-  // (a building's, unless it names its own tag and grip).
-  function admit(owner,c) {
-    const raw = {x:c[0],y:c[1],z:c[2],w:c[3],h:c[4],d:c[5],yaw:c[6] || 0,r:c[7] || 0,slope:c[8] || 0,tag:c.tag ?? 'building',grip:c.grip ?? true,roof:true}
-    const shape = prepare({},raw,nextId++,false)
-    owner.shapes.push(shape)
-    const i0 = Math.floor(shape.minX/CELL), i1 = Math.floor(shape.maxX/CELL)
-    const j0 = Math.floor(shape.minZ/CELL), j1 = Math.floor(shape.maxZ/CELL)
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-      const key = cellKey(i,j)
-      let bucket = cells.get(key)
-      if (!bucket) cells.set(key,bucket = cell())
-      hold(bucket,shape)
-      owner.cells.push(key)
-    }
-  }
   function evict(tile) {
     tiles.delete(tile.key)
     // The near models built for it go with it, however far it had come.
@@ -1309,15 +1297,7 @@ export async function island(ctx,progress) {
         for (const o of l.far) o.visible = true
       }
     }
-    const gone = new Set(tile.shapes)
-    for (const key of new Set(tile.cells)) {
-      const bucket = cells.get(key)
-      if (!bucket) continue
-      const kept = bucket.shapes.filter(s => !gone.has(s))
-      if (!kept.length) { cells.delete(key); continue }
-      bucket.shapes = []
-      for (const shape of kept) hold(bucket,shape)
-    }
+    solids.leave(tile)
     if (!whole) return
     setMask(tile,0)
     nearBytes -= tile.bytes ?? 0
@@ -1355,49 +1335,21 @@ export async function island(ctx,progress) {
     }
   }
   // Colliders the streets bring (the parked cars), by tile: each tile takes
-  // its own as it comes and lets them go with it. None is kept for a tile
-  // that is not here: whoever lends them makes a tile's again when asked.
-  const lent = []
-  function curb(tile) {
-    for (const at of lent) for (const c of at(tile.key)) admit(tile,c)
-    tile.curbed = true
-  }
-  const over = []
+  // its own as it comes and lets them go with it (perf/kerb.js).
+  const kerbs = kerb(tiles,admit)
+  function curb(tile) { kerbs.curb(tile) }
   ctx.streamed = {
     // Lend colliders ([x,y,z,w,h,d,yaw] with a tag and grip) that come and
     // go with the tile under each: at(key) makes a tile's, the same every
-    // time, and keys are the tiles that have any. A tile already here takes
-    // its own now, in the order of keys.
+    // time, and keys are the tiles that have any (perf/kerb.js).
     lend(keys,at) {
-      lent.push(at)
-      for (const key of keys) {
-        const tile = tiles.get(key)
-        if (tile?.curbed) for (const c of at(key)) admit(tile,c)
-      }
+      kerbs.lend(keys,at)
       version++
     },
     // The solids in a box (x0 <= x1, z0 <= z1; any height unless y0 and
     // y1 are given), a cell at a time: of each cell only the shapes in
     // the box, in the order they came.
-    query(x0,z0,x1,z1,collect,y0 = -Infinity,y1 = Infinity) {
-      const scan = bucket => {
-        const {shapes,at} = bucket
-        over.length = 0
-        for (let k = 0, n = 0, end = shapes.length; n < end; n++, k += 6)
-          if (at[k] <= x1 && at[k+1] >= x0 && at[k+2] <= z1 && at[k+3] >= z0 && at[k+4] <= y1 && at[k+5] >= y0) over.push(shapes[n])
-        if (over.length) collect(over)
-      }
-      const i0 = Math.floor(x0/CELL), i1 = Math.floor(x1/CELL), j0 = Math.floor(z0/CELL), j1 = Math.floor(z1/CELL)
-      // A box over more cells than there are: every cell there is.
-      if ((i1-i0+1)*(j1-j0+1) > cells.size) {
-        for (const bucket of cells.values()) scan(bucket)
-        return
-      }
-      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-        const bucket = cells.get(cellKey(i,j))
-        if (bucket) scan(bucket)
-      }
-    }
+    query:solids.query
   }
 
   // Which tiles to ask for, nearest first, and which to let go.

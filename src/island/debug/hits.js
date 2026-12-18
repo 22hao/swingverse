@@ -76,6 +76,9 @@ export function overlay(ctx,{tiles,fixed,statics}) {
   const count = () => { let n = 0; for (const t of tiles.values()) n += t.shapes.length; return n }
   function gather(p) {
     const L = [], LC = [], F = [], FC = []
+    // The far shores' colliders are among the fixed ones only once
+    // something has asked what stands there (perf/grid.js): this asks.
+    ctx.streamed?.query(p.x-RADIUS,p.z-RADIUS,p.x+RADIUS,p.z+RADIUS,() => {})
     const near = s => Math.max(s.minX-p.x,0,p.x-s.maxX)**2+Math.max(s.minZ-p.z,0,p.z-s.maxZ)**2 < RADIUS*RADIUS
     for (const t of tiles.values()) {
       if (t.state !== 'shown') continue
