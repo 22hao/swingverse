@@ -15,7 +15,7 @@ import { wallRun } from './motion/wallrun.js'
 
 // Bumped whenever a change to the movement would alter a timed run. Each
 // leaderboard row records the version it was set on; boards carry over.
-export const PHYSICS_VERSION = '2.7'
+export const PHYSICS_VERSION = '2.8'
 
 export const G = 23.5
 const { clamp } = MathUtils
@@ -38,6 +38,10 @@ const AIR_HOP = 9, AIR_CARRY = 17, AIR_LEAN = 13, AIR_TURN = .8
 // The request stands for FLICK.wait seconds, or until a corner already in
 // sight arrives, and the view is carried round with the turn.
 const FLICK = {wait:.3, most:1.5, every:.05, settle:.6}
+// A held swing line is cut once something has stood between the hand and
+// the grip for HIDDEN seconds running: a brush past a cornice or a roof's
+// bulkhead leaves it on, a wall that stays in the way does not.
+const HIDDEN = .2
 const wrap = angle => Math.atan2(Math.sin(angle),Math.cos(angle))
 
 export function createMotor(ctx) {
@@ -52,7 +56,7 @@ export function createMotor(ctx) {
   const action = {mode:'ground', age:0, velocity:v, hand:0, anchor:null,
     wall:null, support:null, grade:null, sample:null, impact:0, tension:0, dive:false, touchdown:Infinity, rise:0, crest:0,
     boundary:false, ascent:null, hoist:null, holdDist:0, releaseRise:0,
-    move:null, moveAge:0, flow:0, releaseQuality:0, releaseAge:Infinity, hang:0, speed:0, swivel:0,
+    move:null, moveAge:0, flow:0, slack:0, releaseQuality:0, releaseAge:Infinity, hang:0, speed:0, swivel:0,
     cornerLeft:null, cornerRight:null, runWall:null}
   // `geo` answers what stands where, for whatever asks without moving (courses/place.js).
   const motor = {position:p, velocity:v, yaw:Math.PI, runSpeed:0, action, reset, step, cast:geo.cast, geo, street:feet.street,
@@ -78,6 +82,9 @@ export function createMotor(ctx) {
   // had its line. `spent`: that line is gone and the button is still
   // down, so it counts as up until it is let go, by hand or for a dive.
   let caught, spent, holding
+  // How long the line has been out of sight, and whether that began, or
+  // a line was lost, in a dive.
+  let hidden, hiddenInDive, lostInDive
 
   // A move is the finer state within a mode: zip, point, launch, corner,
   // skid or roll. The mode itself stays one the rig already knows.
@@ -128,6 +135,8 @@ export function createMotor(ctx) {
     launch.set(0,0,0)
     lastJump = lastGrip = blocked = tapped = landed = flicked = coast = false
     caught = spent = holding = false
+    hidden = 0
+    hiddenInDive = lostInDive = false
     cling = snag = crest = shove = 0
     flick = flickAge = flickTry = settle = action.swivel = drift = 0
     viewHold = lastView = null
@@ -705,6 +714,7 @@ export function createMotor(ctx) {
       if (steering > .05 || flat(v) < 3) course.copy(heading)
       else course.lerp(heading,.28).normalize()
       if (rope.attach(dt,course,pitch,input.run)) {
+        hidden = 0
         mode('swing')
         zip.restore()
       }
@@ -810,10 +820,17 @@ export function createMotor(ctx) {
         return
       }
     }
-    if (action.anchor && !rope.visible()) {
-      rope.release(.13)
-      mode('air')
-    }
+    const climbing = rising || ascent.aiming()
+    if (action.anchor && !rope.visible(climbing)) {
+      if (!hidden) hiddenInDive = v.y < -29
+      hidden += dt
+      if (climbing || hidden >= HIDDEN-1e-9) {
+        lostInDive = hiddenInDive
+        hidden = 0
+        rope.release(.13)
+        mode('air')
+      }
+    } else hidden = 0
     if (river?.contact()) {
       ascent.clear()
       if (river.enter(dive,impact)) {
@@ -1095,13 +1112,15 @@ export function createMotor(ctx) {
     advance(t,dt,input,viewYaw,viewPitch)
     if (holding) {
       if (action.anchor && (!line || line === 'corner')) caught = true
-      // A line lost in a dive, with the body still falling at diving speed,
-      // never held it: the button may catch one more.
+      // A line lost in a dive, with the body still falling at diving speed
+      // or cut by something met while it was, never held it: the button
+      // may catch one more.
       else if (caught && !action.anchor && !line && !action.ascent) {
-        if (v.y < -29) caught = false
+        if (v.y < -29 || lostInDive) caught = false
         else spent = true
       }
     }
+    lostInDive = false
     corner.scout(dt,!support && !action.wall && !line && action.mode !== 'swim')
     // The chain is spent by standing around, climbing or a long fall
     // without a line. It survives the gap between two swings.

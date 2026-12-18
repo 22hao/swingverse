@@ -243,3 +243,25 @@ test('pill: folds a few seconds in, or sooner as the first-visit line goes or th
   assert.equal(f.step(100,false,false),true)
   assert.equal(f.step(16,false,true),false)
 })
+
+test('live: those playing are everyone in the multiplayer rooms, paused ones included, where that is more',async()=>{
+  const {everyone}=await import('../worker/index.js')
+  const counted=(n,at=100)=>new Response(JSON.stringify({live:n,at}),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=7'}})
+  const request=new Request('https://swingverse.app/play/live')
+  const listed=cities=>async()=>new Response(JSON.stringify({cap:200,at:1,cities}),{headers:{'Content-Type':'application/json'}})
+  // More in the rooms than in play in a tab on show: the rooms' count.
+  let r=await everyone(counted(188),request,{},listed({manhattan:[196,85],sunset:[60]}))
+  assert.deepEqual(await r.json(),{live:341,at:100})
+  assert.equal(r.headers.get('Cache-Control'),'public, max-age=7')
+  // Fewer: the count of those in play stands.
+  r=await everyone(counted(400),request,{},listed({manhattan:[196],sunset:[]}))
+  assert.deepEqual(await r.json(),{live:400,at:100})
+  // No crowd, or a list that cannot be read: the count of those in play.
+  r=await everyone(counted(50),request,{},async()=>new Response('off',{headers:{'Content-Type':'text/plain'}}))
+  assert.deepEqual(await r.json(),{live:50,at:100})
+  r=await everyone(counted(50),request,{},async()=>{throw new Error('down')})
+  assert.deepEqual(await r.json(),{live:50,at:100})
+  // An answer that is not a count goes through as it was.
+  const none=new Response(null,{status:204})
+  assert.equal(await everyone(none,request,{},listed({manhattan:[9]})),none)
+})

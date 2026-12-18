@@ -8,7 +8,7 @@ import {archive} from './history.js'
 import {community} from './community.js'
 import {sender,Tally} from './tally.js'
 import {trouble} from './trouble.js'
-import {crowd} from './crowd.js'
+import {crowd,rooms} from './crowd.js'
 import {assetTypes,fileOf,guarded} from './files.js'
 export {CrowdRoom} from './crowd.js'
 
@@ -100,7 +100,26 @@ async function telemetry(request,env,ctx,path){
   if(path==='/play')return activity(request,stats,Date.now(),{send})
   if(path==='/play/attempt')return attempts(request,stats,Date.now(),{send,play:env.PLAY,remember:true})
   if(path==='/vitals')return vitals(request,stats,Date.now(),{send})
-  return live(request,stats,undefined,undefined,{store:env.STATS?'live_stats':'race_stats'})
+  return everyone(await live(request,stats,undefined,undefined,{store:env.STATS?'live_stats':'race_stats'}),request,env)
+}
+// Those playing now: the browsers in play in a tab on show, or, where there
+// are more, everyone in the multiplayer rooms, a paused or hidden page in a
+// room counted as playing. The rooms list is the one the Multiplayer panel
+// reads (crowd.js), kept for ten seconds as the count is.
+export async function everyone(response,request,env,list=rooms){
+  if(response.status!==200)return response
+  const body=await response.json()
+  const answer=extra=>new Response(JSON.stringify({...body,...extra}),{status:200,headers:response.headers})
+  try{
+    const url=new URL('/crowd/rooms',request.url)
+    const listed=await list(new Request(url),env,url)
+    if(listed.status!==200||!listed.headers.get('Content-Type')?.includes('json'))return answer()
+    const {cities}=await listed.json()
+    const inRooms=Object.values(cities??{}).flat().reduce((n,k)=>n+(Number.isSafeInteger(k)&&k>0?k:0),0)
+    return answer(inRooms>body.live?{live:inRooms}:{})
+  }catch{
+    return answer()
+  }
 }
 const telemetryPaths=new Set(['/play','/play/live','/play/attempt','/vitals'])
 

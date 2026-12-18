@@ -14,12 +14,12 @@ const sea=[.33,1.12,1.29], pearl=[1.22,1.18,1.05]
 // other is thrown. Work in the plane normal to the wrist-to-anchor chord.
 export function spool(nib,marks,side,dye) {
   const tip=V(), hand=V(), tangent=V(), aside=V(), up=V()
-  const speed=V(), change=V(), pull=V(), point=V()
+  const speed=V(), change=V(), pull=V(), point=V(), drop=V()
   const ink=[0,0,0], hair=[0,0,0]
   const modes=[{p:V(),v:V()},{p:V(),v:V()}]
-  let active=false, reach=0, age=0, free=0, tension=0, seed=0, travel=0
+  let active=false, reach=0, age=0, free=0, tension=0, seed=0, travel=0, sag=0
 
-  function reset(){ active=false; reach=0 }
+  function reset(){ active=false; reach=0; sag=0 }
 
   // The line as it hangs once caught, with no cast and no marks: for a
   // line that is first drawn when it has long been held.
@@ -70,6 +70,7 @@ export function spool(nib,marks,side,dye) {
       seed=side*1.73+t*7.1
       speed.copy(action.velocity)
       tension=0
+      sag=0
       aside.set(side*cos(yaw),0,-side*sin(yaw))
       for(const {p,v} of modes) { p.setScalar(0); v.setScalar(0) }
       marks.flick(wrist,tip,speed,'cast')
@@ -101,6 +102,7 @@ export function spool(nib,marks,side,dye) {
       age+=dt
       if(abs(age-flight)<1e-6) age=flight
       tension+=(action.tension-tension)*(1-exp(-29*dt))
+      sag+=((action.slack||0)-sag)*(1-exp(-12*dt))
       const p=min(1,age/flight)
       reach=p*(.46+.54*p+.73*p*(1-p))
       if(was<flight && age>=flight) marks.flick(tip,hand,speed,'catch')
@@ -125,6 +127,10 @@ export function spool(nib,marks,side,dye) {
     const light=u.lit.value*(1-u.night.value)
     const tint=light*.12
     const off=1-tension
+    // A line gone loose over the top of a swing hangs in a shallow curve:
+    // the dip of an arc that much longer than the chord.
+    const dip=min(.3*length,Math.sqrt(.375*length*sag))
+    drop.set(0,-1,0).addScaledVector(tangent,tangent.y)
     function path(q) {
       const f=reach*q, angle=PI*q
       const loose=sin(angle)
@@ -137,6 +143,7 @@ export function spool(nib,marks,side,dye) {
         .addScaledVector(modes[1].p,sin(2*PI*f))
         .addScaledVector(aside,.91*arc+curl*q*sin(twist)+.39*pulse*loose+flutter*sin(8*angle-wave))
         .addScaledVector(up,.35*arc+curl*q*.57*(.43+cos(twist))+flutter*cos(7*angle+wave))
+        .addScaledVector(drop,4*q*(1-q)*dip)
     }
 
     // A pair of split hairs lift out of the binding. They part farthest

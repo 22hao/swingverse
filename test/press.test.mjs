@@ -56,15 +56,17 @@ test('let go and pressed again, each press catches a line of its own',()=>{
 })
 
 test('landing with the button still down stands, and a fresh press springs and casts',()=>{
+  // The held line swings back and forth along the block, goes over the
+  // top and comes off, and the fall comes down on the street.
   const shapes = [ground,block(30,-60,36,300,60)]
-  const {ticks,lines} = fly(shapes,[0,0,60],8,t=>({y:1,grip:!(t > 6 && t < 6.1)}))
+  const {ticks,lines} = fly(shapes,[0,0,60],14,t=>({y:1,grip:!(t > 12 && t < 12.1)}))
   const landed = ticks.findIndex(k=>k.t > .5 && (k.mode === 'land' || k.mode === 'ground'))
-  assert(landed > 0 && ticks[landed].t < 6,'Never came down')
-  const held = ticks.slice(landed).filter(k=>k.t < 6)
+  assert(landed > 0 && ticks[landed].t < 12,'Never came down')
+  const held = ticks.slice(landed).filter(k=>k.t < 12)
   assert(held.every(k=>k.y < .1 && !k.anchor),'Jumped or cast again with the button held')
   assert.equal(lines.length,2)
-  assert(lines[0].t < .3 && lines[1].t > 6.1 && lines[1].t < 6.4,'The second line came with the second press')
-  assert(ticks.some(k=>k.t > 6.1 && k.t < 6.4 && k.vy > 10),'The fresh press springs off the ground')
+  assert(lines[0].t < .3 && lines[1].t > 12.1 && lines[1].t < 12.4,'The second line came with the second press')
+  assert(ticks.some(k=>k.t > 12.1 && k.t < 12.4 && k.vy > 10),'The fresh press springs off the ground')
 })
 
 // Down an avenue at speed on a held line, past the end of the block on the
@@ -103,8 +105,9 @@ test('steered hard with the keys on a held line, it still goes round the corner'
 })
 
 test('a held line met by a wall ahead still climbs it, and the climb is the press\'s line',()=>{
-  const shapes = [ground,block(30,40,36,140,120),block(-30,40,36,140,120),block(0,-80,120,40,160)]
-  const {ticks} = fly(shapes,[0,50,60],5,()=>({grip:true,y:1}),[0,0,-45])
+  // The wall stands where the swing meets it on the way up.
+  const shapes = [ground,block(30,40,36,140,120),block(-30,40,36,140,120),block(0,-50,120,40,160)]
+  const {ticks} = fly(shapes,[0,50,60],8,()=>({grip:true,y:1}),[0,0,-45])
   const climb = ticks.findIndex(k=>k.ascent)
   assert(climb > 0,'Never climbed')
   const end = ticks.findIndex((k,i)=>i > climb && !k.ascent && !k.anchor)
@@ -112,15 +115,18 @@ test('a held line met by a wall ahead still climbs it, and the climb is the pres
 })
 
 // Falling hard past the avenue's towers with the button held from the
-// start, the first line is caught in the dive. A post in its path cuts it.
-const post = (x,y,z) => ({tag:'building',x,y,z,w:1,h:1,d:1})
+// start, the first line is caught in the dive. A block that stays in its
+// path cuts it.
+const post = (x,y,z,w=1,h=1,d=1) => ({tag:'building',x,y,z,w,h,d})
+// The line is cut once it has been out of sight this long.
+const hidden = Math.round(.2/beat)
 const dive = (shapes,seconds=6) => fly(shapes,[0,200,0],seconds,()=>({grip:true,y:1}),[0,-60,-25])
 
 test('a line lost while still diving leaves the held button one more catch',()=>{
-  const {lines,ticks} = dive([...avenue,post(-7.1,145.5,-41.9)])
+  const {lines,ticks} = dive([...avenue,post(-7,145,-43,2,8,8)])
   assert(lines.length >= 2,'No second line after the first was cut in the dive')
   const end = off(ticks)
-  assert(ticks[end].vy < -29,'The first line was not cut in the dive')
+  assert(ticks[end-hidden].vy < -29,'The first line was not cut by a block met in the dive')
   assert(lines[1].t-ticks[end].t < .3,'The second line came late')
 })
 
