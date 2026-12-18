@@ -31,7 +31,7 @@ import {usernameSection} from './game/routes/username.js'
 import {island,remember,linkedMap,mapName,cities} from './map.js'
 import {multiplayerPanel} from './crowd/panel.js'
 import {invited} from './crowd/rooms.js'
-import {room} from './island/spare.js'
+import {budget} from './budget.js'
 import {splitMode,wideMode} from './island/perf/runs.js'
 import {earlyMode,androidPhone} from './island/perf/early.js'
 import {livePill,citySwitch,hold} from './game/live.js'
@@ -822,14 +822,21 @@ async function start(){
   const apple=!proof&&family(opened.renderer.getContext())==='apple'
   const pads=portions&&(apple||!!proof&&params.has('pads'))
   const ctx=makeStage(opened.renderer,{sky,art,low,portions,pads,quality,sheets})
-  // An iPhone or iPad in play keeps to one of the city's workers
-  // (island/index.js). ?single=1 or 0 asks for it or against it.
-  ctx.single=params.has('single')?params.get('single')!=='0':low&&apple&&matchMedia('(pointer:coarse)').matches
+  // What this device gives the city to hold (budget.js), now that its card
+  // is known: the same on every visit, whatever pages before it went
+  // through. ?budget=N asks for N MB.
+  const means=ctx.budget=budget({low,coarse:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory,
+    cores:navigator.hardwareConcurrency,gpu:apple?'apple':'',screen:[window.screen.width,window.screen.height],
+    ask:params.get('budget')})
+  // Counted at the first frame (vitals.js).
+  report?.budget(means)
+  // How many of the city's workers stay in play (island/index.js): one on
+  // an iPhone or iPad. ?single=1 or 0 asks for one or for all.
+  ctx.builders=params.has('single')?params.get('single')!=='0'?1:Infinity:means.workers
   // The bytes of the streamed city the page keeps on the card before it
   // lets go of what is behind the player (island/spare.js). ?room=N asks
-  // for N MB, and the capture builds keep all unless it does.
-  ctx.room=params.has('room')?Number(params.get('room'))*1048576:proof?0:
-    room({low,coarse:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory,died:report?.ended??0})
+  // for N MB, and the capture builds keep all unless it or ?budget does.
+  ctx.room=params.has('room')?Number(params.get('room'))*1048576:proof&&!means.asked?0:means.bytes
   holding=()=>({...opened.renderer.info.memory,programs:opened.renderer.info.programs?.length??0})
   // And their bytes (render/held.js): the band they fall in is counted with
   // the frame rate, and with a page the browser ends (vitals.js).
