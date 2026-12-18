@@ -67,6 +67,10 @@ export async function crowd(request,env,url){
 // each city's list ending before its first empty room; "off" where there
 // is no crowd, without a room being woken.
 //
+// A room that cannot answer (one starting again on new code, for a few
+// minutes after a release) counts as empty, so the others are still shown;
+// such an answer is not kept, and a later ask counts again.
+//
 // A count costs a call to each room in use and to the first empty one in
 // each city. The answer is the same for everyone, so it is counted at most
 // once every FRESH ms in each location: kept in the location's cache for
@@ -86,30 +90,36 @@ export async function rooms(request,env,url,now=Date.now(),cache=globalThis.cach
   counting??=(async()=>{
     const key=new Request(url.origin+'/crowd/rooms')
     let body=await cache?.match(key).then(hit=>hit?.json()).catch(()=>null)
-    if(!usable(body,now)){
-      // Each room says how many it holds at most, as it says how many are in it.
-      let cap=CAP
-      const counts=await tally(Object.keys(cities),async(city,i)=>{
+    if(usable(body,now))return {body,whole:true}
+    // Each room says how many it holds at most, as it says how many are in it.
+    let cap=CAP,whole=true
+    const counts=await tally(Object.keys(cities),async(city,i)=>{
+      try{
         const response=await room(env,city,i).fetch(new Request('https://room/count'))
         if(!response.ok)return 0
         const answer=await response.json()
         if(Number.isSafeInteger(answer.cap)&&answer.cap>0)cap=answer.cap
         return answer.n
-      })
-      body={cap,at:now,cities:counts}
-      await cache?.put(key,new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json',
-        'Cache-Control':'public, max-age='+FRESH/1000}})).catch(()=>{})
-    }
-    return body
+      }catch{
+        whole=false
+        return 0
+      }
+    })
+    body={cap,at:now,cities:counts}
+    if(whole)await cache?.put(key,new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json',
+      'Cache-Control':'public, max-age='+FRESH/1000}})).catch(()=>{})
+    return {body,whole}
   })()
+  let counted
   try{
-    kept=await counting
+    counted=await counting
   }catch{
     return new Response(null,{status:503,headers:{'Cache-Control':'no-store'}})
   }finally{
     counting=null
   }
-  return answer(kept)
+  if(counted.whole)kept=counted.body
+  return answer(counted.body)
 }
 
 // A socket opened only to be closed with a reason the page can read, which

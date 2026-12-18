@@ -190,13 +190,35 @@ test('with the crowd off the count says so and wakes no room',async()=>{
   assert.equal(asked,0)
 })
 
-test('a failed count answers 503 and is tried again next time',async()=>{
+test('a room that cannot answer counts as empty, the others are still shown, and a later ask counts again',async()=>{
   forget()
-  let fail=true
-  const env={CROWD_ROOM:{idFromName:n=>n,get:()=>({async fetch(){if(fail)throw new Error('gone');return Response.json({n:0})}})}}
-  assert.equal((await count(env,1000,store())).status,503)
-  fail=false
-  assert.equal((await count(env,1001,store())).status,200)
+  const counts={'manhattan-0':60,'manhattan-1':35,'sunset-0':4},failing=new Set(['manhattan-1'])
+  const calls=[]
+  const env={CROWD_ROOM:{idFromName:n=>n,get:name=>({async fetch(){
+    calls.push(name)
+    if(failing.has(name))throw new Error('Durable Object reset because its code was updated.')
+    return Response.json({n:counts[name]??0,cap:200})
+  }})}}
+  const cache=store()
+  const first=await count(env,1000,cache)
+  assert.equal(first.status,200)
+  assert.deepEqual(await first.json(),{cap:200,at:1000,cities:{manhattan:[60],sunset:[4]}})
+  // Not kept, here or in the location's cache: a later ask counts again.
+  assert.equal(cache.kept.size,0)
+  const before=calls.length
+  failing.clear()
+  const second=await count(env,1001,cache)
+  assert.ok(calls.length>before)
+  assert.deepEqual(await second.json(),{cap:200,at:1001,cities:{manhattan:[60,35],sunset:[4]}})
+  assert.equal(cache.kept.size,1)
+})
+
+test('when every room fails the count still answers, with no one in',async()=>{
+  forget()
+  const env={CROWD_ROOM:{idFromName:n=>n,get:()=>({async fetch(){throw new Error('gone')}})}}
+  const response=await count(env,1000,store())
+  assert.equal(response.status,200)
+  assert.deepEqual(await response.json(),{cap:200,at:1000,cities:{manhattan:[],sunset:[]}})
 })
 
 test('a room asked how many are in it makes nothing and starts nothing',async()=>{
