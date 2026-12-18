@@ -59,7 +59,9 @@ export function blocks(plan,{low = false} = {}) {
     const edges = b.faces
     if (edges.length < 3) continue
     let perimeter = 0, cx = 0, cz = 0
-    edges.forEach((e,i) => {
+    // (A loop, not a function over each: what this returns would hold all
+    // such a function reads, the plan with it, for as long as it is kept.)
+    for (const [i,e] of edges.entries()) {
       const n = edges[(i+1)%edges.length]
       e.free = true
       e.island = true
@@ -68,7 +70,7 @@ export function blocks(plan,{low = false} = {}) {
       e.room = Math.max(.9,Math.min(PAVEMENT,away(e.x,e.z,s.points)-s.width/2))
       perimeter += e.length
       cx += e.x*e.length; cz += e.z*e.length
-    })
+    }
     cx /= perimeter; cz /= perimeter
     const band = plan.streets[edges[0].street].band
     const first = edges[0]
@@ -131,6 +133,10 @@ export function walkway(x,z,ux,uz,length,count) {
 export function islandPeople(ctx,plan) {
   const map = blocks(plan,{low:!!ctx.low})
   for (const g of map.list) ball(g)
+  // From here on only the plan's zones are asked for, as walks come with
+  // their tiles. Held by themselves, they keep none of the rest of it: its
+  // streets and junctions are for the making, and go once that is done.
+  const places = {zones:plan.zones}
   // The walks across plazas and lots come with their tiles; each is kept
   // once found, so its people never leave while in view.
   const known = new Set(), near = map.near
@@ -184,7 +190,7 @@ export function islandPeople(ctx,plan) {
         known.add(key)
         const length = Math.hypot(a[o],a[o+2])
         if (length < 4) continue
-        const busy = phone(zoneAt(plan,a[o+12],a[o+14]).people,ctx.low)/zoneAt(plan,a[o+12],a[o+14]).people
+        const busy = phone(zoneAt(places,a[o+12],a[o+14]).people,ctx.low)/zoneAt(places,a[o+12],a[o+14]).people
         const g = walkway(a[o+12],a[o+14],a[o]/length,a[o+2]/length,length,Math.round(a[o+5]*busy))
         ball(g)
         const ex = a[o+12]+a[o], ez = a[o+14]+a[o+2]

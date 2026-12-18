@@ -181,7 +181,7 @@ export function buildFarCity(far,grid,bands,[i0,i1,j0,j1],feet = null,simple = f
     }
     spans.push(cell,wallsFrom,L.ni,roofsFrom,D.ni)
   }
-  return {walls:L.geometry(),decks:D.geometry(),spans:Int32Array.from(spans)}
+  return {walls:L.geometry(true),decks:D.geometry(true),spans:Int32Array.from(spans)}
 }
 
 // Buildings that are no tile's, all drawn the far way and never hidden:
@@ -197,7 +197,7 @@ export function buildFarBlocks(list,{band = 4,simple = true,cell = null,solid = 
   const L = new Layer(cell == null ? {bay:4,house:4} : {bay:4,house:4,cell:1}), D = new Layer(cell == null ? {} : {cell:1})
   const shapes = solid ? [] : null
   for (const r of list) one(L,D,r,band,cell ?? 0,null,simple,shapes)
-  return {walls:L.geometry(),decks:D.geometry(),...solid ? {shapes:Float32Array.from(shapes)} : {}}
+  return {walls:L.geometry(true),decks:D.geometry(true),...solid ? {shapes:Float32Array.from(shapes)} : {}}
 }
 
 // One building into walls L and roofs D.

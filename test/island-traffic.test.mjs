@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {setFlagsFromString} from 'node:v8'
+import {runInNewContext} from 'node:vm'
 import {readPlan} from '../src/island/plan.js'
 import {traffic,circuits,fitted,roads,LANE} from '../src/island/traffic/routes.js'
 import {sides} from '../src/island/road/page.js'
@@ -116,6 +118,21 @@ test('the island blocks walk round closed, with faces in order', () => {
     }
   }
   assert.ok(map.near(130,90,150).length > 3)
+})
+
+test('the blocks keep the faces their people walk, and none of the plan\'s streets and junctions',async () => {
+  // A collection, asked for outright.
+  setFlagsFromString('--expose-gc')
+  const collect = runInNewContext('gc')
+  let own = readPlan(JSON.parse(readFileSync(new URL('../data/island/plan.json',import.meta.url),'utf8')))
+  const map = blocks(own), streets = new WeakRef(own.streets), junctions = new WeakRef(own.junctions)
+  own = null
+  // (What a weak reference is made of is held to the end of its turn.)
+  await new Promise(resolve => setTimeout(resolve))
+  collect()
+  assert.ok(!streets.deref(),'the streets are held')
+  assert.ok(!junctions.deref(),'the junctions are held')
+  assert.ok(map.near(0,0,200).every(g => g.edges.length >= 3 && g.S === g.edges[0]))
 })
 
 test('a zone in the plan packs its streets with more cars, more cabs and a bigger crowd, and leaves the rest as they were', () => {

@@ -5,6 +5,7 @@
 // is behind the camera. What is drawn is the same, triangle for triangle.
 import {BufferAttribute,BufferGeometry,Matrix4,Mesh,MeshBasicMaterial,StaticDrawUsage} from 'three'
 import {bufferOf,pad} from '../../render/pad.js'
+import {free} from '../../render/free.js'
 import {isKept} from '../../render/keep.js'
 
 // Meshes with fewer triangles, or narrower than two squares, stay whole.
@@ -216,6 +217,7 @@ export function cells(geometry,size,least = CELLS.triangles) {
     out.set([start,at-start,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,Math.hypot(x1-x0,y1-y0,z1-z0)/2,x0,z0,x1,z1,column,row],SQUARE*k++)
   }
   index.set(sorted)
+  free(sorted)
   return out
 }
 

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {isKept} from './keep.js'
 import {bufferOf,pad} from './pad.js'
+import {sent} from './free.js'
 
 // Everything the scene holds reaches the card a batch a frame, before the
 // first frame draws it all at once. A phone that takes the whole island's
@@ -48,7 +49,16 @@ function weight(o,seen,read) {
 // game reads back, the colliders and the plan, is held apart from these.
 // Bounds are found first, for the culling. Meshes that keep their arrays:
 // dynamic ones, any keep(o) and any whose buffer is kept (render/keep.js).
-function discard() { this.array = null }
+// But for an index that is kept, written again to choose what is drawn (a
+// bridge's, by what is in view): it stays, and the vertices it draws from,
+// which nothing writes or reads again, go like any others.
+// A padded copy was made here and nothing else holds it (a mesh that came
+// with one is left alone): its bytes go back at once (render/free.js). Any
+// other array may be read by whoever made it, and is the collector's.
+function discard() {
+  if (this.isInterleavedBuffer) sent.call(this)
+  else this.array = null
+}
 const buffers = g => [...Object.values(g.attributes),...g.index ? [g.index] : []]
 // pads: their fields are padded first (render/pad.js).
 export function shed(scene,{keep = () => false,pads = false} = {}) {
@@ -58,8 +68,8 @@ export function shed(scene,{keep = () => false,pads = false} = {}) {
     const g = o.geometry
     if (o.isInstancedMesh || o.isSkinnedMesh || o.userData.dynamic || keep(o) ||
         g.isInstancedBufferGeometry || Object.keys(g.morphAttributes).length) return false
-    return !buffers(g).some(a => !a.array || a.usage !== T.StaticDrawUsage || a.version || a.isInterleavedBufferAttribute ||
-      a.isInstancedBufferAttribute || Object.hasOwn(a,'onUploadCallback') || isKept(a))
+    return !buffers(g).some(a => !(a === g.index && isKept(a)) && (!a.array || a.usage !== T.StaticDrawUsage || a.version ||
+      a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || Object.hasOwn(a,'onUploadCallback') || isKept(a)))
   }
   // Each buffer: whether every mesh that draws it may let it go.
   const ok = new Map()
@@ -75,7 +85,7 @@ export function shed(scene,{keep = () => false,pads = false} = {}) {
     if (!g.boundingSphere) g.computeBoundingSphere()
     if (!g.boundingBox) g.computeBoundingBox()
     if (pads) pad(g,steps)
-    for (const a of buffers(g).map(bufferOf)) if (!done.has(a)) { done.add(a); bytes += a.array.byteLength; a.onUpload(discard) }
+    for (const a of buffers(g).map(bufferOf)) if (!done.has(a) && !isKept(a)) { done.add(a); bytes += a.array.byteLength; a.onUpload(discard) }
   }
   return bytes
 }

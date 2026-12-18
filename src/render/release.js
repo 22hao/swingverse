@@ -2,6 +2,7 @@ import { StaticDrawUsage } from 'three'
 import { ensureBounds } from './bounds.js'
 import { isKept } from './keep.js'
 import { bufferOf, pad } from './pad.js'
+import { sent } from './free.js'
 import { trim } from './budget.js'
 
 // These byte fields are painted once. Traffic, skeletons and pedestrians
@@ -23,8 +24,13 @@ function afterUpload(texture) {
   }
 }
 
+// A padded copy was made here (staticBatch) and nothing else holds it:
+// its bytes go back at once (render/free.js). Any other array may be read
+// by whoever made it, and is the collector's.
 function discardArray() {
-  if (this.version === 0 && this.usage === StaticDrawUsage && !isKept(this)) this.array = null
+  if (this.version !== 0 || this.usage !== StaticDrawUsage || isKept(this)) return
+  if (this.isInterleavedBuffer) sent.call(this)
+  else this.array = null
 }
 
 function staticBatch(mesh, shared, pads) {

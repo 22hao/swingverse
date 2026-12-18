@@ -3,6 +3,33 @@
 // (lowest priority) first. make: a new worker (tests hand in their own).
 export function pool(count,start = count,make = () => new Worker(new URL('./worker.js',import.meta.url),{type:'module'})) {
   const workers = [], queue = [], waiting = new Map()
+  // Jobs asked with a gate (gate.js) are counted in it from when a worker
+  // takes them until whoever asked has let their answer go, so a gate
+  // bounds the answers that wait on the page and those on their way. A
+  // job there is no room for stays in the queue, and its turn goes to the
+  // one after it: no worker waits on a gate. An answer not yet come is
+  // counted as large as the last of its kind were (sized: the largest
+  // of them, a quarter less with each smaller one since), and as itself
+  // once it is here. Jobs are of a kind by what they were asked as (like),
+  // or else by their gate; of a kind none has come of yet, one is built
+  // at a time (blind). watched: what ends the pool's watch on each gate,
+  // which deals the queue again whenever bytes are given back.
+  const sized = new Map(), blind = new Set(), watched = new Map()
+  const kind = job => job.like ?? job.gate
+  const fits = job => sized.has(kind(job)) ? job.gate.room(sized.get(kind(job))) : !blind.has(kind(job)) && job.gate.room(0)
+  function take(job) {
+    if (!sized.has(kind(job))) blind.add(kind(job))
+    job.gate.take(job.took = sized.get(kind(job)) ?? 0)
+  }
+  // A job a worker took has ended, with an answer of so many bytes or none.
+  function settle(job,bytes = null) {
+    blind.delete(kind(job))
+    if (bytes != null) sized.set(kind(job),Math.max(bytes,Math.ceil(.75*(sized.get(kind(job)) ?? 0))))
+    const took = job.took
+    job.took = 0
+    job.gate.take(bytes ?? 0)
+    job.gate.done(took)
+  }
   // Jobs asked ahead of the page (ahead()), by their message, until the
   // page asks for the same message (run()) and takes them over.
   const early = new Map()
@@ -14,40 +41,59 @@ export function pool(count,start = count,make = () => new Worker(new URL('./work
       if (data.ready) { worker.ready = true; return }
       const job = waiting.get(data.id)
       if (!job) return
-      if (data.part) { job.part?.(data); return }
+      if (data.part) {
+        // A part with a cost is one its worker counts until the page has
+        // taken it (worker.js, paced): told so once whoever it is for has
+        // had it, unless they keep it for later and tell it then (ahead).
+        const taken = () => { if (data.cost) worker.postMessage({id:data.id,taken:data.cost}) }
+        let kept = false
+        try { kept = job.part?.(data,taken) === true } finally { if (!kept) taken() }
+        return
+      }
       waiting.delete(data.id)
-      worker.busy = null
       if (data.error) job.reject(new Error(data.error))
       else job.resolve(data)
-      next()
+      if (worker.busy === job) worker.busy = null
+      // Asked with a gate, an answer says how to give its bytes back
+      // (spent), for whoever asked to call once it holds them no more.
+      if (job.gate) {
+        const bytes = data.error ? null : data.bytes ?? 0
+        if (bytes) data.spent = back(job.gate,bytes)
+        settle(job,bytes)
+      }
+      deal()
     }
     worker.onerror = event => {
       event.preventDefault?.()
       const job = worker.busy
       if (job) { waiting.delete(job.message.id); job.reject(new Error(event.message || 'island worker failed')) }
       worker.busy = null
-      next()
+      if (job?.gate) settle(job)
+      deal()
     }
     workers.push(worker)
   }
   for (let k = 0; k < start; k++) add()
-  function next() {
+  function deal() {
     queue.sort((a,b) => a.priority()-b.priority())
     for (const [k,worker] of workers.entries()) {
       if (worker.busy || !queue.length) continue
-      // A pinned job waits for its own worker (which keeps what it needs).
-      const at = queue.findIndex(j => j.pin == null || j.pin === k)
+      // A pinned job waits for its own worker (which keeps what it needs),
+      // one asked with a gate for room in it.
+      const at = queue.findIndex(j => (j.pin == null || j.pin === k) && (!j.gate || fits(j)))
       if (at < 0) continue
       const job = queue.splice(at,1)[0]
+      if (job.gate) take(job)
       worker.busy = job
       waiting.set(job.message.id,job)
       worker.postMessage(job.message)
     }
   }
-  function queued(message,{priority = () => 0,part,pin = null} = {}) {
+  function queued(message,{priority = () => 0,part,pin = null,gate = null,like = null} = {}) {
     return new Promise((resolve,reject) => {
-      queue.push({message:{...message,id:serial++},priority,part,pin,resolve,reject})
-      next()
+      if (gate && !watched.has(gate)) watched.set(gate,gate.watch(deal))
+      queue.push({message:{...message,id:serial++},priority,part,pin,gate,like,took:0,resolve,reject})
+      deal()
     })
   }
   function run(message,options = {}) {
@@ -68,29 +114,45 @@ export function pool(count,start = count,make = () => new Worker(new URL('./work
     ahead(message,options = {}) {
       const key = keyOf(message)
       if (early.has(key)) return
+      // The parts that wait, each with the word its worker is given once
+      // it has been taken (above).
       const parts = []
-      let to = null, sent = false
-      const answer = queued(message,{...options,part:data => { sent = true; if (to) to(data); else parts.push(data) }})
+      let to = null, sent = false, waits = true
+      const answer = queued(message,{...options,part:(data,taken) => {
+        sent = true
+        if (waits) { parts.push([data,taken]); return true }
+        to?.(data)
+      }})
       answer.catch(() => {})
+      // Each part that waited is handed on and told taken, whatever became
+      // of the one before it: the first failure is thrown once all are.
+      const pass = part => {
+        waits = false
+        to = part
+        const failed = []
+        for (const [data,taken] of parts.splice(0)) try { to?.(data) } catch (error) { failed.push(error) } finally { taken() }
+        if (failed.length) throw failed[0]
+      }
       early.set(key,{take(again,options) {
-        to = options.part ?? null
-        for (const data of parts.splice(0)) to?.(data)
+        pass(options.part ?? null)
         return answer.catch(error => {
           if (sent) throw error
           return queued(again,options)
         })
-      }})
+      },drop:() => pass(null)})
     },
-    // Let go of jobs asked ahead that the page never asked for.
+    // Let go of jobs asked ahead that the page never asked for, and of
+    // the parts they sent.
     forget() {
       const keys = new Set(early.keys())
+      for (const job of early.values()) job.drop()
       early.clear()
       if (keys.size) this.drop(message => keys.has(keyOf(message,'id')))
     },
     // Start the rest, or one more (one: true); whether all have started.
     grow(one = false) {
       while (workers.length < count) { add(); if (one) break }
-      next()
+      deal()
       return workers.length >= count
     },
     // Let every worker go, if none has work; jobs wait for grow().
@@ -103,8 +165,12 @@ export function pool(count,start = count,make = () => new Worker(new URL('./work
     // Let every worker go now, and every job with them.
     close() {
       early.clear()
-      for (const job of [...queue.splice(0),...waiting.values()]) job.reject(new Error('closed'))
+      const left = [...waiting.values()]
+      for (const job of [...queue.splice(0),...left]) job.reject(new Error('closed'))
       waiting.clear()
+      for (const end of watched.values()) end()
+      watched.clear()
+      for (const job of left) if (job.gate) settle(job)
       for (const w of workers) w.terminate()
       workers.length = 0
     },
@@ -144,6 +210,17 @@ export function hiring(staff) {
   }
 }
 
+// What gives an answer's bytes back to its gate, once. (It keeps nothing
+// of the answer.)
+function back(gate,bytes) {
+  let gone = false
+  return () => {
+    if (gone) return
+    gone = true
+    gate.done(bytes)
+  }
+}
+
 // A message as text, the same whatever order its keys were written in
 // (an array keeps its order); skip: a key of the message itself left out.
 export function keyOf(message,skip = null) {
@@ -156,11 +233,19 @@ export function keyOf(message,skip = null) {
 // A pool that let its workers go (retire) starts them again one at a time,
 // after ms apart, counted from the first call, and no more than most of
 // them. The step it returns is called each frame with the time: true once
-// every worker it will start has started.
-export function regrowth(shop,after,most = Infinity) {
+// every worker it will start has started. late: the pool had work when
+// it was to let them go, and kept them: they are let go at the first
+// step that finds it with none, and the wait counted from then; with
+// work at every step of a whole wait, they are kept after all.
+export function regrowth(shop,after,most = Infinity,late = false) {
   let at = null
   return now => {
     at ??= now+after
+    if (late) {
+      if (shop.retire()) at = now+after
+      else if (now < at) return false
+      late = false
+    }
     if (now < at) return false
     at = now+after
     if (shop.size >= most) return true

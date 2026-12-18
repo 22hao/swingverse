@@ -4,6 +4,8 @@
 // rather than copied.
 import {packer} from '../world/parcel.js'
 import {pad} from '../render/pad.js'
+import {free} from '../render/free.js'
+import {gate} from '../gate.js'
 import {decodeTile,decodeFar,decodeBase,TILE} from './format.js'
 import {buildTile,buildBase} from './build.js'
 import {wallFeet} from './far.js'
@@ -67,13 +69,22 @@ const towers = f => {
   return new Float32Array(out)
 }
 
-function send(id,result,extra={}) {
+// Every parcel tells the bytes of its buffers. way: a gate (gate.js) on the
+// bytes of a job's pieces the page has yet to take. The piece then leaves
+// once there is room for it, and tells them as its cost.
+function send(id,result,extra={},way=null) {
   const {pack,transfer} = packer()
-  const parcel = pack(result,'island')
-  self.postMessage({id,parcel,...extra},transfer())
+  const parcel = pack(result,'island'), buffers = transfer()
+  const bytes = buffers.reduce((n,b) => n+(b.byteLength ?? 0),0)
+  if (!way) return self.postMessage({id,parcel,bytes,...extra},buffers)
+  return way.admit(bytes).then(() => self.postMessage({id,parcel,cost:bytes,...extra},buffers))
 }
+// The gates of the jobs sent that way, by job.
+const ways = new Map()
 
 self.onmessage = async ({data}) => {
+  // The page has taken a piece (pool.js).
+  if (data.taken) { ways.get(data.id)?.done(data.taken); return }
   const {id,kind} = data, began = performance.now()
   try {
     if (kind === 'tile') {
@@ -87,7 +98,7 @@ self.onmessage = async ({data}) => {
       // page (perf/merged.js), which is written as they come: left as they are.
       if (data.pads) {
         const done = new Map()
-        for (const g of [result.solid,result.shade,...(result.layers ?? []).map(l => l.geometry)]) pad(g,done)
+        for (const g of [result.solid,result.shade,...(result.layers ?? []).map(l => l.geometry)]) pad(g,done,null,free)
       }
       send(id,result,{ms:performance.now()-began,fetch:fetched-began})
     } else if (kind === 'far') {
@@ -95,13 +106,22 @@ self.onmessage = async ({data}) => {
       if (data.towers) send(id,{towers:towers(far)},{part:true})
       // Walls no eye can reach are left out: found once for the island.
       feet ??= wallFeet(far,suppressor())
+      // Paced, no more than that many bytes of regions are on their way to
+      // the page at once: a region that would pass it waits here, built,
+      // and the one after it is not begun, until the page has taken some.
+      // A page busy with its own stages would else be sent the whole island
+      // to hold until it is free.
+      const way = data.paced ? gate(data.paced) : null
+      if (way) ways.set(id,way)
       for (const region of data.regions) {
         const r = buildFarCity(far,data.grid,data.bands,region,feet,!!data.simple)
         // The boxes' indices, which are never written again, in squares.
         if (data.simple) Object.assign(r,squared(r))
-        if (data.pads) { pad(r.walls); pad(r.decks) }
-        send(id,{region,...r},{part:true})
+        if (data.pads) { pad(r.walls,undefined,null,free); pad(r.decks,undefined,null,free) }
+        const leaving = send(id,{region,...r},{part:true},way)
+        if (leaving) await leaving
       }
+      ways.delete(id)
       self.postMessage({id,done:true,ms:performance.now()-began})
     } else if (kind === 'solid') {
       // A tile that could not be built: the far tier's boxes for its buildings.
@@ -123,6 +143,7 @@ self.onmessage = async ({data}) => {
       send(id,{...buildBase(shapes),land:shapes.filter(s => s.kind === 0).flatMap(s => s.rings)},{ms:performance.now()-began})
     }
   } catch (error) {
+    ways.delete(id)
     self.postMessage({id,error:String(error?.stack || error)})
   }
 }

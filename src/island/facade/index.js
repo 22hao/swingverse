@@ -165,7 +165,7 @@ export function facades({low = false,walls,tiers}) {
         }
         const layer = kit.layers.get(name) ?? new Layer()
         if (geometry) into(layer,geometry)
-        const g = layer.geometry()
+        const g = layer.geometry(true)
         if (g) layers.push({name:'fine',geometry:g,reach:reach[name] ?? reach.near,shadow:false})
       }
       return {layers,solids:kit.solids,markers:kit.markers,lights:kit.lights}

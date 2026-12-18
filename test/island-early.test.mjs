@@ -198,3 +198,36 @@ test('workers let go start again one at a time, a wait apart, and no more than a
   assert.equal(one.shop.size,1,'never a second')
   assert.equal(one.made.length,2,'the one it loaded with and the one in play')
 })
+
+test('workers kept because they had work are let go at the first step that finds them with none',() => {
+  const busy = () => {
+    const {made,make} = crew()
+    const shop = pool(2,1,make)
+    const job = shop.run({kind:'tile'})
+    assert.equal(shop.retire(),false,'at work')
+    return {made,shop,job,done:() => made[0].onmessage({data:{id:0}})}
+  }
+  const late = busy(), step = regrowth(late.shop,4000,Infinity,true)
+  assert.equal(step(1000),false)
+  assert.equal(late.shop.size,1,'still at work')
+  late.done()
+  assert.equal(step(3000),false)
+  assert.equal(late.shop.size,0,'let go')
+  assert.equal(step(6999),false,'the wait is counted from then')
+  assert.equal(late.shop.size,0)
+  assert.equal(step(7000),false)
+  assert.equal(late.shop.size,1)
+  assert.equal(step(11000),true)
+  assert.equal(late.shop.size,2)
+  assert.equal(late.made.length,3,'the one it loaded with and two fresh')
+  // At work through the whole wait, it stays, and the second starts as it would have.
+  const kept = busy(), on = regrowth(kept.shop,4000,Infinity,true)
+  assert.equal(on(0),false)
+  assert.equal(on(3999),false)
+  assert.equal(kept.shop.size,1)
+  assert.equal(on(4000),true)
+  assert.equal(kept.shop.size,2)
+  kept.done()
+  assert.equal(kept.shop.size,2,'not let go later, in the middle of play')
+  assert.equal(kept.made.length,2)
+})

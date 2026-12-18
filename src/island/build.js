@@ -5,6 +5,7 @@
 // buildings it holds.
 import {BufferAttribute,BufferGeometry,DataUtils,Float16BufferAttribute,ShapeUtils,Vector2} from 'three'
 import {area,grain,offset,reverse} from './polygon.js'
+import {free,resized} from '../render/free.js'
 import {cover} from './cover.js'
 import {PARTY,TILE} from './format.js'
 import {style,random,dye} from './style.js'
@@ -64,17 +65,13 @@ export class Layer {
   grow(verts,indices) {
     if (this.n+verts > this.cap) {
       const cap = Math.max(this.cap*2,this.n+verts)
-      const resize = (a,size) => { const b = new a.constructor(size*cap); b.set(a); return b }
+      const resize = (a,size) => resized(a,size*cap)
       this.pos = resize(this.pos,3); this.nrm = resize(this.nrm,3); this.col = resize(this.col,3)
       this.srf = resize(this.srf,3); this.uv = resize(this.uv,2)
       for (const k in this.more) this.more[k] = resize(this.more[k],this.extras[k])
       this.cap = cap
     }
-    if (this.ni+indices > this.idx.length) {
-      const b = new Uint32Array(Math.max(this.idx.length*2,this.ni+indices))
-      b.set(this.idx)
-      this.idx = b
-    }
+    if (this.ni+indices > this.idx.length) this.idx = resized(this.idx,Math.max(this.idx.length*2,this.ni+indices))
   }
   // style: {color:[r,g,b], kind, glow, ao}; extra: {name:[...]} constant for these points.
   points(list,normal,style,extra) {
@@ -98,18 +95,31 @@ export class Layer {
     this.ni += 6
   }
   tri(i,j,k) { this.idx[this.ni++] = i; this.idx[this.ni++] = j; this.idx[this.ni++] = k }
-  geometry() {
-    if (!this.n) return null
+  // last: the layer is not drawn on again. Its own arrays are then let go
+  // one by one as the geometry's are made, not all held beside them until
+  // the layer itself is collected.
+  geometry(last = false) {
+    if (!this.n) { if (last) this.drop(); return null }
     const g = new BufferGeometry(), n = this.n
-    g.setAttribute('position',new BufferAttribute(this.pos.slice(0,3*n),3))
-    g.setAttribute('normal',new BufferAttribute(this.nrm.slice(0,3*n),3,true))
-    g.setAttribute('color',new BufferAttribute(this.col.slice(0,3*n),3,true))
-    g.setAttribute('surface',halves(this.srf.subarray(0,3*n),3))
-    g.setAttribute('uv',halves(this.uv.subarray(0,2*n),2))
-    for (const k in this.more) g.setAttribute(k,halves(this.more[k].subarray(0,this.extras[k]*n),this.extras[k]))
-    g.setIndex(new BufferAttribute(n < 65535 ? Uint16Array.from(this.idx.subarray(0,this.ni)) : this.idx.slice(0,this.ni),1))
+    const cut = (a,length) => last ? resized(a,length) : a.slice(0,length)
+    const half = (a,size) => { const h = halves(a.subarray(0,size*n),size); if (last) free(a); return h }
+    g.setAttribute('position',new BufferAttribute(cut(this.pos,3*n),3))
+    g.setAttribute('normal',new BufferAttribute(cut(this.nrm,3*n),3,true))
+    g.setAttribute('color',new BufferAttribute(cut(this.col,3*n),3,true))
+    g.setAttribute('surface',half(this.srf,3))
+    g.setAttribute('uv',half(this.uv,2))
+    for (const k in this.more) g.setAttribute(k,half(this.more[k],this.extras[k]))
+    if (n < 65535) g.setIndex(new BufferAttribute(Uint16Array.from(this.idx.subarray(0,this.ni)),1))
+    else g.setIndex(new BufferAttribute(cut(this.idx,this.ni),1))
+    if (last) this.drop()
     g.computeBoundingSphere()
     return g
+  }
+  // Let the layer's arrays go: it is not drawn on or read again.
+  drop() {
+    for (const a of [this.pos,this.nrm,this.col,this.srf,this.uv,this.idx,...Object.values(this.more)]) free(a)
+    this.pos = this.nrm = this.col = this.srf = this.uv = this.idx = null
+    this.more = {}
   }
 }
 
@@ -448,6 +458,7 @@ export function buildTile(t,bands,{parks = [],low = false,plain = false,detail =
   if (added) {
     // Only the richer layers; what they stand on is already there.
     const layers = extra.layers.filter(l => l.name === 'fine' || l.name === 'iron' || sheetLayer(l.name))
+    for (const l of [L.walls,L.decks,L.solid]) l.drop()
     return {layers,vertices:layers.reduce((n,l) => n+l.geometry.attributes.position.count,0)}
   }
   const own = shapes.length
@@ -504,8 +515,8 @@ export function buildTile(t,bands,{parks = [],low = false,plain = false,detail =
   const strolls = quay ? {paths:new Float32Array(quay.paths.flat()),seats:new Float32Array(quay.seats.flat())} : null
   // The walk's lanterns [x, y, z, colour], lit as the city lights its own.
   const lanterns = quay ? new Float32Array(quay.lanterns) : null
-  const trim = L.solid.geometry(), trimCells = squares && trim ? cells(trim,CELL) : null
-  return {strolls,quays,lanterns,walls:L.walls.geometry(),decks:L.decks.geometry(),solid:trim,trimCells,shade:L.shade.geometry(),road:road.geometry(),shapes:solid,owners,dress,shops,glows,contacts,layers:extra.layers,
+  const trim = L.solid.geometry(true), trimCells = squares && trim ? cells(trim,CELL) : null
+  return {strolls,quays,lanterns,walls:L.walls.geometry(true),decks:L.decks.geometry(true),solid:trim,trimCells,shade:L.shade.geometry(),road:road.geometry(true),shapes:solid,owners,dress,shops,glows,contacts,layers:extra.layers,
     vertices:L.walls.n+L.decks.n+L.solid.n+road.n+extra.layers.reduce((n,l) => n+l.geometry.attributes.position.count,0)}
 }
 
@@ -528,7 +539,7 @@ export function buildFar(far,grid,bands,[i0,i1,j0,j1]) {
     lid(L.decks,[ring],top,{color:st.roof,kind:st.roofKind})
     L.decks.more.cell.fill(cell,before,L.decks.n)
   }
-  return {walls:L.walls.geometry(),decks:L.decks.geometry()}
+  return {walls:L.walls.geometry(true),decks:L.decks.geometry(true)}
 }
 
 // The land at street level with its quay down to the water, and the parks.
@@ -553,5 +564,5 @@ export function buildBase(shapes) {
     const g = .85+.3*rnd()
     lid(parks,s.rings,STREET+.06,{color:[.17*g,.3*g,.08*g],kind:'leaf'})
   }
-  return {ground:ground.geometry(),parks:parks.geometry()}
+  return {ground:ground.geometry(true),parks:parks.geometry(true)}
 }

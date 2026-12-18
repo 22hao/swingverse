@@ -42,6 +42,9 @@ async function model(descriptor,block,low,sheets){
     }
   }))
   const asset=await loader.parseAsync(descriptor,'')
+  // The parser holds the pack's block, and all it read from it, for as long
+  // as it is held. Nothing asks it again once the scene is made.
+  asset.parser=null
   // A loader that decodes through an image element takes no options, and
   // handed the light tier the scan at full size, four times the texels:
   // there it is resized after the decode.
