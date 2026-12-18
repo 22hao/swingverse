@@ -26,8 +26,7 @@ export const BUILDER = 160*MB
 // By class: MB of the streamed city on the card (what island/index.js
 // counts of tiles, their layers and the far tier), and builders in play.
 //   full    a computer on the full tier
-//   light   a computer on the light tier (4 GB or less, Low, or a page
-//           that came back from a lost context)
+//   light   a computer on the light tier (4 GB or less, or Low)
 //   phone   a phone or tablet that tells more than 4 GB, or none
 //   small   one that tells 4 GB or less
 //   ipad, iphone  an Apple card behind a touch screen. Its browser ends a

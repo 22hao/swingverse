@@ -148,12 +148,12 @@ function gone(e){
   // Nothing of the crowd's may keep the page from coming back.
   try{people?.stop()}catch{}
   // The scene's source data is released after upload, so it cannot be
-  // restored in place. Reload, on the lighter tier.
+  // restored in place. Reload, at the same settings.
   const ended=ending()
   again=gfx.lost({playing:started,...ended})
   // Where every context was lost at birth (render/open.js), nothing the page
-  // can ask for helps, lighter graphics least: the browser must start afresh.
-  const button=()=>failed(lived?'The graphics connection was lost. Try again with lighter graphics.':
+  // can ask for helps: the browser must start afresh.
+  const button=()=>failed(lived?'The graphics connection was lost. Try again.':
     'The browser’s graphics have stopped. Close the browser completely, then open it again.')
   // A page that shows an error already keeps its button.
   if(!again||!lived||screen.classList.contains('error'))return button()
@@ -988,7 +988,6 @@ async function start(){
     // its logo as the count of players does (game/live.js).
     setTimeout(()=>document.getElementById('made-with')?.classList.add('folded'),hold)
     realtime(ctx,game,wardrobe)
-    gfx.ready()
   }
 }
 
