@@ -78,7 +78,9 @@ CREATE TABLE IF NOT EXISTS player_days (
   swim_ms INTEGER NOT NULL,
   PRIMARY KEY (day, player_id, input_type)
 ) WITHOUT ROWID;
--- The same columns: what one pass has read, emptied as it ends.
+-- The same columns: what one pass has read. Passes now read it as part of
+-- each statement (history.js) and leave this table empty; it stays so that
+-- databases made before and after match.
 CREATE TABLE IF NOT EXISTS player_stage (
   day TEXT NOT NULL,
   player_id TEXT NOT NULL,
@@ -158,6 +160,7 @@ CREATE TABLE IF NOT EXISTS attempt_folds (
   received_at INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS attempt_fold_ages ON attempt_folds(open, received_at);
+-- The attempts one pass has read: left empty now, as player_stage is.
 CREATE TABLE IF NOT EXISTS attempt_stage (
   attempt_id TEXT PRIMARY KEY,
   day TEXT NOT NULL,

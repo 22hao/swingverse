@@ -367,3 +367,49 @@ test('a day of more records than one file holds goes in parts, each checked',asy
   assert.deepEqual([...r2.store.keys()].sort(),['history/play_sessions/2026-12-12.1.ndjson.gz','history/play_sessions/2026-12-12.ndjson.gz'])
   assert.deepEqual(await recount(db,later+20*minute),{players:51,racers:0})
 })
+
+test('a pass that reads records again unchanged writes none of their totals again',async()=>{
+  const {db,sql}=database()
+  const players=[uuid(),uuid(),uuid()]
+  for(let i=0;i<9;i++){
+    session(sql,{id:'s'+i,player:players[i%3],at:start+i*minute,input:i%2?'touch':'keyboard',challenges:i%2})
+    attempt(sql,{id:'t'+i,player:players[i%3],at:start+i*minute,end:i%3?'finish':'idle',time:i%3?3000+i:null})
+  }
+  await recount(db,start+10*minute)
+  same(sql,'first pass')
+  // The rows changed, by what was done to which table ('INSERT INTO
+  // player_days'), whatever a WITH ahead of it reads.
+  const changed={}
+  const tally=(query,result)=>{
+    const done=query.match(/^\s*(?:INSERT INTO|UPDATE|DELETE FROM) \w+|\)\s*(INSERT INTO|UPDATE|DELETE FROM) \w+/)
+    const key=(done[1]?done[0].replace(/^\)\s*/,''):done[0]).trim()
+    changed[key]=(changed[key]??0)+(result?.meta?.changes??0)
+    return result
+  }
+  const counting={
+    ...db,
+    prepare(query,args){
+      const statement=db.prepare(query,args)
+      return {...statement,bind:(...values)=>counting.prepare(query,values),
+        run:async()=>tally(query,await statement.run()),get sent(){return [query,args??[]]}}
+    },
+    async batch(statements){
+      const results=await db.batch(statements)
+      statements.forEach((s,i)=>tally(s.sent[0],results[i]))
+      return results
+    }
+  }
+  // The next pass reads the same records again (they are within its
+  // overlap) and nothing of them has changed.
+  await recount(counting,start+12*minute)
+  same(sql,'second pass')
+  // The day totals move by a few rows per day and pass, off and on again.
+  for(const done of ['INSERT INTO player_days','INSERT INTO play_players','UPDATE play_players','INSERT INTO attempt_folds'])
+    assert.equal(changed[done]??0,0,done+' '+JSON.stringify(changed))
+  assert(changed['INSERT INTO play_totals']>0,JSON.stringify(changed))
+  // A change is still written.
+  session(sql,{id:'s0',player:players[0],at:start+13*minute,input:'keyboard',revision:2,swings:4})
+  await recount(counting,start+14*minute)
+  same(sql,'after a change')
+  assert(changed['INSERT INTO player_days']>0,JSON.stringify(changed))
+})

@@ -4,21 +4,28 @@
 // table. A busy minute is a few batches, not a statement per request, and
 // the error cap reads the table once a day instead of on every error.
 //
+// Load tallies are held for up to a minute (`gather`), play records and
+// attempts for a few seconds: a tally's row is written once for all the
+// pages that added to it in that minute, not once every few seconds.
+//
 // The game's requests are answered as soon as they are checked: what goes
-// here is telemetry, and a few seconds of it may be lost when the object
-// restarts (a release, a move). Race times never come here.
+// here is telemetry, and what is held (up to a minute of load tallies, a few
+// seconds of the rest) may be lost when the object restarts (a release, a
+// move). Race times never come here.
 //
 // Records are spread over a few objects by session (`shards`): every
 // record of one session goes to the same object, so it is merged there.
-// Load tallies go to any one of them, those with an error message to the
-// first, which alone keeps the day's messages.
+// Load tallies go by device and GPU family, so that each tally's row is
+// held in one object only; those with an error message go to the first,
+// which alone keeps the day's messages.
 import {Buffer,tables,playInsert,playUpdate,attemptInsert,attemptUpdate,countFields} from './buffer.js'
 import {trouble} from './trouble.js'
 
-// How long records wait before they are written, how many make the object
-// write sooner, the wait before writing more when much is held, and the
-// longest wait after failures, in milliseconds.
-export const every=5000, soon=1000, pause=1000, longest=60000
+// How long records wait before they are written (load tallies: `gather`),
+// how many make the object write sooner, the wait before writing more when
+// much is held, and the longest wait after failures, in milliseconds.
+export const every=5000, gather=60000, soon=1000, pause=1000, longest=60000
+const holds={play:every,attempt:every,count:gather}
 // Rows in one statement, sent as one JSON parameter, and the most rows one
 // write takes: after an outage, what is held drains a little at a time,
 // never as one large transaction.
@@ -56,11 +63,12 @@ function write(db,{columns,sql},rows){
   return db.batch(prepared)
 }
 
-// Writes what `buffer` holds to `db`, at most `limit` rows, each table in
-// one transaction. What could not be written goes back into the buffer for
-// the next time. Returns whether all that was taken was written.
-export async function flush(db,buffer,limit=most){
-  const held=buffer.take(limit)
+// Writes what `buffer` holds of the tables `which` to `db`, at most `limit`
+// rows, each table in one transaction. What could not be written goes back
+// into the buffer for the next time. Returns whether all that was taken was
+// written.
+export async function flush(db,buffer,limit=most,which=tables){
+  const held=buffer.take(limit,which)
   try{
     for(const day of buffer.unsettled(held)){
       const {results}=await db.prepare("SELECT device,gpu,detail FROM load_counts WHERE day=? AND kind='error'").bind(day).all()
@@ -95,9 +103,15 @@ export async function flush(db,buffer,limit=most){
 }
 
 // Which object a set of records goes to.
-export function shardOf(records,count=shards,random=Math.random()){
+export function shardOf(records,count=shards){
   const first=records[0]
-  if(first?.table==='count')return records.some(r=>r.row.kind==='error')?0:Math.floor(random*count)%count
+  if(first?.table==='count'){
+    if(records.some(r=>r.row.kind==='error'))return 0
+    // A page's tallies share its device and GPU family.
+    let hash=2166136261
+    for(const c of `${first.row.device}/${first.row.gpu}`)hash=Math.imul(hash^c.charCodeAt(0),16777619)
+    return (hash>>>0)%count
+  }
   return Number.parseInt(String(first?.row?.session_id).slice(0,8),16)%count||0
 }
 
@@ -122,9 +136,11 @@ export class Tally{
     this.ctx=ctx
     this.env=env
     this.buffer=new Buffer
-    // When the alarm is set for (0: none known), the wait after failures,
-    // whether a write is under way and whether the last one left rows held.
+    // When the alarm is set for (0: none known), since when each table's
+    // rows have been held (0: none), the wait after failures, whether a
+    // write is under way and whether the last one left rows held.
     this.due=0
+    this.since={play:0,attempt:0,count:0}
     this.wait=0
     this.busy=false
     this.more=false
@@ -132,17 +148,20 @@ export class Tally{
   async fetch(request){
     const records=await request.json().catch(()=>null)
     if(!Array.isArray(records))return new Response(null,{status:400})
+    const now=Date.now()
     for(const record of records){
-      if(record&&tables.includes(record.table)&&record.row&&typeof record.row==='object')this.buffer.add(record)
+      if(record&&tables.includes(record.table)&&record.row&&typeof record.row==='object'&&this.buffer.add(record))
+        this.since[record.table]||=now
     }
-    await this.plan(Date.now())
+    await this.plan(now)
     return new Response(null,{status:204})
   }
-  // An alarm for the next write: in `every`, or now when much is held,
-  // later after failures.
+  // An alarm for the next write: when the rows held longest have waited
+  // their time, or now when much is held, later after failures.
   async plan(now){
     if(!this.buffer.size||this.busy)return
-    const at=now+(this.wait||(this.more||this.buffer.size>=soon?pause:every))
+    const at=this.wait?now+this.wait:this.more||this.buffer.size>=soon?now+pause:
+      Math.min(...tables.filter(t=>this.buffer.rows[t].size).map(t=>(this.since[t]||now)+holds[t]))
     if(this.due&&this.due<=at)return
     this.due=at
     await this.ctx.storage.setAlarm(at)
@@ -152,16 +171,24 @@ export class Tally{
     if(this.busy)return
     this.busy=true
     let ok=false
+    const now=Date.now()
+    // Everything when much is held or after a failure; else the tables
+    // whose rows have waited their time.
+    const which=this.wait||this.more||this.buffer.size>=soon?tables:
+      tables.filter(t=>this.buffer.rows[t].size&&(this.since[t]||now)+holds[t]<=now)
     try{
       const db=this.env.STATS??this.env.PLAY
       // Nowhere to write: nothing is kept.
       if(!db)this.buffer.take()
-      ok=db?await flush(db,this.buffer):true
+      ok=db?await flush(db,this.buffer,most,which):true
     }finally{
       this.busy=false
+      // What is left of a table written waits again from now.
+      for(const t of tables)if(!this.buffer.rows[t].size)this.since[t]=0
+      for(const t of which)if(this.buffer.rows[t].size)this.since[t]=now
     }
     this.wait=ok?0:Math.min(longest,Math.max(every,this.wait*2))
-    this.more=ok&&this.buffer.size>0
+    this.more=ok&&which.some(t=>this.buffer.rows[t].size>0)
     await this.plan(Date.now())
   }
 }

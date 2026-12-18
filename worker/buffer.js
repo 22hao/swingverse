@@ -131,18 +131,22 @@ export class Buffer{
     }
     this.errors.set(day,{keys,known:true})
   }
-  // Everything held, to be written; the buffer starts again empty.
-  // At most `most` rows, the oldest of each table first, shared between
-  // the tables so that none waits behind another; the rest stay held.
-  take(most=Infinity){
+  // Everything held of the tables `which`, to be written; those start
+  // again empty. At most `most` rows, the oldest of each table first,
+  // shared between the tables so that none waits behind another; the rest
+  // stay held.
+  take(most=Infinity,which=tables){
     const rows=this.rows
-    if(this.size<=most){
-      this.rows={play:new Map,attempt:new Map,count:new Map}
-      return rows
-    }
     const taken={play:new Map,attempt:new Map,count:new Map}
+    if(which.reduce((n,t)=>n+rows[t].size,0)<=most){
+      for(const table of which){
+        taken[table]=rows[table]
+        rows[table]=new Map
+      }
+      return taken
+    }
     let left=most
-    for(let full=tables.filter(t=>rows[t].size);full.length&&left>0;full=tables.filter(t=>rows[t].size)){
+    for(let full=which.filter(t=>rows[t].size);full.length&&left>0;full=which.filter(t=>rows[t].size)){
       const share=Math.max(1,Math.floor(left/full.length))
       for(const table of full){
         let n=Math.min(share,left)

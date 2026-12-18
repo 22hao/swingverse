@@ -6,7 +6,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Buffer as Held} from '../worker/buffer.js'
-import {flush,Tally,sender,shardOf,every,soon,pause,longest,chunk,most} from '../worker/tally.js'
+import {flush,Tally,sender,shardOf,every,gather,soon,pause,longest,chunk,most} from '../worker/tally.js'
 import {activity} from '../worker/activity.js'
 import {attempts} from '../worker/attempts.js'
 import {vitals} from '../worker/vitals.js'
@@ -227,24 +227,40 @@ test('the object writes a few seconds after the first record, within a second wh
   const env={STATS:db}
   const {tally,alarms}=object(env)
   const c=(detail,n=1)=>({table:'count',row:{day:'2026-12-12',device:'phone',gpu:'mali',kind:'stage',detail,n}})
-  const before=Date.now()
+  let before=Date.now()
+  // A load tally waits up to a minute for others to the same row.
   assert.equal((await add(tally,[c('a')])).status,204)
   assert.equal(alarms.length,1)
-  assert(alarms[0]>=before+every&&alarms[0]<=Date.now()+every)
+  assert(alarms[0]>=before+gather&&alarms[0]<=Date.now()+gather)
+  // An attempt brings the alarm forward to a few seconds, and is written
+  // then on its own: the tally keeps waiting.
+  before=Date.now()
+  const {attempt:row}=await new Promise(r=>attempts(post('/play/attempt',attempt()),db,noon,{send:x=>r({attempt:x[0].row})}))
+  await add(tally,[{table:'attempt',row}])
+  assert.equal(alarms.length,2)
+  assert(alarms[1]>=before+every&&alarms[1]<=Date.now()+every)
+  const early=tally.since.count
+  tally.since.attempt-=every
+  await tally.alarm()
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM race_attempts').get().n,1)
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM load_counts').get().n,0)
+  assert.equal(alarms.length,3)
+  assert.equal(alarms[2],early+gather,'the tally waits from when it came')
   // More records wait for the same alarm.
   await add(tally,[c('a'),c('b')])
-  assert.equal(alarms.length,1)
+  assert.equal(alarms.length,3)
   // Enough held: the alarm comes forward to a second from now.
   await add(tally,Array.from({length:soon},(_,i)=>c('x'+i)))
-  assert.equal(alarms.length,2)
-  assert(alarms[1]<=Date.now()+pause&&alarms[1]<alarms[0])
+  assert.equal(alarms.length,4)
+  assert(alarms[3]<=Date.now()+pause&&alarms[3]<alarms[2])
   await tally.alarm()
   assert.equal(sql.prepare("SELECT n FROM load_counts WHERE detail='a'").get().n,2)
   assert.equal(tally.buffer.size,0)
-  assert.equal(alarms.length,2,'Nothing held, no alarm')
+  assert.equal(alarms.length,4,'Nothing held, no alarm')
   // The database refuses: the records wait, longer each time, up to a minute.
   env.STATS={prepare:()=>({bind:()=>({})}),batch:async()=>{throw new Error('D1 DB is overloaded')}}
   await add(tally,[c('a')])
+  tally.since.count-=gather
   const waits=[]
   for(let i=0;i<6;i++){
     const at=Date.now()
@@ -316,9 +332,13 @@ test('records of one session go to one object, error tallies to the first',async
   const one=[{table:'play',row:{session_id:'ab12cd34ef'}}]
   assert.equal(shardOf(one,4),0xab12cd34%4)
   assert.equal(shardOf([{table:'attempt',row:{session_id:'ab12cd34ef'}}],4),shardOf(one,4))
-  const counts=kind=>[{table:'count',row:{kind:'stage'}},{table:'count',row:{kind}}]
-  assert.equal(shardOf(counts('error'),4,.9),0)
-  assert.equal(shardOf(counts('stage'),4,.9),3)
+  // Load tallies by device and GPU family, so each tally's row is held in
+  // one object; those with an error message in the first.
+  const counts=(kind,device='phone',gpu='mali')=>[{table:'count',row:{kind:'stage',device,gpu}},{table:'count',row:{kind,device,gpu}}]
+  assert.equal(shardOf(counts('error'),4),0)
+  assert.equal(shardOf(counts('stage'),4),shardOf(counts('time'),4))
+  const spread=new Set(['phone','tablet','desktop'].flatMap(d=>['apple','adreno','mali','intel','nvidia'].map(g=>shardOf(counts('stage',d,g),4))))
+  assert.equal(spread.size,4)
   // Through the Worker's front door.
   const {db:stats1}=stats(),{db:race1}=play()
   const env={PLAY:race1,STATS:stats1}

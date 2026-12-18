@@ -11,6 +11,14 @@
 // (attempt_folds). Each is one transaction, so a pass that fails changes
 // nothing, and a record read twice is counted once.
 //
+// What a pass has read is not stored: each statement reads it again (the
+// stage, a WITH ahead of the statement, through the same indexes), as
+// reading is far cheaper than writing. A row that would be written as it
+// already is (a browser's day or an attempt with nothing new since the last
+// pass, a last day no later) is left alone, so a pass writes only what has
+// changed. The tables player_stage and attempt_stage stay in the schema,
+// empty.
+//
 // archive: with an archive bound (an R2 bucket), each pass moves the oldest
 // day of raw sessions and of attempts past `archiveAfter` days into one gzip
 // file of JSON lines, reads it back, checks its row count and checksum, and
@@ -60,15 +68,20 @@ const wholeDays=`SELECT o.day,o.player_id,${columns.map(k=>(k==='peak_cms'?'MAX'
 const lifetime=['sessions','active_ms','challenges','finishes']
 const perInput=inputs.flatMap(i=>['sessions','challenges','finishes'].map(k=>[i+'_'+k,i,k]))
 
-export const playFold=[
-  'DELETE FROM player_stage',
-  // Every browser-day-input with a session changed since the last pass,
-  // made again from all its sessions, through play_browser_days.
-  `INSERT INTO player_stage SELECT s.day,s.player_id,s.input_type,COUNT(*),MAX(s.peak_cms),
-    ${counters.map(k=>`SUM(s.${k})`).join(',')}
+// The stage: every browser-day-input with a session changed since the last
+// pass, made again from all its sessions, through play_browser_days. Read
+// by each statement that needs it, in player_days' column order.
+const playStage=`WITH player_stage (day,player_id,input_type,${columns.join(',')}) AS MATERIALIZED (
+    SELECT s.day,s.player_id,s.input_type,COUNT(*),MAX(s.peak_cms),${counters.map(k=>`SUM(s.${k})`).join(',')}
     FROM (SELECT DISTINCT player_id,day,input_type FROM play_sessions INDEXED BY play_recent WHERE updated_at>=?1 AND day>=?2) k
     CROSS JOIN play_sessions s ON s.player_id=k.player_id AND s.day=k.day AND s.input_type=k.input_type
-    GROUP BY s.day,s.player_id,s.input_type`,
+    GROUP BY s.day,s.player_id,s.input_type)
+  `
+// A browser-day-input whose sums are not what player_days holds.
+const playChanged=columns.map(k=>'player_days.'+k).join(',')
+const staged=q=>q.includes('player_stage')?playStage+q:q
+
+export const playFold=[
   // Browsers seen for the first time: on their first day, and in all.
   `INSERT INTO play_day_totals (day,input_type,new_players)
     SELECT first,'all',COUNT(*) FROM (SELECT player_id,MIN(day) AS first FROM player_stage n
@@ -80,7 +93,7 @@ export const playFold=[
     ON CONFLICT(key) DO UPDATE SET value=value+excluded.value`,
   `INSERT INTO play_players (player_id,first_day,last_day)
     SELECT player_id,MIN(day),MAX(day) FROM player_stage WHERE true GROUP BY player_id
-    ON CONFLICT(player_id) DO UPDATE SET last_day=MAX(last_day,excluded.last_day)`,
+    ON CONFLICT(player_id) DO UPDATE SET last_day=excluded.last_day WHERE excluded.last_day>play_players.last_day`,
   // Racers: those among the browsers read that had raced come off, and
   // those that have raced after this pass go back on.
   `INSERT INTO play_totals (key,value)
@@ -97,10 +110,12 @@ export const playFold=[
       ...perInput.map(([c,i,k])=>`SUM(CASE WHEN n.input_type='${i}' THEN n.${k}-COALESCE(o.${k},0) ELSE 0 END) AS ${c}`)].join(',')}
       FROM player_stage n LEFT JOIN player_days o
         ON o.day=n.day AND o.player_id=n.player_id AND o.input_type=n.input_type GROUP BY n.player_id) d
-    WHERE play_players.player_id=d.player_id`,
+    WHERE play_players.player_id=d.player_id
+      AND (${[...lifetime,...perInput.map(([c])=>c)].map(c=>'d.'+c).join(',')}) IS NOT (${[...lifetime,...perInput].map(()=>'0').join(',')})`,
   // ...the days take their new sums...
   `INSERT INTO player_days SELECT * FROM player_stage WHERE true
-    ON CONFLICT(day,player_id,input_type) DO UPDATE SET ${columns.map(k=>`${k}=excluded.${k}`).join(',')}`,
+    ON CONFLICT(day,player_id,input_type) DO UPDATE SET ${columns.map(k=>`${k}=excluded.${k}`).join(',')}
+    WHERE (${playChanged}) IS NOT (${columns.map(k=>'excluded.'+k).join(',')})`,
   // ...and what they hold now goes onto the day totals.
   totals('SELECT * FROM player_stage','input_type',1),
   totals(wholeDays,"'all'",1),
@@ -108,17 +123,19 @@ export const playFold=[
     SELECT 'racers',COUNT(*) FROM play_players WHERE challenges>0 AND player_id IN (SELECT player_id FROM player_stage)
     ON CONFLICT(key) DO UPDATE SET value=value+excluded.value`,
   `INSERT INTO play_totals (key,value) SELECT 'through',COALESCE(MAX(updated_at),0) FROM play_sessions WHERE true
-    ON CONFLICT(key) DO UPDATE SET value=MAX(value,excluded.value)`,
-  'DELETE FROM player_stage'
-]
+    ON CONFLICT(key) DO UPDATE SET value=MAX(value,excluded.value)`
+].map(staged)
 
 const attemptGroup='day,course,input_type,person'
-export const attemptFold=[
-  'DELETE FROM attempt_stage',
-  // Every attempt changed since the last pass, through race_attempt_recent.
-  `INSERT INTO attempt_stage SELECT attempt_id,day,course,input_type,COALESCE(person,''),end_reason='finish',
+const folded=['day','course','input_type','person','finished','time_cs','open','received_at']
+// The stage: every attempt changed since the last pass, through
+// race_attempt_recent, in attempt_folds' column order.
+const attemptStage=`WITH attempt_stage (attempt_id,${folded.join(',')}) AS MATERIALIZED (
+    SELECT attempt_id,day,course,input_type,COALESCE(person,''),end_reason='finish',
     CASE WHEN end_reason='finish' THEN time_cs END,end_reason IN ('idle','hidden'),received_at
-    FROM race_attempts WHERE received_at>=?1 AND day>=?2`,
+    FROM race_attempts WHERE received_at>=?1 AND day>=?2)
+  `
+export const attemptFold=[
   // What each was counted as before comes off, what it is now goes on.
   `INSERT INTO attempt_days (${attemptGroup},attempts,finishes)
     SELECT f.day,f.course,f.input_type,f.person,-COUNT(*),-SUM(f.finished)
@@ -130,15 +147,15 @@ export const attemptFold=[
       best_cs=COALESCE(MIN(best_cs,excluded.best_cs),best_cs,excluded.best_cs)`,
   `INSERT INTO attempt_folds SELECT * FROM attempt_stage WHERE true
     ON CONFLICT(attempt_id) DO UPDATE SET day=excluded.day,course=excluded.course,input_type=excluded.input_type,
-      person=excluded.person,finished=excluded.finished,time_cs=excluded.time_cs,open=excluded.open,received_at=excluded.received_at`,
+      person=excluded.person,finished=excluded.finished,time_cs=excluded.time_cs,open=excluded.open,received_at=excluded.received_at
+    WHERE (${folded.map(k=>'attempt_folds.'+k).join(',')}) IS NOT (${folded.map(k=>'excluded.'+k).join(',')})`,
   // Forget attempts that can no longer change: ended for good and out of
   // the window, or too old to be read.
   'DELETE FROM attempt_folds WHERE open=0 AND received_at<?1',
   'DELETE FROM attempt_folds WHERE open=1 AND received_at<?3',
   `INSERT INTO play_totals (key,value) SELECT 'attempts_through',COALESCE(MAX(received_at),0) FROM race_attempts WHERE true
-    ON CONFLICT(key) DO UPDATE SET value=MAX(value,excluded.value)`,
-  'DELETE FROM attempt_stage'
-]
+    ON CONFLICT(key) DO UPDATE SET value=MAX(value,excluded.value)`
+].map(q=>q.includes('attempt_stage')?attemptStage+q:q)
 
 // A statement with as many of `values` as it numbers (?1, ?2, ...).
 const bound=(db,q,values)=>{
