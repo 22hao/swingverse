@@ -4,6 +4,7 @@
 // the keys, buttons or gestures that do it, as controls.js, pointers.js
 // and gamepad.js bind them.
 import { head } from './ink.js'
+import { SLOWEST, FASTEST, STEP } from './sense.js'
 
 // [what it does, ...keys]. A key is a <kbd>; words (a gesture) are plain.
 export const GUIDE = {
@@ -67,15 +68,32 @@ export const list = device => {
     `<p class="note">${escape(note)}</p>`
 }
 
+// A look speed as the page shows it: 1×, 0.75×, 2.5×.
+export const times = speed => `${+speed.toFixed(2)}×`
+
+// The camera's settings under the lists (sense.js), the same on every tab:
+// the vertical look the other way round, and how fast every look turns.
+export const camera = ({invert = false, speed = 1} = {}) =>
+  `<section class="camera" aria-labelledby="camera-title"><h3 id="camera-title">Camera</h3>`+
+  `<div class="row"><span id="invert-label">Invert vertical look</span>`+
+  `<button type="button" class="flip" data-act="invert" aria-pressed="${invert}" aria-labelledby="invert-label">${invert ? 'On' : 'Off'}</button></div>`+
+  `<div class="row speed"><label for="look-speed">Look speed</label>`+
+  `<input type="range" id="look-speed" data-act="speed" min="${SLOWEST}" max="${FASTEST}" step="${STEP}" value="${speed}" aria-valuetext="${times(speed)}">`+
+  `<output for="look-speed">${times(speed)}</output></div>`+
+  `<p class="note">For the mouse, touch, the arrow keys and a gamepad's stick. 1× is the game's own.</p></section>`
+
 // The page, on `device` ('keyboard', 'touch' or 'gamepad'). `direct`: opened
-// straight from play, with an X back to the game.
-export const markup = (device, direct = false) => head('controls-title','Controls',direct)+
+// straight from play, with an X back to the game. `sense`: the camera's
+// settings, shown under the list when given.
+export const markup = (device, direct = false, sense = null) => head('controls-title','Controls',direct)+
   `<div class="tabs" role="tablist" aria-label="Device">${DEVICES.map(d=>
     `<button type="button" role="tab" id="controls-${d}" data-device="${d}" aria-selected="${d === device}" aria-controls="controls-list">${GUIDE[d].name}</button>`).join('')}</div>`+
-  `<div class="list" id="controls-list" role="tabpanel" tabindex="0" aria-labelledby="controls-${device}">${list(device)}</div>`
+  `<div class="list" id="controls-list" role="tabpanel" tabindex="0" aria-labelledby="controls-${device}">${list(device)}</div>`+
+  (sense ? camera(sense) : '')
 
-// For the menu (overlay.js offer(…, 'controls')): `device()`, the one in use.
-export function controlsPanel({device}) {
+// For the menu (overlay.js offer(…, 'controls')): `device()`, the one in use;
+// `sense`, the camera's settings (sense.js), changed here and kept at once.
+export function controlsPanel({device, sense = null}) {
   const node = document.createElement('div')
   node.className = 'guide'
   node.setAttribute('role','group')
@@ -83,13 +101,27 @@ export function controlsPanel({device}) {
   let back = () => {}, close = () => {}, shown = 'keyboard'
   function paint(on, direct) {
     shown = on
-    node.innerHTML = markup(on,direct)
+    node.innerHTML = markup(on,direct,sense)
   }
+  // The slider moves the view's speed as it goes, and says it.
+  node.addEventListener('input',e=>{
+    if (e.target.dataset?.act !== 'speed' || !sense) return
+    sense.setSpeed(e.target.value)
+    const said = times(sense.speed)
+    e.target.setAttribute('aria-valuetext',said)
+    node.querySelector('output[for="look-speed"]').textContent = said
+  })
   node.addEventListener('click',e=>{
     const hit = e.target.closest('button')
     if (!hit) return
     if (hit.dataset.act === 'back') return back()
     if (hit.dataset.act === 'close') return close()
+    if (hit.dataset.act === 'invert' && sense) {
+      sense.setInvert(!sense.invert)
+      hit.setAttribute('aria-pressed',String(sense.invert))
+      hit.textContent = sense.invert ? 'On' : 'Off'
+      return
+    }
     if (hit.dataset.device && hit.dataset.device !== shown) {
       const direct = !!node.querySelector('[data-act="close"]')
       paint(hit.dataset.device,direct)

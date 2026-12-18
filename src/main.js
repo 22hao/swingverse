@@ -9,6 +9,7 @@ import {controls} from './game/controls.js'
 import {outfitPanel} from './game/input/outfits.js'
 import {createSound} from './sound.js'
 import {cameraAssist} from './game/input/assist.js'
+import {lookSettings} from './game/input/sense.js'
 import {multiplayer} from './game/multiplayer.js'
 import {haptics} from './game/input/haptics.js'
 import {study} from './study.js'
@@ -220,7 +221,7 @@ function castOf(game,wardrobe){
 
 function realtime(ctx,game,wardrobe){
   const sound=createSound()
-  const assist=cameraAssist(),pulse=haptics()
+  const assist=cameraAssist(),pulse=haptics(),sense=lookSettings()
   // Sound and the radio are on by default. Browsers let them start on the first key or tap.
   for(const type of ['keydown','pointerdown','pointerup','touchend'])addEventListener(type,()=>{sound.start()},{capture:true})
   // Both records carry the look played in: three short ids, nothing more.
@@ -277,6 +278,7 @@ function realtime(ctx,game,wardrobe){
     // pause menu's way round).
     openRadio(){radio?.toggle(true)},
     assist,
+    sense,
     haptics:pulse,
     multiplayer:online,
     toggleAssist(){assist.set(!assist.on);sync()},
@@ -514,7 +516,7 @@ function realtime(ctx,game,wardrobe){
     current:()=>courses?.current??null,main:()=>actions.mainCourse(),race:entry=>actions.pickCourse(entry),
     make:()=>actions.maker()}},look:()=>actions.look(),resume}),'map')
   // Controls: every control, for the device in use first.
-  ui.menu.offer(controlsPanel({device:()=>ui.device}),'controls')
+  ui.menu.offer(controlsPanel({device:()=>ui.device,sense}),'controls')
   if(!proof)remember()
   // Courses players make: the maker, and a course a link brings, loaded the
   // first time either is wanted and never before.

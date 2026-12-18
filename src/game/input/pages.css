@@ -99,6 +99,26 @@
 .ink-controls .guide dd span {font-size:14px;color:#54304c}
 .ink-controls .guide kbd {background:var(--ink);color:var(--sheet);border-color:var(--ink);font-size:13px;padding:3px 6px}
 .ink-controls .guide .note {margin:10px 0 0;font-size:14px;color:#54304c}
+/* The camera's settings under the list: a switch and a slider, each a
+   full row a thumb can hit. */
+.ink-controls .guide .camera {margin-top:12px;padding-top:10px;border-top:2px solid var(--ink)}
+.ink-controls .guide .camera h3 {margin:0 0 4px;font:italic 800 18px/1 'Barlow Condensed',sans-serif;letter-spacing:.02em;text-transform:uppercase}
+.ink-controls .guide .camera .row {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.ink-controls .guide .camera .row + .row {border-top:1px solid #54304c26}
+.ink-controls .guide .camera .row>span,.ink-controls .guide .camera label {font-weight:600}
+.ink-controls .guide .camera .flip {
+  min-width:72px;
+  height:40px;
+  border:2px solid var(--ink);
+  color:var(--ink);
+  background:#fff8e6;
+  font:italic 800 16px/1 'Barlow Condensed',sans-serif;
+  text-transform:uppercase;
+}
+.ink-controls .guide .camera .flip[aria-pressed="true"] {background:var(--ink);color:var(--sheet)}
+.ink-controls .guide .camera .flip:focus-visible,.ink-controls .guide .camera input:focus-visible {outline:2px solid var(--pop);outline-offset:2px}
+.ink-controls .guide .camera input {flex:1;min-width:0;max-width:260px;height:40px;margin:0;accent-color:var(--ink)}
+.ink-controls .guide .camera output {min-width:46px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 /* Two columns where the card is wide enough. */
 @media (min-width:600px) {
   .ink-controls dialog:has(>.panel[data-page="controls"]:not([hidden])) {width:min(600px,calc(100% - var(--left) - var(--right) - 20px))}
@@ -110,4 +130,6 @@
   .ink-controls .guide .tabs button {height:36px}
   .ink-controls .guide .binds>div {min-height:27px;padding:1px 0}
   .ink-controls .guide .note {margin-top:6px;font-size:13px}
+  .ink-controls .guide .camera {margin-top:8px;padding-top:6px}
+  .ink-controls .guide .camera .row {min-height:40px}
 }
