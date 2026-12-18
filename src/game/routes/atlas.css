@@ -66,7 +66,8 @@
 .ink-controls .atlas .zoom button:nth-child(3) {color:var(--sun);transform:rotate(1.2deg)}
 .ink-controls .atlas .zoom button:is(:hover,:active) {background:#473150}
 .ink-controls .atlas .zoom svg {width:18px;height:18px}
-/* Going to a spot picked in free roam: Go here, and Cancel beside it. */
+/* Going to a spot picked: Go here (during a run, End run & go here), and
+   Cancel beside it. */
 .ink-controls .atlas .go:not([hidden]) {
   position:absolute;
   left:10px;
@@ -103,7 +104,7 @@
   text-transform:uppercase;
   color:#73444b;
 }
-/* During a run the map only shows, and says so. */
+/* Where the player may not be moved, the map only shows, and says so. */
 .ink-controls .atlas .how.only {color:var(--ink)}
 @media (max-width:539px), (max-height:500px) {
   .ink-controls .atlas h2 {font-size:30px}

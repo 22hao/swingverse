@@ -12,24 +12,31 @@
 // where there is none it opens no socket at all.
 //
 // A city's players fill its rooms in turn, "manhattan-0", "manhattan-1"...:
-// a full room answers 503 and the next is asked. Only this game's own pages
-// may join (their Origin), and the room's own rate and size limits apply to
-// every message (room.receive).
+// a full room answers 503 and the next is asked. A page may ask for one
+// room (/crowd?city=manhattan&room=2, src/crowd/rooms.js): it joins it if
+// there is space, is shut with "full" if there is none, and is placed as
+// anyone else if no one is in it. Only this game's own pages may join
+// (their Origin), and the room's own rate and size limits apply to every
+// message (room.receive).
+//
+// /crowd/rooms says how many are in each room (`rooms`, below).
 //
 // A name a player asks to show is checked here as the leaderboard checks one
 // (race.js `shown`), against the leaderboard's database, once for each name
 // sent and never on the tick. Without the database, or when it fails or is
 // slow, no name is shown: the room never passes on a name unchecked.
 import {createRoom,cities,CAP} from '../src/crowd/room.js'
+import {ROOMS,requested,tally} from '../src/crowd/rooms.js'
 import {RATE,OFF} from '../src/crowd/wire.js'
 import {shown} from './race.js'
 
-const ROOMS=8   // most rooms per city
 const off=env=>!env.CROWD_ROOM||env.CROWD==='off'
+const room=(env,city,i)=>env.CROWD_ROOM.get(env.CROWD_ROOM.idFromName(city+'-'+i))
 // The room's check of a name: the name to show, or null.
 export const verifier=env=>async (name,key)=>env.PLAY?shown(env.PLAY,name,key):null
 
 export async function crowd(request,env,url){
+  if(url.pathname==='/crowd/rooms')return rooms(request,env,url)
   // Asked plainly, the route says whether there is a crowd here: "on" or
   // "off", an answer either way. A page asks this before it opens a socket,
   // so a site without the crowd is never asked for one.
@@ -38,14 +45,71 @@ export async function crowd(request,env,url){
   }
   if(request.headers.get('Origin')!==url.origin)return new Response(null,{status:403})
   if(off(env))return shut(OFF,'off')
-  const asked=url.searchParams.get('city')
-  const city=Object.hasOwn(cities,asked)?asked:'manhattan'
+  // A room asked for by its number: one that is not a room is refused, a
+  // full one says so, and an empty one sends the page on as anyone.
+  const pick=requested(url.searchParams,Object.keys(cities))
+  if(!pick)return shut(1008,'room')
+  const city=Object.hasOwn(cities,pick.city)?pick.city:'manhattan'
+  if(pick.room!==null){
+    const response=await room(env,city,pick.room).fetch(new Request('https://room/'+city+'/'+pick.room+'?asked',{headers:{Upgrade:'websocket'}}))
+    if(response.status===503)return shut(1013,'full')
+    if(response.status!==409)return response
+  }
   for(let i=0;i<ROOMS;i++){
-    const room=env.CROWD_ROOM.get(env.CROWD_ROOM.idFromName(city+'-'+i))
-    const response=await room.fetch(new Request('https://room/'+city+'/'+i,{headers:{Upgrade:'websocket'}}))
+    const response=await room(env,city,i).fetch(new Request('https://room/'+city+'/'+i,{headers:{Upgrade:'websocket'}}))
     if(response.status!==503)return response
   }
   return shut(1013,'full')
+}
+
+// GET /crowd/rooms: how many are in each room of each city, for the
+// Multiplayer panel. {cap, at (ms), cities: {manhattan: [n, n, ...], ...}},
+// each city's list ending before its first empty room; "off" where there
+// is no crowd, without a room being woken.
+//
+// A count costs a call to each room in use and to the first empty one in
+// each city. The answer is the same for everyone, so it is counted at most
+// once every FRESH ms in each location: kept in the location's cache for
+// that long, and in this instance's memory beside it, and a count already
+// under way here is waited for rather than begun again. Browsers are told
+// not to keep it: they ask the Worker, which answers from what it keeps.
+export const FRESH=10000
+let kept=null,counting=null
+export function forget(){kept=counting=null}
+const answer=body=>new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json',
+  'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
+const usable=(body,now)=>Number.isSafeInteger(body?.at)&&body.at<=now&&now-body.at<FRESH
+export async function rooms(request,env,url,now=Date.now(),cache=globalThis.caches?.default){
+  if(request.method!=='GET')return new Response(null,{status:405})
+  if(off(env))return new Response('off',{headers:{'Content-Type':'text/plain','Cache-Control':'no-store'}})
+  if(usable(kept,now))return answer(kept)
+  counting??=(async()=>{
+    const key=new Request(url.origin+'/crowd/rooms')
+    let body=await cache?.match(key).then(hit=>hit?.json()).catch(()=>null)
+    if(!usable(body,now)){
+      // Each room says how many it holds at most, as it says how many are in it.
+      let cap=CAP
+      const counts=await tally(Object.keys(cities),async(city,i)=>{
+        const response=await room(env,city,i).fetch(new Request('https://room/count'))
+        if(!response.ok)return 0
+        const answer=await response.json()
+        if(Number.isSafeInteger(answer.cap)&&answer.cap>0)cap=answer.cap
+        return answer.n
+      })
+      body={cap,at:now,cities:counts}
+      await cache?.put(key,new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json',
+        'Cache-Control':'public, max-age='+FRESH/1000}})).catch(()=>{})
+    }
+    return body
+  })()
+  try{
+    kept=await counting
+  }catch{
+    return new Response(null,{status:503,headers:{'Cache-Control':'no-store'}})
+  }finally{
+    counting=null
+  }
+  return answer(kept)
 }
 
 // A socket opened only to be closed with a reason the page can read, which
@@ -65,8 +129,13 @@ export class CrowdRoom{
     this.timer=null
   }
   async fetch(request){
+    const url=new URL(request.url)
+    // How many are here, for /crowd/rooms: read, nothing made or begun.
+    if(url.pathname==='/count')return Response.json({n:off(this.env)?0:this.room?.size??0,cap:CAP})
     if(off(this.env))return shut(OFF,'off')
-    const [,city,index]=new URL(request.url).pathname.split('/')
+    // Asked for by number but empty: the page goes where anyone would.
+    if(url.searchParams.has('asked')&&!this.room?.size)return new Response(null,{status:409})
+    const [,city,index]=url.pathname.split('/')
     this.room??=createRoom({city,index:Number(index)||0,verify:verifier(this.env)})
     if(this.room.size>=CAP)return new Response(null,{status:503})
     const [client,server]=Object.values(new WebSocketPair())

@@ -37,10 +37,58 @@ const style = `
   border-radius:50%;
   filter:drop-shadow(0 3px 0 #161328a0);
 }
-.ink-route.mapped .watch {left:calc(var(--left) + clamp(12px, 2vw, 36px) + var(--map) + 10px)}
+.ink-route.mapped :is(.watch,.mode) {left:calc(var(--left) + clamp(12px, 2vw, 36px) + var(--map) + 10px)}
+/* Out of a run, where the clock is in one: which way the game is played
+   now, free roam or the clock waiting at the start, and how to start. */
+.ink-route .mode {
+  position:absolute;
+  top:calc(var(--top) + clamp(12px, 2.4vh, 28px));
+  left:calc(var(--left) + clamp(12px, 2vw, 36px));
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:3px;
+  white-space:nowrap;
+}
+.ink-route .mode b {
+  padding:5px 12px 6px 11px;
+  font:italic 800 17px/1 'Barlow Condensed',sans-serif;
+  letter-spacing:.03em;
+  text-transform:uppercase;
+  color:var(--paper);
+  background:#161328c8;
+  clip-path:polygon(2% 3%,91% 0,84% 2%,100% 1%,97% 87%,98% 83%,97% 95%,52% 100%,0 95%,1% 52%,0 60%);
+}
+.ink-route .mode .how {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  margin:0 4px;
+  font:500 13px/1 Barlow,sans-serif;
+  color:var(--paper);
+  text-shadow:0 1px 2px #161328;
+}
+.ink-route .mode kbd {
+  font:italic 800 13px/1 'Barlow Condensed',sans-serif;
+  text-transform:uppercase;
+  padding:2px 5px;
+  min-width:11px;
+  text-align:center;
+  color:var(--ink);
+  background:var(--paper);
+  border-radius:3px;
+  text-shadow:none;
+}
+/* The key to start for the hand played with: R on a keyboard, View on a
+   gamepad, and on a touch screen none, as Restart is on the pause menu. */
+.ink-route .mode .pad, .ink-route .mode.ready .start, .ink-route .mode:not(.ready) .wait {display:none}
+body:has(.ink-controls.controller) .ink-route .mode .pad {display:inline-block}
+body:has(.ink-controls.controller) .ink-route .mode .keys,
+body:has(.ink-controls.touch) .ink-route .mode .how,
+body:has(>#open-full) .ink-route .mode .how {display:none}
 /* Out of a frame the clock is at the right, under the top row (live.js),
    its notes under it and the split to its left. */
-body:not(:has(>#open-full)) .ink-route :is(.watch,.watch.watch) {
+body:not(:has(>#open-full)) .ink-route :is(.watch,.watch.watch,.mode,.mode.mode) {
   top:calc(var(--top) + 60px);
   left:auto;
   right:calc(var(--right) + 14px);
@@ -54,12 +102,12 @@ body:not(:has(>#open-full)) .ink-route .note {margin:-3px 5px 0 0}
 /* A phone on its side has the action buttons down its right edge: the clock
    is under the row there too, as on every screen, and stops short of Jump. */
 @media(max-height:480px) and (min-aspect-ratio:3/2){
-  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route :is(.watch,.watch.watch) {right:calc(var(--right) + clamp(18px,5vw,60px) + 76px)}
+  body:has(.ink-controls.touch):not(:has(>#open-full)) .ink-route :is(.watch,.watch.watch,.mode,.mode.mode) {right:calc(var(--right) + clamp(18px,5vw,60px) + 76px)}
 }
 /* A narrow screen wraps the course list under the row: the clock goes
    under it. */
 @media (max-width:599px) and (min-height:481px),(max-width:599px) and (max-aspect-ratio:1499/1000) {
-  body:not(:has(>#open-full)) .ink-route :is(.watch,.watch.watch) {top:calc(var(--top) + 100px)}
+  body:not(:has(>#open-full)) .ink-route :is(.watch,.watch.watch,.mode,.mode.mode) {top:calc(var(--top) + 100px)}
 }
 .ink-route .face {
   width:164px;
@@ -156,7 +204,7 @@ body:not(:has(>#open-full)) .ink-route .note {margin:-3px 5px 0 0}
 .ink-route .hint > * {transition:opacity .25s}
 body:has(.ink-city.open) .ink-route .hint > * {opacity:0}
 /* Paused, the map and the clock stay, and these give way to the card. */
-body:has(.ink-controls dialog[open]) .ink-route :is(.hint,.tip) {visibility:hidden}
+body:has(.ink-controls dialog[open]) .ink-route :is(.hint,.tip,.mode) {visibility:hidden}
 @media(prefers-reduced-motion:reduce){
   .ink-route .hint {animation:none}
   .ink-route .hint.fading[hidden] {display:none!important}
@@ -235,6 +283,8 @@ body:not(:has(>#open-full)) .ink-route .tip.by-clock {--t:192px}
    between them. */
 @media (max-width:419px) and (max-height:300px) {
   body:has(>#open-full) .ink-route .hint {scale:.72;transform-origin:0 0}
+  /* No room on its top row beside the count of players: the clock alone. */
+  body:has(>#open-full) .ink-route .mode {display:none}
 }
 @media(max-width:720px) {
   body:has(.ink-route:not([hidden])) .ink-controls.touch :is(.cue,output) {
@@ -263,6 +313,11 @@ const markup = `<style>${style}</style>
     </div>
     <span class="split" hidden></span>
     <span class="note" role="status"></span>
+  </div>
+  <div class="mode" role="status" hidden>
+    <b>Free roam</b>
+    <span class="how start"><kbd class="keys">R</kbd><kbd class="pad">View</kbd>Start course</span>
+    <span class="how wait">Clock starts as you leave</span>
   </div>
   <div class="hint" role="status" hidden><span class="city"></span><span class="line">Hit every checkpoint</span></div>
   <div class="tip" aria-hidden="true">
@@ -294,6 +349,16 @@ export const text = (node,value)=>{
 let arrival = null
 export const arrived = ()=>arrival
 
+// What the corner by the map shows: the clock in a run, at its finish and
+// as it is called off ('clock'); on the start with the clock waiting
+// ('ready'); anywhere else, free roam ('roam'), where R starts the course.
+export function mode({state}) {
+  if (state==='run' || state==='done' || state==='left') return 'clock'
+  return state==='ready' ? 'ready' : 'roam'
+}
+// The words for it.
+export const modeWords = shown=>shown==='ready' ? 'Ready' : shown==='roam' ? 'Free roam' : ''
+
 function note(run) {
   const {state,mark,elapsed,best}=run
   if (state==='left') return 'Free roam'
@@ -311,6 +376,7 @@ export function hud(blocks,water,north) {
   const get = s=>root.querySelector(s)
   const watch=get('.watch'),leg=get('.leg'),total=get('.total'),timer=get('time'),caption=get('.note')
   const split=get('.split'),hint=get('.hint')
+  const label=get('.mode'),word=get('.mode b')
   const named=get('.hint .city')
   const calm=matchMedia('(prefers-reduced-motion: reduce)')
   let fade=0
@@ -334,7 +400,8 @@ export function hud(blocks,water,north) {
     const pill=document.querySelector('.ink-live.on .chip'),live=pill&&getComputedStyle(pill).visibility==='visible'?pill.getBoundingClientRect():null
     // The city's name and Course beside it, as one.
     const city=document.querySelector('.ink-city.on'),place=city&&getComputedStyle(city).visibility==='visible'?city.getBoundingClientRect():null
-    const near=[cue,live,place].filter(r=>r?.width)
+    const own=!label.hidden ? label.getBoundingClientRect() : null
+    const near=[cue,live,place,own].filter(r=>r?.width)
     if (!thumbs && !near.length) { if (shift) tip.style.setProperty('--dy','0px'); shift=0; return }
     // The controls move only on a resize or under a thumb: measure them
     // about once a second, leaving out a stick that follows the thumb.
@@ -420,8 +487,13 @@ export function hud(blocks,water,north) {
   function draw(camera,run,others) {
     root.hidden=false
     const {state,mark,elapsed,course,best,legs,splits,t,passed}=run
-    const racing=state==='run' || state==='done' || state==='left'
+    const shown=mode(run), racing=shown==='clock'
     watch.hidden=!racing
+    if (label.hidden!==racing) label.hidden=racing
+    if (!racing) {
+      text(word,modeWords(shown))
+      if (label.classList.contains('ready')!==(shown==='ready')) label.classList.toggle('ready')
+    }
     if (run.hint) {
       const name=run.named?.() || cityName()
       text(named,name)
@@ -445,9 +517,9 @@ export function hud(blocks,water,north) {
     const done=state==='done'
     text(leg,done ? (run.record?'New best':'Finish') : (legs.find(l=>l.end>=mark)||legs.at(-1)).name)
     text(total,mark+' / '+course.length)
-    const shown=done ? splits.at(-1) : Math.round(elapsed*100)
-    timer.classList.toggle('long',shown>=60000)
-    text(timer,time(shown))
+    const clock=done ? splits.at(-1) : Math.round(elapsed*100)
+    timer.classList.toggle('long',clock>=60000)
+    text(timer,time(clock))
     // Against your best run, at the ring just passed: green ahead, red behind.
     // Nothing on a first run, so there is only ever one clock.
     const i=splits.length-1

@@ -31,5 +31,5 @@ export function keeper(dialog, page) {
     },
     back: () => !!dialog.open && kept.reduce((done, piece) => piece.back() || done, false),
     buttons: () => kept.filter(piece => piece.pad && dialog.contains(piece.node))
-      .flatMap(piece => [...piece.node.querySelectorAll('button')])}
+      .flatMap(piece => [...piece.node.matches?.('button') ? [piece.node] : [], ...piece.node.querySelectorAll('button')])}
 }

@@ -15,7 +15,7 @@ import { wallRun } from './motion/wallrun.js'
 
 // Bumped whenever a change to the movement would alter a timed run. Each
 // leaderboard row records the version it was set on; boards carry over.
-export const PHYSICS_VERSION = '2.6'
+export const PHYSICS_VERSION = '2.7'
 
 export const G = 23.5
 const { clamp } = MathUtils
@@ -74,6 +74,10 @@ export function createMotor(ctx) {
   let support, grace, buffer, leapTime, wallWait, lastJump, lastGrip, pushing, recast, toe
   let line, tapped, eta, slide, landed, flicked, level, stalled
   let flick, flickAge, flickTry, view, viewHold, settle, settleYaw, lastView, drift, coast, cling, snag, crest, shove
+  // One press of the swing button is one line. `caught`: this press has
+  // had its line. `spent`: that line is gone and the button is still
+  // down, so it counts as up until it is let go, by hand or for a dive.
+  let caught, spent, holding
 
   // A move is the finer state within a mode: zip, point, launch, corner,
   // skid or roll. The mode itself stays one the rig already knows.
@@ -123,6 +127,7 @@ export function createMotor(ctx) {
     aiming = 0
     launch.set(0,0,0)
     lastJump = lastGrip = blocked = tapped = landed = flicked = coast = false
+    caught = spent = holding = false
     cling = snag = crest = shove = 0
     flick = flickAge = flickTry = settle = action.swivel = drift = 0
     viewHold = lastView = null
@@ -604,7 +609,10 @@ export function createMotor(ctx) {
     const amount = flat(intent)
     // With the view in hand, by a captured mouse or a thumb on the swing
     // button, the swing goes where it looks without the stick's help.
-    const steering = grip && (input.locked || input.aim) ? 1 : amount
+    // A button held after its line has gone still steers the flight as a
+    // held one does: only a new line waits for the next press.
+    const hand = grip || spent
+    const steering = hand && (input.locked || input.aim) ? 1 : amount
     // The toes can still touch a low parapet during the first few ticks
     // after takeoff. Finish the push-off once they have cleared its cap.
     if (toe && leapTime < .155 && v.y > 0 && launch.dot(heading) > 0) {
@@ -657,9 +665,12 @@ export function createMotor(ctx) {
     if (!action.anchor && action.mode === 'swing') mode('air')
     // A hard turn asked for on the line goes round the nearest corner.
     // So does a throw of the swing button, without waiting to be held.
+    // A line in hand is traded for the corner only when the stick or the
+    // keys ask for the turn, never by a turn of the view alone.
     const able = grip && !rising && !action.ascent && !ascent.aiming() && !pushOff && leapTime > .2 && recast <= 0 &&
       !rope.returning(heading)
     let whip = able ? corner.wants(dt,heading) : (corner.reset(),0)
+    if ((action.anchor || caught) && Math.abs(input.x || 0) < .5) whip = 0
     const thrown = able && flick && flickTry <= 0
     if (thrown) {
       whip = flick
@@ -688,7 +699,8 @@ export function createMotor(ctx) {
     if (pushOff && leapTime > pushOff.span+.0001) pushOff = null
     const ready = grip && recast <= 0 && !rising && !pushOff && leapTime >= .1
     if (ready && ascent.approach(heading,input.run,steering)) mode('swing')
-    if (ready && !action.anchor) {
+    // A press casts one line: one that has had its line keeps it.
+    if (ready && !action.anchor && !caught) {
       course.set(v.x,0,v.z).normalize()
       if (steering > .05 || flat(v) < 3) course.copy(heading)
       else course.lerp(heading,.28).normalize()
@@ -711,7 +723,7 @@ export function createMotor(ctx) {
     // Leaving a low pipe on foot should not launch a jog into a sprint.
     // Restore free flight immediately at a roof edge or on a fresh cast.
     if (stepDown && (grip || dive || !feet.below(p.x,p.y,p.z,1.5,.02))) stepDown = false
-    if (!rising) steer(dt,steering,dive,grip,input.run,stepDown ? pace(input) : 12)
+    if (!rising) steer(dt,steering,dive,hand,input.run,stepDown ? pace(input) : 12)
     if (action.anchor && !rope.swing(dt,heading,steering,input.run,pitch,rising,ascent.aiming())) {
       if (rising || ascent.aiming()) rope.release(.12)
       else rope.launch(heading,false)
@@ -733,7 +745,7 @@ export function createMotor(ctx) {
     // Only travel over the ground is capped: a swing chain's pace, plus
     // whatever a fast catch or a good release has banked, bleeding away.
     // The fall itself is left to gravity and its own terminal speed.
-    const limit = dive ? 57 : SWING_PACE+SWING_FLOW*action.flow+(grip && input.run ? 4 : 0)
+    const limit = dive ? 57 : SWING_PACE+SWING_FLOW*action.flow+(hand && input.run ? 4 : 0)
     const retention = action.catchAge < 5 && before > 55 ? 2.4 : 8
     const across = flat(v), most = Math.max(limit,(action.anchor ? before : level)-retention*dt)+paid
     if (across > most) {
@@ -1081,6 +1093,15 @@ export function createMotor(ctx) {
     action.catchAge += dt
     action.releaseAge += dt
     advance(t,dt,input,viewYaw,viewPitch)
+    if (holding) {
+      if (action.anchor && (!line || line === 'corner')) caught = true
+      // A line lost in a dive, with the body still falling at diving speed,
+      // never held it: the button may catch one more.
+      else if (caught && !action.anchor && !line && !action.ascent) {
+        if (v.y < -29) caught = false
+        else spent = true
+      }
+    }
     corner.scout(dt,!support && !action.wall && !line && action.mode !== 'swim')
     // The chain is spent by standing around, climbing or a long fall
     // without a line. It survives the gap between two swings.
@@ -1108,7 +1129,7 @@ export function createMotor(ctx) {
   function advance(t,dt,input,viewYaw,viewPitch) {
     if (!input.dive) {
       heldDive = false
-      if (support || input.grip || input.jumpDown) dropping = false
+      if (support || input.grip && !spent || input.jumpDown) dropping = false
     }
     if (support) level = support.y
     geo.update(t,p,dt)
@@ -1163,8 +1184,15 @@ export function createMotor(ctx) {
     heading.copy(intent.lengthSq() > .0025 ? intent : forward).normalize()
 
     action.boundary = boundary(p,heading)
-    const held = !!(input.grip || input.gripDown) && !input.gripUp && !input.dive && !action.boundary
-    const cast = input.gripDown || (held && !lastGrip)
+    const pressed = !!(input.grip || input.gripDown) && !input.gripUp && !input.dive && !action.boundary
+    const cast = input.gripDown || (pressed && !lastGrip)
+    // A line that ends with the button still down, at a landing, in water,
+    // under a ceiling, at the end of a corner swing or a climb, or where it
+    // can no longer hold, is not followed by another: the button counts as
+    // up until it is let go and pressed again.
+    if (!pressed || cast) caught = spent = false
+    if (spent) input = {...input, grip:false, gripDown:false}
+    const held = holding = pressed && !spent
     // Under a reachable platform, let a forward press climb clear
     // before the held line launches. Keep explicit jumps available.
     const sheltered = held && !support?.s?.dynamic && walls.shelter(intent,!!support)
@@ -1189,7 +1217,7 @@ export function createMotor(ctx) {
     lastJump = !!input.jump
     zip.tick(dt)
     action.moveAge += dt
-    lastGrip = held
+    lastGrip = pressed
     if (action.anchor || action.mode === 'swim') runner.rest()
     if (action.mode === 'swim') {
       swim(dt,input,grip,cast)

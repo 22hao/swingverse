@@ -2,13 +2,15 @@ import { cities, mapName, chooseMap } from '../map.js'
 
 // How many are playing right now, in a small pill in the top-right corner:
 // a red dot, the number and "playing". It asks the Worker every thirty seconds
-// while the tab is on show, and shows only from 100 players up and only
-// while the number can be had. On arrival it reads in full, then folds to
+// while the tab is on show. On arrival it reads in full, then folds to
 // the dot and the number a few seconds in, or sooner as the first-visit
-// line on the summit goes or the race clock comes up. A click or a tap opens the leaderboard. It
-// asks for a number and sends nothing.
+// line on the summit goes or the race clock comes up. Below 100 players,
+// or while the number cannot be had, it reads "Multiplayer" instead, in
+// full. Either way it is there while the HUD is up, from the first answer,
+// and a click or a tap opens the Multiplayer panel. It asks for a number
+// and sends nothing.
 
-// Fewer than this and the pill keeps out of the way.
+// Fewer than this and the pill shows no number.
 export const floor = 100
 // How often to ask, while the tab is on show. Every open tab asks, so this
 // sets most of the Worker's requests; twice a minute keeps the number
@@ -20,15 +22,17 @@ export const hold = 4000
 export const least = 1200
 
 export const worth = n => Number.isSafeInteger(n) && n >= floor
-export const spoken = n => n.toLocaleString('en')+' playing now, open leaderboard'
+// What a screen reader hears: the count where the pill shows it.
+export const spoken = n => worth(n) ? n.toLocaleString('en')+' playing now, open multiplayer' : 'Open multiplayer'
 
 // The count, or null when it cannot be had: no database, an error, a slow
-// answer or no network.
+// answer or no network. It goes with the site's own cookies, of which the
+// game sets none: a page served from behind a sign-in still gets its count.
 export async function ask(get = globalThis.fetch) {
   const control = new AbortController()
   const timer = setTimeout(()=>control.abort(),8000)
   try {
-    const response = await get('/play/live',{credentials:'omit',referrerPolicy:'origin',signal:control.signal})
+    const response = await get('/play/live',{credentials:'same-origin',referrerPolicy:'origin',signal:control.signal})
     if (response.status !== 200) return null
     const data = await response.json()
     return Number.isSafeInteger(data?.live) && data.live >= 0 ? data.live : null
@@ -163,6 +167,11 @@ const style = `
   transition:max-width .6s ease,margin-left .6s ease,opacity .45s ease;
 }
 .ink-live.folded .word {max-width:0!important;margin-left:0;opacity:0}
+/* Below the floor, or with no count: the dot and "Multiplayer", never
+   folded, on any screen. */
+.ink-live .name {display:none}
+.ink-live.named :is(.n,.word) {display:none}
+.ink-live.named .name {display:block}
 /* On a phone it is the dot and the number from the start. */
 @media (max-width:699px) {
   body:not(:has(>#open-full)) .ink-live .word {display:none}
@@ -397,11 +406,13 @@ export function livePill({open, read = ask, page = document} = {}) {
   sheet.textContent = style
   document.head.append(sheet)
   root.innerHTML = `<span class="chip" aria-hidden="true"><i class="dot"></i>`+
-    `<span class="n"><b></b></span><span class="word">Playing</span></span>`
+    `<span class="n"><b></b></span><span class="word">Playing</span><span class="name">Multiplayer</span></span>`
   const number = root.querySelector('.n'), word = root.querySelector('.word')
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
-  let count = null, on = false, visible = false, last = 0
+  let count = null, answered = false, on = false, visible = false, last = 0
   const folding = fold()
+  root.classList.add('named')
+  root.setAttribute('aria-label',spoken(null))
   document.body.append(root)
 
   root.addEventListener('click',e=>{
@@ -416,9 +427,9 @@ export function livePill({open, read = ask, page = document} = {}) {
     const text = n.toLocaleString('en')
     const current = number.querySelector('b:not(.out)')
     if (current.textContent === text) return
-    root.setAttribute('aria-label',spoken(n))
     for (const old of number.querySelectorAll('b.out')) old.remove()
-    if (!visible || calm.matches || !current.textContent) { current.textContent = text; return }
+    // From the word to a number, it does not roll.
+    if (!visible || calm.matches || !current.textContent || root.classList.contains('named')) { current.textContent = text; return }
     const rise = n > Number(current.textContent.replace(/,/g,'')) ? 1 : -1
     const next = document.createElement('b')
     next.textContent = text
@@ -432,14 +443,17 @@ export function livePill({open, read = ask, page = document} = {}) {
   }
 
   function paint() {
-    const show = on && worth(count)
+    const show = on && answered
     if (show !== visible) root.classList.toggle('on',visible = show)
     if (!visible && root === document.activeElement) root.blur()
   }
 
   const asking = poll(read,n=>{
     count = n
+    answered = true
     if (worth(n)) write(n)
+    root.setAttribute('aria-label',spoken(n))
+    root.classList.toggle('named',!worth(n))
     paint()
   },{page})
 
@@ -451,7 +465,7 @@ export function livePill({open, read = ask, page = document} = {}) {
     on = !!allowed
     paint()
     const hud = document.querySelector('.ink-route:not([hidden])')
-    if (visible && !folding.folded && !folding.step(was ? Math.min(1000,now-last) : 0,
+    if (visible && worth(count) && !folding.folded && !folding.step(was ? Math.min(1000,now-last) : 0,
       !!hud?.querySelector('.hint:not([hidden])'),!!hud?.querySelector('.watch:not([hidden])'))) {
       // From the word's own width, so the fold moves from its first frame.
       if (word.scrollWidth) word.style.maxWidth = word.scrollWidth+'px'

@@ -29,6 +29,16 @@ test('cities: Manhattan for a new player, the last city after, and never the add
   assert.equal(map.chosenMap(''),'manhattan')
 })
 
+test('cities: an invite to a room brings its city, and leaves the address with a change of city',()=>{
+  stored.clear()
+  map.remember('manhattan')
+  assert.equal(map.chosenMap('','#room=sunset-2'),'sunset')
+  assert.equal(map.chosenMap('','#room=elsewhere-2'),'manhattan')
+  assert.equal(map.chosenMap('','#room=sunset-0'),'manhattan')
+  assert.equal(map.cityAddress('sunset','https://example.com/#room=manhattan-3'),'https://example.com/')
+  stored.clear()
+})
+
 test('cities: a browser that keeps nothing gets Manhattan',()=>{
   const kept=globalThis.localStorage
   try{

@@ -80,6 +80,17 @@ test('keep: its buttons join the gamepad\'s way round the card only while in the
   assert.deepEqual(kept.buttons(),[])
 })
 
+test('keep: a piece that is itself a button joins the gamepad\'s way as one',()=>{
+  const p = page(), kept = keeper(p.dialog,p.body)
+  const count = node('count')
+  count.matches = query => query === 'button'
+  p.body.append(count)
+  kept.keep(count)
+  p.dialog.open = true
+  kept.place()
+  assert.deepEqual(kept.buttons(),[count])
+})
+
 test('keep: each piece goes back to its own home, and only those marked for it join the gamepad\'s way',()=>{
   const p = page(), kept = keeper(p.dialog,p.body)
   const controls = node('controls'), corner = node('corner',['pause']), count = node('count',['count'])
@@ -112,8 +123,10 @@ test('keep: each piece goes back to its own home, and only those marked for it j
 test('paused, the HUD is the one in play: kept, shown and undimmed',()=>{
   const main = read('src/main.js'), overlay = read('src/game/input/overlay.js')
   const controls = read('src/game/input/controls.css'), hud = read('src/game/routes/hud.js'), screen = read('src/screen.css')
-  // The count, the city and the credit, kept with their own homes and out of the card's gamepad way.
-  assert.match(main,/ui\.menu\.keep\(playing\.node,undefined,\{pad:false\}\)/)
+  // The count, the city and the credit, kept with their own homes; the
+  // credit out of the card's gamepad way, the count in it, for it opens
+  // the Multiplayer panel.
+  assert.match(main,/ui\.menu\.keep\(playing\.node\)/)
   assert.match(main,/ui\.menu\.keep\(madeWith,undefined,\{pad:false\}\)/)
   assert.match(overlay,/keep\(corner, undefined, \{home:root, pad:false\}\)/)
   // The corner is no longer part of the play, which hides while paused.
@@ -129,8 +142,9 @@ test('paused, the HUD is the one in play: kept, shown and undimmed',()=>{
   // The dim is under the HUD, not over it, and the HUD does not hide for the card.
   assert.match(controls,/\.ink-controls dialog::backdrop \{background:none\}/)
   assert.match(controls,/body:has\(\.ink-controls dialog\[open\]\)::after \{[^}]*position:fixed;[^}]*z-index:0;[^}]*pointer-events:none;/)
-  // Only the first-visit line and the pointer into the scene give way to the card.
-  assert.match(hud,/dialog\[open\]\) \.ink-route :is\(\.hint,\.tip\) \{visibility:hidden\}/)
+  // Only the first-visit line, the pointer into the scene and the word for
+  // free roam, where the card stands, give way to the card.
+  assert.match(hud,/dialog\[open\]\) \.ink-route :is\(\.hint,\.tip,\.mode\) \{visibility:hidden\}/)
   // On a desktop the card keeps clear of the row at the top and the credit at
   // the foot; on a touch screen it stands in the middle, over the HUD.
   assert.match(controls,/body:not\(:has\(>#open-full\)\) \.ink-controls:not\(\.touch\) dialog \{--above:60px;--below:50px\}/)

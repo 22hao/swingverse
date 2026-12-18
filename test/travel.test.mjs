@@ -1,11 +1,12 @@
-// Going somewhere from the big map: only in free roam, onto a roof or the
-// street, never inside a building or in the water, and never so as to
-// start a run or touch a run's record; and the ways the map opens.
+// Going somewhere from the big map: at any time in play, onto a roof or
+// the street, never inside a building or in the water, and never so as to
+// start a run or touch a run's record, a run it ends included; and the
+// ways the map opens.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3} from 'three'
-import {free,aim,landing,around,arrived} from '../src/game/routes/travel.js'
-import {door} from '../src/game/routes/plot.js'
+import {free,ends,aim,landing,around,arrived} from '../src/game/routes/travel.js'
+import {door,goWords,howWords} from '../src/game/routes/plot.js'
 import {rings,start} from '../src/game/routes/course.js'
 import {attempts as tracker} from '../src/game/attempts.js'
 import {gamepad} from '../src/game/input/gamepad.js'
@@ -15,18 +16,29 @@ const {world,INSET,TILE}=await import('../src/game/courses/place.js')
 const {geometry}=await import('../src/game/motion/geometry.js')
 const {createRoutes}=await import('../src/game/routes.js')
 
-test('teleport is offered in free roam and before the clock starts, never in a race',()=>{
-  // Free roam after a finish, on the summit with the clock waiting, after
-  // a run was given up, and with no course at all.
-  assert.equal(free({state:'idle',roaming:true}),true)
-  assert.equal(free({state:'ready'}),true)
-  assert.equal(free({state:'left'}),true)
-  assert.equal(free({state:'idle'}),true)
-  // A run's clock counting, its finish, or any course a player made.
-  assert.equal(free({state:'run'}),false)
-  assert.equal(free({state:'done'}),false)
-  for (const state of ['idle','ready','run','left','done'])
-    for (const roaming of [false,true]) assert.equal(free({state,roaming,course:true}),false,state)
+test('teleport is offered any time in play, and ends a run only while its clock counts',()=>{
+  // Free roam, the summit with the clock waiting, a run, its finish, a
+  // player's course: the player may go.
+  assert.equal(free({}),true)
+  assert.equal(free({holds:false}),true)
+  // The course maker, the way to a course's start, a course's own card: never.
+  assert.equal(free({holds:true}),false)
+  // Going ends a run while the city's clock counts, or a player's course's.
+  assert.equal(ends({state:'run'}),true)
+  assert.equal(ends({state:'idle',racing:true}),true)
+  // Anywhere else it is only a move: before the clock starts, after a run
+  // was given up, at a finish, in free roam.
+  for (const state of ['idle','ready','left','done']) assert.equal(ends({state}),false,state)
+})
+
+test('the map says when going ends the run',()=>{
+  assert.equal(goWords(false),'Go here')
+  assert.equal(goWords(true),'End run & go here')
+  assert.equal(howWords(true,false,'keyboard'),'Click a spot to go there · drag · scroll to zoom')
+  assert.equal(howWords(true,true,'keyboard'),'Click a spot to end the run and go there · drag · scroll to zoom')
+  assert.equal(howWords(true,true,'touch'),'Tap a spot to end the run and go there · drag · pinch to zoom')
+  assert.equal(howWords(true,true,'gamepad'),'B to close')
+  assert.equal(howWords(false,false,'keyboard'),'View only')
 })
 
 // A small city: one tower and a thin wall on its street, and a river, in the old city's frame.
@@ -113,9 +125,10 @@ function race(){
     record.step(true,1/60)
   }
   const through=([x,y,z,r])=>{at(x-r-6,y-1,z);at(x,y-1,z);at(x+r+6,y-1,z)}
-  // What a teleport does to the race (main.js): the restart's reset, then free roam.
-  const teleport=(x,y,z)=>{routes.reset();routes.roam();at(x,y,z)}
-  return {routes,at,through,teleport,sent}
+  // What a teleport does to the race (main.js): a run under way sent as a
+  // restart, then the restart's reset, then free roam.
+  const teleport=(x,y,z)=>{if(routes.state==='run')record.restart();routes.roam();routes.reset();routes.roam();at(x,y,z)}
+  return {routes,record,at,through,teleport,sent}
 }
 
 test('a teleport starts no run and records nothing, even onto the start or the course',()=>{
@@ -142,6 +155,31 @@ test('a teleport starts no run and records nothing, even onto the start or the c
   r.at(start.x,start.y,start.z)
   r.at(start.x+start.r+4,start.y-10,start.z)
   assert.equal(r.routes.state,'run')
+})
+
+test('a teleport during a run ends it there, its attempt sent as a restart, as R sends one',()=>{
+  const r=race()
+  const run=()=>{
+    r.routes.reset()
+    r.at(start.x,start.y,start.z)
+    r.at(start.x+start.r+4,start.y-10,start.z)
+    for (const ring of rings.slice(0,2)) r.through(ring)
+    assert.deepEqual([r.routes.state,r.routes.mark],['run',2])
+  }
+  // Two checkpoints in, the map's End run & go here: the run is over, the
+  // player in free roam, and its attempt sent once, as a restart.
+  run()
+  assert(r.record.current)
+  r.teleport(rings[5][0],rings[5][1]+40,rings[5][2])
+  assert.deepEqual([r.routes.state,r.routes.roaming,r.routes.active,r.routes.finished],['idle',true,false,false])
+  assert.equal(r.record.current,null)
+  for (let i=0;i<120;i++) r.at(rings[5][0],rings[5][1]+40,rings[5][2])
+  assert.deepEqual(r.sent.map(s=>[s.end,s.splits.length]),[['restart',2]])
+  // R in a fresh run sends its attempt the same way.
+  run()
+  r.record.restart()
+  r.routes.reset()
+  assert.deepEqual(r.sent.map(s=>[s.end,s.splits.length]),[['restart',2],['restart',2]])
 })
 
 test('the map opens from play, the pause menu, its key, the corner map, Map and Y, and closes back',()=>{

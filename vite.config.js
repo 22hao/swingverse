@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { framed, fullGame, newTab, plainClick, tabKey, guardLink } from './src/card.js'
 import { count as phrases } from './src/sound/phrases.js'
+import { headersFile, uploadable } from './worker/files.js'
 
 // How links to the game look when shared. Crawlers read only the static
 // HTML and need absolute URLs, so the page head is written for one address:
@@ -270,7 +271,7 @@ export default defineConfig(({command,mode})=>{
       // The island map's tiles, made by tools/island from open city data.
       name:'island',
       writeBundle({dir:out}){
-        if(existsSync('data/island/index.json'))cpSync('data/island',out+'/island',{recursive:true,filter:src=>!src.endsWith('.md')&&!src.endsWith('centreline.json')})
+        if(existsSync('data/island/index.json'))cpSync('data/island',out+'/island',{recursive:true,filter:src=>!src.endsWith('.md')&&!src.endsWith('centreline.json')&&!src.endsWith('zones.json')})
       }
     },{
       name:'scene-blocks',
@@ -279,6 +280,24 @@ export default defineConfig(({command,mode})=>{
         for(const [pack,parts] of blocks)for(const {url,offset,length} of parts){
           writeFileSync(out+'/'+url,pack.subarray(offset,offset+length))
         }
+      }
+    },{
+      // Deployed, the asset host sends the files by itself, with the headers
+      // the Worker gives them (worker/files.js), and runs the Worker only for
+      // the page, the scene and its own routes. Every file written must be
+      // one it may send so, or one kept behind the Worker.
+      name:'headers',
+      writeBundle({dir:out}){
+        writeFileSync(out+'/_headers',headersFile())
+      },
+      closeBundle(){
+        const out='out/'+target,stray=[]
+        const walk=dir=>{for(const entry of readdirSync(out+dir,{withFileTypes:true})){
+          if(entry.isDirectory())walk(dir+'/'+entry.name)
+          else if(!uploadable(dir+'/'+entry.name))stray.push(dir+'/'+entry.name)
+        }}
+        walk('')
+        if(stray.length)throw Error('Not served, or not served as the Worker would: '+stray.slice(0,5).join(', '))
       }
     }]
   }

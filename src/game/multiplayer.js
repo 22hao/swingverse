@@ -1,6 +1,6 @@
-// Whether this browser plays with others in the city (crowd/): one switch
-// in the pause menu, kept in this browser. Off, nothing of the crowd is
-// fetched, made or joined.
+// Whether this browser plays with others in the city (crowd/), or single
+// player: chosen in the Multiplayer panel, kept in this browser. In single
+// player, nothing of the crowd is fetched, made or joined.
 const key = 'swing-multiplayer'
 
 // The kinds of device where it starts off until turned on: none. One word

@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {live,span,fresh} from '../worker/live.js'
@@ -122,18 +123,34 @@ test('live: the Worker answers /play/live wherever it is asked, home or not',asy
   assert.equal((await worker.fetch(new Request('https://swing.example/play/live'),{})).status,204)
 })
 
-test('pill: shown from 100 players, and read aloud as a way to the board',()=>{
+test('pill: the number from 100 players, else the word Multiplayer, read aloud as a way to the panel',()=>{
   assert.equal(floor,100)
   for(const n of [null,undefined,0,99,NaN,99.5,'150',-1])assert.equal(worth(n),false,String(n))
   for(const n of [100,187,12345])assert.equal(worth(n),true)
-  assert.equal(spoken(187),'187 playing now, open leaderboard')
-  assert.equal(spoken(1234),'1,234 playing now, open leaderboard')
+  assert.equal(spoken(187),'187 playing now, open multiplayer')
+  assert.equal(spoken(1234),'1,234 playing now, open multiplayer')
+  for(const n of [null,0,99])assert.equal(spoken(n),'Open multiplayer',String(n))
+})
+
+test('pill: always there while the HUD is up, the word in full on any screen',()=>{
+  const source=readFileSync(new URL('../src/game/live.js',import.meta.url),'utf8')
+  const pill=source.slice(source.indexOf('export function livePill'),source.indexOf('// The city switcher'))
+  // Shown from the first answer, whatever it is, and never folded to a bare dot.
+  assert.match(pill,/const show = on && answered/)
+  assert.match(pill,/root\.classList\.toggle\('named',!worth\(n\)\)/)
+  assert.match(pill,/if \(visible && worth\(count\) && !folding\.folded/)
+  assert.match(pill,/<span class="name">Multiplayer<\/span>/)
+  assert.match(source,/\.ink-live\.named :is\(\.n,\.word\) \{display:none\}/)
+  assert.match(source,/\.ink-live\.named \.name \{display:block\}/)
+  // The rules that hide the word on a phone or fold it reach only "Playing".
+  for(const rule of source.match(/^.*\.ink-live[^{]*\{[^}]*(display:none|max-width:0)[^}]*\}/gm))
+    assert(!/\.name\b/.test(rule)||/\.named \.name|\.ink-live \.name \{display:none\}/.test(rule),rule)
 })
 
 test('pill: the count, or nothing when it cannot be had',async()=>{
   const answer=(status,body)=>async(path,init)=>{
     assert.equal(path,'/play/live')
-    assert.equal(init.credentials,'omit')
+    assert.equal(init.credentials,'same-origin')
     return new Response(body===undefined?null:typeof body==='string'?body:JSON.stringify(body),{status})
   }
   assert.equal(await ask(answer(200,{live:187,at:1})),187)

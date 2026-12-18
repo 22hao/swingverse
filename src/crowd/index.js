@@ -48,6 +48,7 @@ import {choose} from './choose.js'
 import {budget} from './budget.js'
 import {settled} from './calm.js'
 import {sighted} from './sight.js'
+import {seeker} from './rooms.js'
 
 // Each other player is drawn far enough behind their news to be drawn
 // between two updates, not guessed past the newest: just over the longest
@@ -208,8 +209,11 @@ function mark(on){
 // false means multiplayer was turned off on the way: what is made so far
 // is let go, the room is not joined, and nothing comes. `away()` is called
 // if the crowd leaves of itself, as the frames say it must.
+// `room`: a room of the city asked for by number (rooms.js), as by an
+// invite, else null for the first with space; `told(text)` is given a
+// line for the player when they land somewhere else than they asked.
 export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>false,perf=null,report=null,cast=null,
-  who=()=>null,wanted=()=>true,away=null}){
+  who=()=>null,wanted=()=>true,away=null,room:invited=null,told:say=()=>{}}){
   if(!await present()||!wanted())return null
   const {scene,camera,renderer}=ctx
   const low=!!ctx.low
@@ -383,6 +387,10 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
 
   // ---- The room -----------------------------------------------------
   let socket=null,wait=1500,timer=0,stopped=false,me=0,sent=0
+  // The room this page asks for and is in (rooms.js), and everyone heard
+  // from in it, to count it.
+  const seek=seeker(invited)
+  const heard=new Set()
   // The names the room has approved, by id, kept until their player leaves
   // the room: someone out of sight for a while is still who they were.
   // Each is given to the labels as it comes and goes (tags.js).
@@ -402,8 +410,14 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
   function unname(id){
     if(names.delete(id))named(id,null)
   }
-  const handlers={onWelcome(id){me=id},onState:hear,
-    onGone(id){drop(id);unname(id)},
+  const handlers={
+    onWelcome(id,room){
+      me=id
+      const said=seek.welcomed(room)
+      if(said)say(said)
+    },
+    onState(id,s){heard.add(id);hear(id,s)},
+    onGone(id){heard.delete(id);drop(id);unname(id)},
     onName(id,text){
       // This player's own: only whether the room shows it.
       if(id===me){shown=!!text;return}
@@ -450,6 +464,7 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
     if(stopped)return
     const scheme=location.protocol==='https:'?'wss:':'ws:'
     let address=scheme+'//'+location.host+'/crowd?city='+encodeURIComponent(city)
+    address+=seek.query()
     if(bots!==null)address+='&bots='+bots
     try{socket=new WebSocket(address)}catch{return retry()}
     socket.binaryType='arraybuffer'
@@ -469,18 +484,39 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
       stats.decode+=performance.now()-t0
     }
     socket.onclose=e=>{
-      stats.connected=false
-      socket=null
-      // Everyone fades with the room; the room is asked for again later,
-      // unless the server has turned the crowd off (OFF): then not again
-      // on this page.
-      for(const s of live.slice())drop(s.id)
-      for(const id of [...names.keys()])unname(id)
-      clearTimeout(teller);clearTimeout(asker)
+      vacate()
+      // The room is asked for again later, unless the server has turned
+      // the crowd off (OFF): then not again on this page. A room asked for
+      // that is full sends the page back to the room it was in, if any,
+      // at once, else to the first with space; one that is not a room, to
+      // the first with space.
       if(e.code===OFF)stopped=true
-      retry()
+      const {said,now}=seek.closed(e.reason)
+      if(said)say(said)
+      if(!now)return retry()
+      clearTimeout(timer)
+      if(!stopped)timer=setTimeout(connect,150)
     }
     socket.onerror=()=>{}
+  }
+  // Out of the room: everyone fades with it.
+  function vacate(){
+    stats.connected=false
+    socket=null
+    heard.clear()
+    for(const s of live.slice())drop(s.id)
+    for(const id of [...names.keys()])unname(id)
+    clearTimeout(teller);clearTimeout(asker)
+  }
+  // To another room of the city, by number, now: the player plays on as
+  // they were, and the others of the room they left fade.
+  function join(to){
+    if(stopped||!seek.join(to))return
+    clearTimeout(timer)
+    const old=socket
+    if(old){old.onclose=old.onmessage=old.onopen=null;old.close();vacate()}
+    wait=1500
+    connect()
   }
   function retry(){
     if(stopped)return
@@ -844,7 +880,15 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
     if(globalThis.crowdStats===stats)delete globalThis.crowdStats
   }
   let ended=false
-  return {stats,stop,
+  return {stats,stop,join,
+    // The room this page is in, for the Multiplayer panel: its city and
+    // number, how many are in it, the names it has approved, and this
+    // player's own if the room shows it. Null while it is in none.
+    room(){
+      if(seek.index===null||!socket)return null
+      const racer=shown?who():null
+      return {city,index:seek.index,people:heard.size+1,names:[...names.values()],me:racer?.name??null}
+    },
     // The player's name on the leaderboard has changed: the room is told.
     rename:tell,
     // Where everyone in the room is, for the map: x and z of each into

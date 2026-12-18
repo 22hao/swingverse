@@ -125,13 +125,20 @@ export function overlay(on, state, invoke, canPulse=false) {
   // results card can open it too, with openPanel('race'), and Back returns
   // there. A panel with a navigate(step) of its own is given the gamepad
   // while it is open, for the steps it takes.
+  // A panel offered at another place, offer(item, at), has no button: the
+  // game opens it with openPanel(from, at), and with openPanel('play', at)
+  // over the game itself, where Escape, B, a click outside and its own
+  // close (done) all return to play. open is given where it was opened
+  // from as well, open(panel, done, from).
   const entry = get('.actions .entry'), panel = get('article.panel')
-  let extra = null, origin = 'menu'
+  const extras = {entry:null}
+  let origin = 'menu', showing = 'entry'
   function swatch() {
-    if (extra) entry.querySelector('.swatch').style.background = extra.swatch?.() || ''
+    if (extras.entry) entry.querySelector('.swatch').style.background = extras.entry.swatch?.() || ''
   }
-  function offer(item) {
-    extra = item || null
+  function offer(item, at = 'entry') {
+    extras[at] = item || null
+    if (at !== 'entry') return
     entry.hidden = !item
     if (item) {
       entry.querySelector('span').textContent = item.label
@@ -139,12 +146,13 @@ export function overlay(on, state, invoke, canPulse=false) {
     }
     arrange()
   }
-  function openPanel(from = 'menu') {
-    if (!extra) return
+  function openPanel(from = 'menu', at = 'entry') {
+    if (!extras[at]) return
     origin = from
+    showing = at
     panel.replaceChildren()
     view('panel')
-    extra.open(panel, back)
+    extras[at].open(panel, from === 'play' ? () => invoke('togglePause') : back, from)
     if (!panel.contains(document.activeElement)) panel.focus({preventScroll:true})
   }
   // Back from the panel to the menu, with the focus on its button. Escape,
@@ -154,8 +162,9 @@ export function overlay(on, state, invoke, canPulse=false) {
     if (!menu.open) return false
     if (kept.back()) return true
     if (panel.hidden) return false
+    if (origin === 'play') return false
     if (origin === 'race') view('race')
-    else view('menu',entry)
+    else view('menu',showing === 'entry' ? entry : leaders)
     swatch()
     return true
   }
@@ -302,7 +311,7 @@ export function overlay(on, state, invoke, canPulse=false) {
     if (!raceCard.hidden) return raceKeys?.(step)
     // A panel's own steps first, where it has them; a step it leaves
     // (false) is the walk's below.
-    const own = !panel.hidden && extra?.navigate
+    const own = !panel.hidden && extras[showing]?.navigate
     if (own && own(step) !== false) return
     // The buttons on show, in reading order, on the card or the offered
     // panel: none that is hidden or meant for another kind of player. On

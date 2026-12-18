@@ -702,10 +702,14 @@ async function outage(){
   // menu looks again.
   await page.waitForFunction(()=>study.draw({steps:0,blind:true}).race==='ready')
   await page.waitForFunction(()=>document.querySelector('dialog [data-do="board"]').hidden===false)
-  // Nor can the count of who is playing be had: none is shown.
+  // Nor can the count of who is playing be had: the pill reads Multiplayer,
+  // with no number, still a way to the Multiplayer panel.
   for(let i=0;i<100&&!game.asks.length;i++)await page.waitForTimeout(100)
   assert(game.asks.some(c=>c.status===0))
-  assert(await page.locator('.ink-live').isHidden(),'A count shown while it cannot be had')
+  await page.locator('.ink-live.on.named').waitFor()
+  assert(await page.locator('.ink-live .n').isHidden(),'A count shown while it cannot be had')
+  assert.equal(await page.locator('.ink-live .name').textContent(),'Multiplayer')
+  assert.equal(await page.locator('.ink-live').getAttribute('aria-label'),'Open multiplayer')
   env.down=false
   await key('Escape')
   await page.locator('dialog[open]').waitFor()
@@ -1360,26 +1364,27 @@ async function liveDesktop(){
   await pill.apart(game,'Desktop summit, in full',['.ink-live .chip'],pill.hud)
   await shot('live-desktop-summit')
   await pill.hold(page,false)
-  // A click opens the leaderboard, as Tab does, with an X back to play, as
-  // Tab goes; Enter on the focused button does the same.
+  // A click opens the Multiplayer panel over the game, with an X back to
+  // play; Enter on the focused button does the same, and Escape closes it.
+  const crowd=q=>page.locator('dialog[open] article.panel .crowd-card '+q)
   await node.click()
-  await card('.board').waitFor()
+  await crowd('h2').waitFor()
   assert.notEqual(await page.evaluate(()=>document.activeElement?.classList.contains('ink-live')),true)
-  assert(await card('.board .back').isHidden(),'Back shown on a board opened from play')
-  await shot('live-desktop-board')
+  assert(await crowd('.back').count()===0,'Back shown on a panel opened from play')
+  await shot('live-desktop-multiplayer')
   // Where the pause card sits, as from the card itself (below).
   const edge=()=>page.locator('dialog').evaluate(d=>d.getBoundingClientRect().right)
   const fromCount=await edge()
-  await card('.board .close').click()
+  await crowd('.close').click()
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await pill.settled(page,true)
   await node.focus()
   await page.keyboard.press('Enter')
-  await card('.board').waitFor()
-  await page.keyboard.press('Tab')
+  await crowd('h2').waitFor()
+  await page.keyboard.press('Escape')
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   // From the pause card the board is its submenu, in its place, and Back
-  // goes to the card. Opened from the count it took the same place.
+  // goes to the card. Opened from the count the panel took the same place.
   await page.keyboard.press('Escape')
   const entry=page.locator('dialog[open] article:not(.race) [data-do="board"]')
   await entry.waitFor()
@@ -1395,7 +1400,7 @@ async function liveDesktop(){
   await page.keyboard.press('Escape')
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await game.done()
-  log('Live count on a desktop: left of the pills, folds as the clock comes up, the clock under the row, opens the board where the pause card sits')
+  log('Live count on a desktop: left of the pills, folds as the clock comes up, the clock under the row, opens Multiplayer where the pause card sits')
 }
 
 async function liveTouch(){
@@ -1502,12 +1507,13 @@ async function liveTouch(){
   }
   await pill.frame(page,false)
   await page.setViewportSize({width:390,height:844})
-  // A tap opens the leaderboard; its X goes back to play. From the menu it
-  // has Back, to the menu.
+  // A tap opens the Multiplayer panel; its X goes back to play. The
+  // leaderboard, from the menu, has Back, to the menu.
+  const crowd=q=>page.locator('dialog[open] article.panel .crowd-card '+q)
   await node.tap()
-  await card('.board').waitFor()
-  assert(await card('.board .back').isHidden(),'Back shown on a board opened from play')
-  await card('.board .close').tap()
+  await crowd('h2').waitFor()
+  assert(await crowd('.back').count()===0,'Back shown on a panel opened from play')
+  await crowd('.close').tap()
   await page.waitForFunction(()=>!document.querySelector('dialog').open)
   await page.locator('.corner .pause').tap()
   await page.locator('dialog .actions [data-do="board"]').tap()

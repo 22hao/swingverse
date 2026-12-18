@@ -53,9 +53,13 @@
   //                                  {"name": "CROWD_ROOM", "class_name": "CrowdRoom"}]},
   // "migrations": [{"tag": "tally", "new_sqlite_classes": ["Tally"]},
   //                {"tag": "crowd-1", "new_sqlite_classes": ["CrowdRoom"]}],
+  // The asset host sends the game's files by itself, with the headers the
+  // build writes into out/edge/_headers (worker/files.js), and runs the
+  // Worker only for these paths and for files it does not hold. Keep the
+  // list as workerFirst in worker/files.js has it.
   "assets": {
     "directory": "./out/edge",
     "binding": "ASSETS",
-    "run_worker_first": true
+    "run_worker_first": ["/", "/index*", "/scene/*", "/play*", "/vitals", "/race/*", "/courses/*", "/crowd", "/crowd/*"]
   }
 }

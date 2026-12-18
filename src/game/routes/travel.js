@@ -1,19 +1,26 @@
-// Going somewhere from the big map: in free roam only, to the nearest place
-// to stand by the spot picked, a roof or the street, never inside a
+// Going somewhere from the big map: at any time in play, to the nearest
+// place to stand by the spot picked, a roof or the street, never inside a
 // building or in the water, at rest, with the view behind. The player is
 // put there as a restart puts them on the summit (play.js), and the course
 // is off after, as after a finish, so no run starts from there: a run
-// starts only from its own start, after a restart.
+// starts only from its own start, after a restart. Going during a run ends
+// it first: its attempt goes as a restart, with no time and no board entry
+// (main.js).
 import { world, INSET, TILE } from '../courses/place.js'
 
-// Whether the player may be moved now: in free roam, or before a run's
-// clock has started (on the summit, the clock waiting) or after a run was
-// given up. Never during a run, at its finish, or on a course a player
-// made, nor while one is being made or loaded.
-export function free({state, roaming=false, course=false}) {
-  if (course) return false
-  if (roaming) return true
-  return state === 'idle' || state === 'ready' || state === 'left'
+// Whether the player may be moved now: any time in play, during a run as
+// in free roam, but never while the course maker, the way to a course's
+// start or a course's own card holds the game (`holds`).
+export function free({holds=false}={}) {
+  return !holds
+}
+
+// Whether going somewhere now ends a run: while a run's clock counts, on
+// the city's course (`state`, its race's) or a player's (`racing`).
+// Elsewhere, before the clock starts, after a run was given up and in free
+// roam, it is only a move.
+export function ends({state, racing=false}) {
+  return state === 'run' || racing
 }
 
 // Points round a spot, nearest first, as [dx, dz]: the spot, then rings

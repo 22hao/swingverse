@@ -200,7 +200,7 @@ const making=assets.filter(path=>/^\/assets\/(courses|pick|net)-/.test(path))
 // figures, and the crowd's own measuring, load only on a site that says it
 // has a crowd, which this one does not.
 const crowding=assets.filter(path=>/^\/assets\/(actors|strands|measure|cut-worker)-/.test(path))
-// The crowd's own script: loaded only while Multiplayer is on (main.js).
+// The crowd's own script: loaded only in multiplayer (main.js).
 const crowdScript=assets.find(path=>path.endsWith('.js')&&readFileSync(join(build,path),'utf8').includes('/crowd?city='))
 // Whether a page asked anything of the crowd: its script, or the site
 // whether it has one.
@@ -260,6 +260,13 @@ async function still(page){
 const option=(page,name)=>page.locator('dialog article:not(.race) [data-do="'+name+'"]')
 async function pressed(page,name,value){
   assert.equal(await option(page,name).getAttribute('aria-pressed'),String(value),name)
+}
+// The Multiplayer panel's buttons, and which way it stands: Single player
+// at its foot in multiplayer, Play multiplayer in single player.
+const crowdCard=(page,act)=>page.locator('dialog[open] .crowd-card [data-act="'+act+'"]')
+async function crowdIs(page,on){
+  await crowdCard(page,on?'solo':'multi').waitFor()
+  assert.equal(await crowdCard(page,on?'multi':'solo').count(),0,'Both Single player and Play multiplayer')
 }
 // Waits up to ten seconds for something the test itself sees.
 async function expect(check,message){
@@ -733,20 +740,28 @@ async function desktop(page,responses){
   await option(page,'toggleAssist').click()
   await pressed(page,'toggleAssist',false)
   assert.equal(await page.evaluate(()=>localStorage.getItem('swing-assist')),'off')
-  // Multiplayer is on until it is turned off, and the browser keeps it. On,
-  // the page asked the site for its crowd a few seconds into play; turned
-  // off and on again, it asks once more, as a new page would.
-  await pressed(page,'toggleMultiplayer',true)
+  // Multiplayer is not among the switches: the count of players opens its
+  // panel, kept on the card. It is on until Single player, and the browser
+  // keeps the choice. On, the page asked the site for its crowd a few
+  // seconds into play; single player and back, it asks once more, as a new
+  // page would.
+  assert.equal(await option(page,'toggleMultiplayer').count(),0,'Multiplayer is still a switch on the pause card')
+  await page.locator('.ink-live.on').click()
+  await crowdIs(page,true)
   const asks=()=>responses.filter(r=>pathOf(r)==='/crowd').length
   assert(asks()>0,'Multiplayer on did not ask for the crowd')
-  await option(page,'toggleMultiplayer').click()
-  await pressed(page,'toggleMultiplayer',false)
+  await crowdCard(page,'solo').click()
+  await crowdIs(page,false)
   assert.equal(await page.evaluate(()=>localStorage.getItem('swing-multiplayer')),'off')
   const asked=asks()
-  await option(page,'toggleMultiplayer').click()
-  await pressed(page,'toggleMultiplayer',true)
+  await crowdCard(page,'multi').click()
+  await crowdIs(page,true)
   assert.equal(await page.evaluate(()=>localStorage.getItem('swing-multiplayer')),'on')
-  await expect(()=>asks()>asked,'Multiplayer turned on again did not ask for the crowd')
+  await expect(()=>asks()>asked,'Play multiplayer did not ask for the crowd')
+  // Back, to the pause card.
+  await crowdCard(page,'close').click()
+  await page.waitForFunction(()=>document.querySelector('dialog article.panel').hidden)
+  await city.waitFor()
   // Sunset has no key: the menu's switch turns it.
   await pressed(page,'toggleNight',false)
   await option(page,'toggleNight').click()
@@ -784,7 +799,10 @@ async function desktop(page,responses){
   await press('Escape')
   await page.waitForFunction(()=>!document.querySelector('dialog[open]'))
   log('Big map opened and closed from its key, in play and paused')
-  assert.deepEqual(await page.evaluate(()=>[qa.skyNight,qa.audible()]),[1,true])
+  // The sound comes back with the first frames of play, which a slow
+  // machine can take a moment over.
+  assert.equal(await page.evaluate(()=>qa.skyNight),1)
+  await page.waitForFunction(()=>qa.audible())
   await pause(page)
   await option(page,'toggleSound').click()
   await page.waitForFunction(()=>!qa.voices.size&&qa.context.state==='suspended')
@@ -985,17 +1003,21 @@ async function manhattan(touch=false){
       await page.waitForTimeout(5000)
       await screen(page)
       assert.deepEqual(crowdAsked(requested),[],'A tab that lost its graphics in the room joined again')
-      // Its switch is still on, and turning it off and on joins: the page
-      // asks the site for its crowd.
-      await page.locator('.corner .pause').tap()
-      await page.locator('dialog[open] .settings').waitFor()
-      await pressed(page,'toggleMultiplayer',true)
-      await option(page,'toggleMultiplayer').tap()
-      await pressed(page,'toggleMultiplayer',false)
-      await option(page,'toggleMultiplayer').tap()
-      await pressed(page,'toggleMultiplayer',true)
-      await expect(()=>requested.includes('/crowd'),'Multiplayer turned on did not ask for the crowd')
+      // It is still in multiplayer, and the count of players opens its
+      // panel over the game: Single player then Play multiplayer joins,
+      // the page asking the site for its crowd, and the X goes back to play.
+      await page.locator('.ink-live.on').tap()
+      await crowdIs(page,true)
+      assert.equal(await crowdCard(page,'close').getAttribute('aria-label'),'Close')
+      await crowdCard(page,'solo').tap()
+      await crowdIs(page,false)
+      assert.equal(await page.evaluate(()=>localStorage.getItem('swing-multiplayer')),'off')
+      await crowdCard(page,'multi').tap()
+      await crowdIs(page,true)
+      await expect(()=>requested.includes('/crowd'),'Play multiplayer did not ask for the crowd')
       assert.equal(await page.evaluate(()=>localStorage.getItem('swing-multiplayer')),'on')
+      await crowdCard(page,'close').tap()
+      await page.waitForFunction(()=>!document.querySelector('dialog').open)
       assert.deepEqual(errors,[])
       log('Manhattan touch visit passed')
       return
@@ -1005,10 +1027,18 @@ async function manhattan(touch=false){
     // past when it would have begun.
     await page.waitForTimeout(4500)
     assert.deepEqual(crowdAsked(requested),[],'Multiplayer off, yet the crowd was asked for')
+    // The count of players, with no number here, reads Multiplayer and
+    // opens its panel over the game, which says this is single player.
+    const live=page.locator('.ink-live.on.named')
+    await live.waitFor()
+    assert.equal(await live.locator('.name').textContent(),'Multiplayer')
+    assert.equal(await live.getAttribute('aria-label'),'Open multiplayer')
+    await live.click()
+    await crowdIs(page,false)
+    assert.match(await page.locator('dialog[open] .crowd-card').textContent(),/playing single player/)
     await page.keyboard.press('Escape')
-    await page.locator('dialog[open] .settings').waitFor()
-    await pressed(page,'toggleMultiplayer',false)
-    await page.keyboard.press('Escape')
+    await page.waitForFunction(()=>!document.querySelector('dialog').open)
+    assert.deepEqual(crowdAsked(requested),[],'Single player, yet the crowd was asked for')
     assert.deepEqual(errors,[])
     log('Manhattan first visit passed')
   }finally{

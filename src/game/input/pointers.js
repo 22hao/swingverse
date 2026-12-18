@@ -3,6 +3,7 @@
 // The three action buttons are one cluster under the right thumb, found
 // by feel and slid between without lifting (cluster.js).
 import { land, slide } from './cluster.js'
+import { steady } from './steady.js'
 
 const SLOP = 22
 // How far the swing button has to be thrown to ask for a corner, as a
@@ -27,6 +28,8 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
   let backX=0, backY=0
   let locked=false, restore=false, exited=-Infinity, captureStart
   const captured = () => document.pointerLockElement === canvas
+  // What the captured mouse moved, without the odd move no hand made.
+  const hand = steady()
   function lock(event) {
     if (captured() || !canvas.requestPointerLock || state.paused) return
     captureStart = {x:event.clientX, y:event.clientY}
@@ -46,6 +49,7 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     }
   }
   on(document,'pointerlockchange',()=>{
+    hand.reset()
     if (captured()) {
       if (state.paused) return document.exitPointerLock()
       locked = true
@@ -70,8 +74,10 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
       if ((origin || center) && Math.hypot(e.movementX,e.movementY) > 4) return
       captureStart = null
     }
-    dx -= e.movementX * .0026
-    dy += e.movementY * .00225
+    const turn = hand.take(e.movementX, e.movementY, e.timeStamp ?? performance.now())
+    if (!turn) return
+    dx -= turn.dx * .0026
+    dy += turn.dy * .00225
   })
   const prevent = e => e.preventDefault()
   canvas.classList.add('play-surface')
@@ -391,6 +397,7 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     for (const p of active.values()) release(p)
     dx = dy = zoom = backX = backY = 0
     spill.length = 0
+    hand.reset()
   }
   return {
     look, reset, get x(){return x}, get y(){return y}, get run(){return run}, get whip(){return whip},

@@ -33,8 +33,6 @@ export const SETTINGS = [
   {do:'quality', name:'Graphics', choice:true, show:s=>({value:title(s.quality||'auto'), icon:'gauge'})},
   // The camera assist: on, the view turns by itself to follow the player.
   {do:'toggleAssist', name:'Auto cam', label:'Auto camera, follows you', show:onOff('assist','auto','manual')},
-  // Others in the city (crowd/): off, none are fetched, drawn or joined.
-  {do:'toggleMultiplayer', name:'Multiplayer', show:onOff('multiplayer','together','alone')},
   // One switch for the phone's pulse and the gamepad's rumble: shown where
   // the phone can vibrate (navigator.vibrate, which an iPhone lacks) or the
   // pad in use can rumble.

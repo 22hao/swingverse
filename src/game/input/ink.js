@@ -1,7 +1,5 @@
 import { renderboy } from '../../renderboy.js'
 
-const TWO = '<path d="M8.4 3.6c1.9 0 3.2 1.4 3.1 3.3-.1 1.8-1.4 3.1-3.2 3.1S5.2 8.6 5.3 6.8C5.4 5 6.6 3.7 8.4 3.6ZM1.6 19.6c.3-4.2 2.9-6.8 6.8-6.8 4 0 6.5 2.6 6.9 6.6z"/>'+
-  '<path d="M16.6 5.2c1.6 0 2.8 1.2 2.7 2.8 0 1.6-1.2 2.7-2.8 2.7-1.5 0-2.6-1.2-2.6-2.8.1-1.5 1.2-2.7 2.7-2.7Zm-.5 7.4c3.8-.3 6.2 2.3 6.6 6.4l-6.2.3c0-2.7-.9-5-2.6-6.4z"/>'
 // Separate pen shapes for the solid marks and the lighter, broken outlines.
 const marks = {
   gauge: '<path d="M2 17A10 10 0 0 1 22 16.4l-3.2.2A6.9 6.9 0 0 0 5.1 17zm8.6-.2 6-8.3-3 9.3a1.8 1.8 0 0 1-3-1Z"/>',
@@ -29,9 +27,6 @@ const marks = {
   // The camera assist: a camera marked A, and struck through when off.
   auto: '<path class="line" d="M3.2 7.6 14.2 7.2l.3 9.8-11.3.2ZM14.6 10.9 20.8 8l-.2 8.4-5.8-2.8"/><path class="line" style="stroke-width:1.6" d="M6.5 14.5 8.8 9.6l2.3 4.9M7.4 12.9h2.8"/>',
   manual: '<path class="line" d="M3.2 7.6 14.2 7.2l.3 9.8-11.3.2ZM14.6 10.9 20.8 8l-.2 8.4-5.8-2.8M3 2.8l18 18.4"/><path class="line" style="stroke-width:1.6" d="M6.5 14.5 8.8 9.6l2.3 4.9M7.4 12.9h2.8"/>',
-  // Multiplayer: two players side by side, and struck through when off.
-  together: TWO,
-  alone: TWO+'<path style="stroke:#140f28;stroke-width:5.5;fill:none" d="M3 2.8l18 18.4"/><path class="line" d="M3 2.8l18 18.4"/>',
   pulse: '<path class="line" d="M8.2 3.4 16 3.2l-.3 17.6-7.4-.2ZM3.6 8.2l-.3 7.6M20.6 8l-.2 7.8"/>',
   still: '<path class="line" d="M8.2 3.4 16 3.2l-.3 17.6-7.4-.2ZM3 2.8l18 18.4"/>'
 }

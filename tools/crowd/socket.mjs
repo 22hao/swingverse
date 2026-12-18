@@ -31,10 +31,11 @@ export function upgrade(req,socket,{most=64,backlog=256*1024}={}){
       conn.written+=head.length+n
       socket.write(Buffer.concat([head,body]))
     },
-    close(code=1000){
+    close(code=1000,reason=''){
       if(!open)return
       open=false
-      socket.end(Buffer.from([0x88,2,code>>8,code&255]))
+      const words=Buffer.from(reason.slice(0,120))
+      socket.end(Buffer.concat([Buffer.from([0x88,2+words.length,code>>8,code&255]),words]))
       conn.onClose?.()
     }
   }

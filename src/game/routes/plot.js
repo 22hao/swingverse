@@ -136,6 +136,19 @@ export function measureBar(s,pixels=90) {
 export const MAP_KEY = 'KeyN'
 export const mapKey = MAP_KEY.replace(/^Key/,'')
 
+// The words on the map's button for going to the spot picked: during a
+// run, that going ends it.
+export const goWords = ending => ending ? 'End run & go here' : 'Go here'
+
+// The line under the map on how to use it, for the device played with,
+// and whether a pick goes anywhere (`roam`) and ends a run (`ending`).
+export function howWords(roam,ending,kind) {
+  if (!roam) return 'View only'
+  const pick = ending ? 'a spot to end the run and go there' : 'a spot to go there'
+  return kind === 'touch' ? 'Tap '+pick+' · drag · pinch to zoom' :
+    kind === 'gamepad' ? 'B to close' : 'Click '+pick+' · drag · scroll to zoom'
+}
+
 // What the map's key, a click or tap on the corner map, the pause menu's
 // Map, Y on a gamepad, or the map's Close does: close
 // the map, back to play or to the pause menu it was opened from; open it

@@ -2,8 +2,8 @@
 // pan and zoom round the city with the names of its places. A click or tap
 // on the corner map, its key (plot.js), Map in the pause menu or Y on a
 // gamepad opens it over a still frame, as the leaderboard opens; the game
-// waits until it closes (main.js). In free roam a spot picked on it, once
-// confirmed, is where the player goes (travel.js).
+// waits until it closes (main.js). A spot picked on it, once confirmed, is
+// where the player goes (travel.js): during a run, the run ends first.
 //
 // Nothing is made until it first opens: then the city's plan is painted
 // once onto a canvas in metres, and each view draws that plan turned and
@@ -12,7 +12,7 @@
 // It draws only while it is open and something changed.
 import './atlas.css'
 import { band, colours } from './minimap.js'
-import { project, unproject, matrix, fit, keep, zoom, pan, named, place, ranks, measureBar, runs, onward, squares, CELL, mapKey } from './plot.js'
+import { project, unproject, matrix, fit, keep, zoom, pan, named, place, ranks, measureBar, runs, onward, squares, CELL, mapKey, goWords, howWords } from './plot.js'
 import { mapName, cityName } from '../../map.js'
 import { perf } from '../../perf.js'
 
@@ -47,8 +47,9 @@ const looks = {
 }
 
 // `trip`, for going somewhere from the map (travel.js): `free()`, whether
-// the player may be moved now; `aim(x, z)`, the spot a pick comes to, or
-// null; `go(x, z)`, the move itself, once confirmed. `routes()`, the course
+// the player may be moved now; `ends()`, whether that ends a run;
+// `aim(x, z)`, the spot a pick comes to, or null; `go(x, z)`, the move
+// itself, once confirmed. `routes()`, the course
 // raced now, when it is not the city's own.
 export function atlas({ host, view, race, routes=()=>race, camera, motor, low=false, device=()=>'keyboard', trip=null }) {
   let made = null, sheet, canvas, c, how, from = null, bar, roam = false, pin = null, tap = null
@@ -72,7 +73,7 @@ export function atlas({ host, view, race, routes=()=>race, camera, motor, low=fa
           <button type="button" data-zoom="me" aria-label="Back to you" aria-keyshortcuts="0">${marks.me}</button>
         </div>
         <div class="go" hidden>
-          <button type="button" data-go="yes" aria-keyshortcuts="Enter">${marks.me}<span>Go here</span></button>
+          <button type="button" data-go="yes" aria-keyshortcuts="Enter">${marks.me}<span>${goWords(false)}</span></button>
           <button type="button" data-go="no" aria-label="Cancel">${marks.close}</button>
         </div>
       </div>
@@ -290,8 +291,9 @@ export function atlas({ host, view, race, routes=()=>race, camera, motor, low=fa
     })
   }
 
-  // A spot picked in free roam: a pin on the nearest place on land, and
-  // Go here to go. Nothing at all while the player may not be moved.
+  // A spot picked: a pin on the nearest place on land, and Go here to go,
+  // or during a run End run & go here. Nothing at all while the player may
+  // not be moved.
   function pick(x,y) {
     if (!roam || !v || !trip) return
     const at = trip.aim(...unproject(v,x,y))
@@ -679,14 +681,15 @@ export function atlas({ host, view, race, routes=()=>race, camera, motor, low=fa
     from = origin
     if (!made) build()
     view('atlas')
-    // In free roam a pick goes somewhere; in a race the map is to look at.
+    // A pick goes somewhere whenever the player may be moved; during a
+    // run, going ends it, and the button says so.
     roam = !!trip?.free()
     pin = null
     bar.hidden = true
+    const ending = roam && !!trip?.ends?.()
+    bar.querySelector('[data-go="yes"] span').textContent = goWords(ending)
     const kind = device()
-    how.textContent = !roam ? 'View only · teleport is for free roam' :
-      kind === 'touch' ? 'Tap a spot to go there · drag · pinch to zoom' :
-      kind === 'gamepad' ? 'B to close' : 'Click a spot to go there · drag · scroll to zoom'
+    how.textContent = howWords(roam,ending,kind)
     how.classList.toggle('only',!roam)
     // The card takes the keys (+, -, the arrows), with no ring on the map.
     host.focus({preventScroll:true})

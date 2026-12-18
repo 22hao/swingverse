@@ -28,7 +28,9 @@ import {closet} from './game/closet.js'
 import {webs,swatch} from './game/fiber/webs.js'
 import {racePanel} from './game/routes/panel.js'
 import {usernameSection} from './game/routes/username.js'
-import {island,remember,linkedMap,mapName} from './map.js'
+import {island,remember,linkedMap,mapName,cities} from './map.js'
+import {multiplayerPanel} from './crowd/panel.js'
+import {invited} from './crowd/rooms.js'
 import {room} from './island/spare.js'
 import {splitMode,wideMode} from './island/perf/runs.js'
 import {earlyMode,androidPhone} from './island/perf/early.js'
@@ -36,7 +38,7 @@ import {livePill,citySwitch,hold} from './game/live.js'
 import {dancer} from './game/dances.js'
 import {atlas} from './game/routes/atlas.js'
 import {door} from './game/routes/plot.js'
-import {free,aim,landing,arrived,grounds} from './game/routes/travel.js'
+import {free,ends,aim,landing,arrived,grounds} from './game/routes/travel.js'
 
 let canvas=document.getElementById('scene')
 const screen=document.getElementById('dawn')
@@ -55,8 +57,14 @@ let lost=false,again=false,refused='silent'
 // Everyone else in the city, once joined (crowd/): left at once when the
 // graphics are lost, so a page that reloads to get them back is one player.
 let people=null
-// The Multiplayer switch (pause menu), kept in this browser.
+// Multiplayer or single player (the Multiplayer panel), kept in this browser.
 const online=multiplayer()
+// A friend's room, from an invite's link (#room=manhattan-2, crowd/rooms.js),
+// joined when the crowd is: the link leaves the address at once, so a
+// reload or a link copied from here is the page's own.
+let invite=invited(location.hash,cities.map(c=>c.name))
+if(invite?.city!==mapName)invite=null
+if(invite)history.replaceState(history.state,'',location.pathname+location.search)
 // Whether a page in this tab lost its graphics, or died, with the crowd on
 // or, on a phone, on its way (crowd/index.js, mark()): then this tab does
 // not join again by itself.
@@ -400,20 +408,36 @@ function realtime(ctx,game,wardrobe){
     outfits:()=>ui.menu.openPanel('race')})
   ui.menu.raceKeys=panel.navigate
   const chart=atlas({host:ui.menu.atlasCard,view:ui.menu.view,race,routes:()=>game.routes,camera:ctx.camera,
-    motor:game.motor,low,device:()=>ui.device,trip:{free:roams,aim:(x,z)=>aim(x,z,city()),go:travel}})
+    motor:game.motor,low,device:()=>ui.device,trip:{free:roams,ends:running,aim:(x,z)=>aim(x,z,city()),go:travel}})
 
-  // Going somewhere from the big map (routes/travel.js), in free roam only:
-  // never during a run or at its finish, nor on a player's course. The
-  // city round the spot arrives first, in a streamed city, then the player
-  // stands there, still, the view behind them, with the course off until
-  // a restart, so no run can start but from its own start.
+  // Going somewhere from the big map (routes/travel.js), at any time in
+  // play: never in the course maker, on the way to a course's start or on
+  // a course's own card. A run under way ends as it goes, with nothing
+  // recorded. The city round the spot arrives first, in a streamed city,
+  // then the player stands there, still, the view behind them, with the
+  // course off until a restart, so no run can start but from its own start.
   let trip=null,here=null
   const city=()=>here??=grounds(ctx,game.motor)
   function roams(){
-    return !trip&&free({state:race.state,roaming:race.roaming,course:!!courses?.current||!!courses?.holds})
+    return !trip&&free({holds:!!courses?.holds})
+  }
+  // Whether going now ends a run, on the city's course or a player's.
+  function running(){
+    return ends({state:race.state,racing:!!courses?.running})
   }
   function travel(x,z){
     if(!roams())return
+    // A run under way ends here, its attempt sent as a restart, as leaving
+    // the course sends it, with no time and no board entry, and the course
+    // turned off. A player's course is left where the player
+    // is, its start too, so that no run of it starts from the spot.
+    if(running()||courses?.racing){
+      heard()
+      if(race.state==='run')attempts?.restart()
+      if(courses?.racing)courseAttempts?.restart()
+      courses?.leave()
+      race.roam()
+    }
     // Facing the way the view looks now, with the view behind.
     const e=ctx.camera.matrixWorld.elements,fx=-e[8],fz=-e[10]
     trip={x,z,y:120,yaw:fx||fz?Math.atan2(-fx,-fz):0,t:0,calm:0,note:null}
@@ -435,9 +459,8 @@ function realtime(ctx,game,wardrobe){
     trip=null
     w.note?.()
     ctx.cut?.()
-    // Asked again as the city stands now: in free roam still, and a place to stand.
-    const spot=free({state:race.state,roaming:race.roaming,course:!!courses?.current||!!courses?.holds})&&
-      landing(w.x,w.z,city())
+    // Asked again as the city stands now: still free to go, and a place to stand.
+    const spot=free({holds:!!courses?.holds})&&landing(w.x,w.z,city())
     if(!spot){
       ui.say('Nowhere to stand there',2200)
       refresh=true
@@ -450,14 +473,23 @@ function realtime(ctx,game,wardrobe){
   }
   board.on(e=>{if(e.type==='status')sync()})
   board.probe()
-  // How many are playing now. A click opens the leaderboard, as Tab does.
-  // Paused, the menu keeps it, and "Made with RenderBoy", above its backdrop
-  // where they were, for the HUD stays as it is in play.
-  const playing=livePill({async open(){
-    if(!board.available)await board.retry()
-    if(board.available&&!panel.showing)actions.leaderboard()
-  }})
-  ui.menu.keep(playing.node,undefined,{pad:false})
+  // How many are playing now. A click opens the Multiplayer panel
+  // (crowd/panel.js): over the game in play, which it pauses until closed,
+  // or in place of the pause card or the results card. Paused, the menu
+  // keeps the count, and "Made with RenderBoy", above its backdrop where
+  // they were, for the HUD stays as it is in play; a gamepad can reach the
+  // count there.
+  const crowdPanel=multiplayerPanel({online,toggle:()=>actions.toggleMultiplayer(),people:()=>people,
+    live:()=>playing.count,city:mapName,cities})
+  ui.menu.offer(crowdPanel,'crowd')
+  function openCrowd(){
+    if(courses?.holds)return
+    if(state.paused)return ui.menu.openPanel(ui.menu.raceCard.hidden?'menu':'race','crowd')
+    actions.togglePause()
+    if(state.paused)ui.menu.openPanel('play','crowd')
+  }
+  const playing=livePill({open:openCrowd})
+  ui.menu.keep(playing.node)
   const madeWith=document.getElementById('made-with')
   if(madeWith)ui.menu.keep(madeWith,undefined,{pad:false})
   // The course list: each city's own course, which is the way to the other
@@ -512,7 +544,18 @@ function realtime(ctx,game,wardrobe){
   // Back in the maker after a lost graphics context, the course on its bench.
   else if(gfx.returned?.maker)actions.maker()
   // A course's link pasted over this page's address: load it.
-  addEventListener('hashchange',()=>{if(linkedMap())location.reload()})
+  addEventListener('hashchange',()=>{
+    if(linkedMap())return location.reload()
+    // An invite's link pasted over this page's address: its room, here and
+    // now in this city, else the other city loads with it.
+    const asked=invited(location.hash,cities.map(c=>c.name))
+    if(!asked)return
+    if(asked.city!==mapName)return location.reload()
+    history.replaceState(history.state,'',location.pathname+location.search)
+    if(people)return people.join(asked.index)
+    invite=asked
+    if(!online.on)playSolo()
+  })
 
   let prev=performance.now(),lastStep=prev,pending=0,refresh=false,resize=false,moved=false
   // A streamed city is arriving while it has tiles or layers on their way in.
@@ -677,7 +720,7 @@ function realtime(ctx,game,wardrobe){
   // Everyone else in the city (crowd/), a few seconds into play, and never
   // with ?crowd=off. ?crowd=N asks the room for N stand-in players. On a
   // phone they wait for the city to settle first (crowd/calm.js).
-  // Not with the Multiplayer switch off, nor by itself in a tab whose
+  // Not in single player, nor by itself in a tab whose
   // graphics were lost or whose page died with the crowd on (`shy`).
   const asked=params.get('crowd')
   let session=null
@@ -687,9 +730,17 @@ function realtime(ctx,game,wardrobe){
     const wanted=()=>mine.on&&!lost
     setTimeout(()=>{
       if(!wanted())return
+      // An invite's room, asked for once.
+      const room=invite?.index??null
+      invite=null
       import('./crowd/index.js').then(m=>wanted()?m.crowd({ctx,game,city:mapName,who:player,
         bots:/^\d{1,3}$/.test(asked??'')?Number(asked):null,perf,report:params.has('crowdstats'),
-        look:looking,paused:()=>state.paused,cast:castOf(game,wardrobe),wanted,away:apart}):null).then(joined=>{
+        look:looking,paused:()=>state.paused,cast:castOf(game,wardrobe),wanted,away:apart,
+        room,told(text){
+          if(!text)return
+          crowdPanel.tell(text)
+          ui.say(text,3200)
+        }}):null).then(joined=>{
         if(!joined)return
         if(!wanted())return joined.stop(true)
         // The map shows where the others are (routes/minimap.js).
@@ -707,7 +758,15 @@ function realtime(ctx,game,wardrobe){
     if(people===mine.people)people=ctx.others=null
     for(const id of game.uncast())if(id!==wardrobe.person.id)arrivals.delete(id)
   }
+  // An invite while playing single player: the Multiplayer panel, where
+  // Play multiplayer joins the room.
+  function playSolo(){
+    if(online.on)return
+    ui.say('Play multiplayer to join the room',3200)
+    if(ui.menu.viewing!=='panel')openCrowd()
+  }
   if(online.on&&!shy&&!gfx.returned)together(3000)
+  else if(invite&&!online.on)setTimeout(playSolo,3000)
 }
 
 async function start(){

@@ -275,15 +275,19 @@ export function createRoom({city='manhattan',index=0,cap=CAP,random=Math.random,
 // as they stay connected, so the people they see stay the same people. As a Durable Object design
 // this is the routing Worker's choice of object name (city-index), made from
 // counts the rooms report.
-export function createLobby({cap=CAP,make=(city,index)=>createRoom({city,index,cap})}={}){
+//
+// `load(room)` is how full a room is, against `cap`: its people, unless a
+// server counts something else too. at(city, index) is that room if it is
+// open, else null.
+export function createLobby({cap=CAP,make=(city,index)=>createRoom({city,index,cap}),load=r=>r.size}={}){
   const rooms=new Map()
   function place(city){
     if(!cities[city])city='manhattan'
     const list=rooms.get(city)||[]
     rooms.set(city,list)
-    let room=list.find(r=>r.size<cap)
+    let room=list.find(r=>load(r)<cap)
     if(!room){room=make(city,list.length);list.push(room)}
     return room
   }
-  return {place,rooms,all(){return [...rooms.values()].flat()}}
+  return {place,rooms,at:(city,index)=>rooms.get(city)?.[index]??null,all(){return [...rooms.values()].flat()}}
 }
