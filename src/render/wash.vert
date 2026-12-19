@@ -4,9 +4,15 @@ uniform float time,wind,paint,night;
 uniform highp usampler2D pigmentTable;
 uniform highp int pigmentOffset;
 attribute float pigmentKey;
+#elif defined(USE_COLOR_ALPHA)
+// A colour of four numbers (render/pad.js, folded): the surface's kind is
+// its fourth byte, and glow and shade are shine. With FOLDED_CELL (the far
+// tier), that byte and the normal's fourth (bearing) are kind + 16 * cell.
+attribute vec2 shine;
+#ifdef FOLDED_CELL
+attribute vec4 bearing;
+#endif
 #else
-// With a colour of four numbers (render/pad.js, folded): glow, shade and the
-// far tier's cell, the kind being the colour's fourth byte.
 attribute vec3 surface;
 #endif
 varying vec3 vPoint, vForm, vTint, vSurface, vBoard;
@@ -14,6 +20,15 @@ varying vec2 vCard;
 /* bend declarations */
 void main(){
   mat4 m = modelMatrix;
+#if defined(USE_COLOR_ALPHA) && !defined(PIGMENT_TABLE)
+#ifdef FOLDED_CELL
+  int folded=int(color.a*255.+.5)+256*int(bearing.w*127.+.5);
+  vec3 surface=vec3(float(folded&15),shine);
+  float cell=float(folded>>4);
+#else
+  vec3 surface=vec3(floor(color.a*255.+.5),shine);
+#endif
+#endif
 #ifdef PIGMENT_TABLE
   int ink=pigmentOffset+int(pigmentKey);
   uvec4 row=texelFetch(pigmentTable,ivec2(ink&511,ink>>9),0);
@@ -45,10 +60,6 @@ void main(){
   vCard=vUv;
   vForm=norm;
   vTint=pigment;
-#if defined(USE_COLOR_ALPHA) && !defined(PIGMENT_TABLE)
-  vSurface=vec3(floor(color.a*255.+.5),surface.xy);
-#else
   vSurface=surface;
-#endif
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
 }

@@ -1,4 +1,4 @@
-import {DataUtils,InterleavedBuffer,InterleavedBufferAttribute} from 'three'
+import {DataUtils,Float16BufferAttribute,InterleavedBuffer,InterleavedBufferAttribute} from 'three'
 
 // An Apple graphics card takes vertex fields in steps of four bytes. Where
 // a field's step is another length (three 16-bit numbers, three bytes, one
@@ -25,37 +25,55 @@ export function padded(a,spent=null){
 // What is uploaded for a field, padded or not.
 export const bufferOf=a=>a.isInterleavedBufferAttribute?a.data:a
 
-// The island's far tier keeps the cell of the tile that hides it (a 16-bit
-// float) as a field beside its colour (three bytes) and its surface (kind,
-// glow and shade, three 16-bit floats). Padded, each of the three has room
-// to spare: here the kind goes into the colour's fourth byte, glow, shade
-// and the cell fill the surface's four places, and the cell's own field
-// goes, four bytes a vertex. A colour of four numbers gives the material
-// its other program (USE_COLOR_ALPHA), which reads them where they now are
-// (render/wash.vert), the same numbers to the bit. A geometry whose kinds
-// are not whole numbers from 0 to 255, or whose fields another shares
-// (done), is left as it is. Returns whether it was folded.
-export function folded(geometry,done=new Map(),spent=null){
-  const {color,surface,cell}=geometry.attributes
-  if(!cell?.isFloat16BufferAttribute||cell.itemSize!==1||!surface?.isFloat16BufferAttribute||surface.itemSize!==3||
-    !(color?.array instanceof Uint8Array)||color.itemSize!==3||!color.normalized||color.isInterleavedBufferAttribute||
-    [color,surface,cell].some(a=>done.has(a)||!(a.array instanceof Uint8Array||a.array instanceof Uint16Array)))return false
-  const n=color.count,rgb=color.array,s=surface.array,c=cell.array
+// The island's surfaces keep a kind (a whole number), glow and shade as
+// three 16-bit floats beside a colour of three bytes and a normal of three,
+// and the far tier the cell of the tile that hides it as a 16-bit float of
+// its own. Padded, the colour and the normal each leave a byte spare, the
+// surface a half and the cell a half more. Folded, the kind goes into the
+// colour's fourth byte, glow and shade become a field of two (shine), and
+// where there is a cell, the kind and the cell are one number, kind + 16 *
+// cell, its low byte the colour's fourth and its high one the normal's,
+// read as a field of four (bearing) over the normal's bytes: eight bytes a
+// vertex of the far tier, four of any other. A colour of four numbers gives
+// the material its other program (USE_COLOR_ALPHA), which reads them where
+// they now are (render/wash.vert), the same numbers to the bit. A geometry
+// without a cell is folded only where asked (plain), as only some of the
+// materials that draw such fields know the other program. One whose kinds
+// are not whole numbers from 0 to 255 (0 to 15 beside a cell), whose cells
+// pass 2047, or whose fields another shares (done), is left as it is.
+// Returns whether it was folded.
+export function folded(geometry,done=new Map(),spent=null,plain=false){
+  const {normal,color,surface,cell}=geometry.attributes
+  const has=cell!==undefined
+  if(has&&(!cell.isFloat16BufferAttribute||cell.itemSize!==1||!(normal?.array instanceof Int8Array)||normal.itemSize!==3||!normal.normalized)||
+    !has&&!plain||!surface?.isFloat16BufferAttribute||surface.itemSize!==3||
+    !(color?.array instanceof Uint8Array)||color.itemSize!==3||!color.normalized||
+    [color,surface,...has?[cell,normal]:[]].some(a=>done.has(a)||a.isInterleavedBufferAttribute||!(a.array instanceof Uint8Array||a.array instanceof Uint16Array||a.array instanceof Int8Array)))return false
+  const n=color.count,rgb=color.array,s=surface.array,c=cell?.array,word=new Uint16Array(n)
   for(let i=0;i<n;i++){
-    const k=DataUtils.fromHalfFloat(s[3*i])
-    if(!(k>=0&&k<=255&&Math.floor(k)===k)||Object.is(k,-0))return false
+    const k=DataUtils.fromHalfFloat(s[3*i]),at=has?DataUtils.fromHalfFloat(c[i]):0
+    if(!(k>=0&&k<=(has?15:255)&&Math.floor(k)===k)||Object.is(k,-0)||!(at>=0&&at<=2047&&Math.floor(at)===at)||Object.is(at,-0))return false
+    word[i]=k+16*at
   }
-  const tint=new Uint8Array(4*n),body=new Uint16Array(4*n)
+  const tint=new Uint8Array(4*n),glows=new Float16BufferAttribute(2*n,2),shine=glows.array
   for(let i=0;i<n;i++){
-    tint[4*i]=rgb[3*i];tint[4*i+1]=rgb[3*i+1];tint[4*i+2]=rgb[3*i+2];tint[4*i+3]=DataUtils.fromHalfFloat(s[3*i])
-    body[4*i]=s[3*i+1];body[4*i+1]=s[3*i+2];body[4*i+2]=c[i]
+    tint[4*i]=rgb[3*i];tint[4*i+1]=rgb[3*i+1];tint[4*i+2]=rgb[3*i+2];tint[4*i+3]=has?word[i]&255:word[i]
+    shine[2*i]=s[3*i+1];shine[2*i+1]=s[3*i+2]
   }
-  for(const a of [color,surface,cell])spent?.(a.array)
-  const colours=new InterleavedBuffer(tint,4).setUsage(color.usage),rest=new InterleavedBuffer(body,4).setUsage(surface.usage)
-  rest.isFloat16BufferAttribute=true
+  const colours=new InterleavedBuffer(tint,4).setUsage(color.usage)
   geometry.setAttribute('color',Object.assign(new InterleavedBufferAttribute(colours,4,0,true),{name:color.name}))
-  geometry.setAttribute('surface',Object.assign(new InterleavedBufferAttribute(rest,3,0,false),{name:surface.name}))
-  geometry.deleteAttribute('cell')
+  geometry.setAttribute('shine',glows.setUsage(surface.usage))
+  geometry.deleteAttribute('surface')
+  if(has){
+    const xyz=normal.array,facing=new Int8Array(4*n)
+    for(let i=0;i<n;i++){facing[4*i]=xyz[3*i];facing[4*i+1]=xyz[3*i+1];facing[4*i+2]=xyz[3*i+2];facing[4*i+3]=word[i]>>8}
+    const turned=new InterleavedBuffer(facing,4).setUsage(normal.usage)
+    geometry.setAttribute('normal',Object.assign(new InterleavedBufferAttribute(turned,3,0,true),{name:normal.name}))
+    geometry.setAttribute('bearing',new InterleavedBufferAttribute(turned,4,0,true))
+    geometry.deleteAttribute('cell')
+  }
+  // Let go only once all of them are read.
+  for(const a of [color,surface,...has?[cell,normal]:[]])spent?.(a.array)
   return true
 }
 

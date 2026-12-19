@@ -209,11 +209,12 @@ function staff(low) {
 const hired = hiring(staff)
 export const hire = hired.hire, dismiss = hired.dismiss
 
-// Bytes a geometry holds on the graphics card.
+// Bytes a geometry holds on the graphics card: a buffer that two fields
+// read (render/pad.js, folded) once.
 const bytesOf = g => {
   if (!g) return 0
   let n = g.index?.array?.byteLength ?? 0
-  for (const a of Object.values(g.attributes)) n += a.array?.byteLength ?? 0
+  for (const b of new Set(Object.values(g.attributes).map(bufferOf))) n += b.array?.byteLength ?? 0
   return n
 }
 
@@ -349,9 +350,10 @@ export async function island(ctx,progress) {
   // them at once; the indices follow, see cover()).
   const covered = new Uint8Array(grid.cols*grid.rows)
   // The tile cell a far vertex hides with: its own field, or folded into
-  // the surface where the fields are padded (render/pad.js, folded).
-  const cellDecl = '#ifdef USE_COLOR_ALPHA\n#define CELL surface.z\n#else\nattribute float cell;\n#define CELL cell\n#endif\nuniform sampler2D nearMask;'
-  const hide = `{int c=int(CELL+.5);if(texelFetch(nearMask,ivec2(c%${grid.cols},c/${grid.cols}),0).r>.5)wp=vec3(0.,-1e5,0.);}`
+  // the padding where the fields are padded (render/pad.js, folded; read
+  // in render/wash.vert with FOLDED_CELL).
+  const cellDecl = '#ifndef USE_COLOR_ALPHA\nattribute float cell;\n#endif\nuniform sampler2D nearMask;'
+  const hide = `{int c=int(cell+.5);if(texelFetch(nearMask,ivec2(c%${grid.cols},c/${grid.cols}),0).r>.5)wp=vec3(0.,-1e5,0.);}`
   function facade(name,far) {
     const masked = far
     const m = ctx.material({name,side:T.FrontSide,aerial:air,
@@ -364,7 +366,10 @@ export async function island(ctx,progress) {
     // Lit rooms from all sixteen of the sheet's pictures (uptown/glazing.js),
     // not the city's three: Midtown's walls are seen close and whole.
     m.defines.ROOM_PICTURES = '16.'
-    if (far) Object.assign(m.defaultAttributeValues,{coat:[1,1,1,0],family:[0,0]})
+    if (far) {
+      m.defines.FOLDED_CELL = 1
+      Object.assign(m.defaultAttributeValues,{coat:[1,1,1,0],family:[0,0]})
+    }
     return m
   }
   // The trim's look, shared with the detail layers that end at a reach.
@@ -384,6 +389,7 @@ export async function island(ctx,progress) {
     // centre line, in the shade the island's ground keeps.
     road:Object.assign(sheetMaterial(ctx,{oneWay:true,aerial:air,shade:ROAD_SHADE}),surfaceOffset(ctx))
   }
+  material.farDecks.defines.FOLDED_CELL = 1
   // Extra tile layers (storefronts, signs, fine relief), each with its own material.
   const extra = facadeMaterials(ctx,{air,low,walls:material.walls,decks:material.decks,solid:material.solid})
   // A layer seen only within a reach wears a material that ends there,
