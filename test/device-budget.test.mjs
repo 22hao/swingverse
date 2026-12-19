@@ -99,8 +99,9 @@ test('nothing a page went through makes the pages after it hold less',() => {
   const iphone = {low:true,coarse:true,cores:6,gpu:'apple',screen:PHONE}
   for (const past of [{step:1},{step:2},{died:1},{died:2},{ended:2},{lost:true},{returned:{run:true}}])
     assert.deepEqual(budget({...iphone,...past}),budget(iphone),JSON.stringify(past))
-  // The budget keeps no note in the browser, and reads none.
-  assert.deepEqual(Object.keys(made).sort(),['BUILDER','CLASSES','MB','budget','classOf','crew'])
+  // The budget keeps no note in the browser of what a page went through,
+  // and reads none: only the arm of the comparison a browser drew.
+  assert.deepEqual(Object.keys(made).sort(),['ARMS','BUILDER','CLASSES','MB','TRIAL','armKey','armOf','budget','classOf','crew'])
   const page = ['../src/budget.js','../src/main.js','../src/island/spare.js','../src/island/reach.js']
     .map(f => readFileSync(new URL(f,import.meta.url),'utf8')).join('\n')
   assert.doesNotMatch(page,/swing-budget|history\(\(\)=>localStorage|past\?\.(step|played)/)
@@ -112,7 +113,10 @@ test('the page reads the device\'s budget once and the city reads it from there'
   assert.match(main,/ctx\.room=params\.has\('room'\)\?Number\(params\.get\('room'\)\)\*1048576:proof&&!means\.asked\?0:means\.bytes/)
   assert.match(main,/ctx\.builders=params\.has\('single'\)\?params\.get\('single'\)!=='0'\?1:Infinity:means\.workers/)
   const city = readFileSync(new URL('../src/island/index.js',import.meta.url),'utf8')
-  assert.match(city,/regrowth\(shop,GROW_AFTER,ctx\.builders \?\? Infinity,stayed\)/)
+  assert.match(city,/low && !ctx\.keep \? regrowth\(shop,GROW_AFTER,ctx\.builders \?\? Infinity,stayed\)/)
+  assert.match(city,/if \(!ctx\.keep\) stayed = !shop\.retire\(\)/)
+  assert.match(main,/ctx\.keep=means\.keep\n\s*ctx\.tight=means\.tight/)
+  assert.match(city,/const waits = ctx\.tight > 0 \? ctx\.tight : low \? WAITING\.low : WAITING\.high\n\s*const inbox = gate\(waits\)\n\s*const bases = gate\(waits\/2,inbox\)/)
   assert.match(city,/const \{most,first\} = crew\(/)
   assert.doesNotMatch(main+city,/ctx\.single/)
 })
@@ -130,4 +134,52 @@ test('the page binds none of the browser\'s own names it calls',() => {
   for (const name of ['history','location','navigator','document','window','localStorage','sessionStorage','performance','screen','fetch'])
     assert.ok(!bound.has(name),name)
   assert.match(main,/\nif\(invite\)history\.replaceState\(history\.state,/)
+})
+
+test('an iPhone or iPad keeps the arm of the comparison its browser drew, and other devices draw none',() => {
+  const {ARMS,TRIAL,armOf,armKey} = made
+  const iphone = {low:true,coarse:true,cores:6,gpu:'apple',screen:PHONE}
+  const ipad = {...iphone,screen:TABLET}
+  assert.deepEqual(TRIAL,['iphone','ipad'])
+  assert.equal(ARMS.length,5)
+  // The first arm is the class's own, and with no arm a page holds the same.
+  assert.deepEqual(ARMS[0],{})
+  assert.deepEqual(budget({...iphone,arm:0}),{...budget(iphone),arm:0})
+  assert.deepEqual([budget(iphone).arm,budget(iphone).keep,budget(iphone).tight],[null,false,null])
+  for (const device of [iphone,ipad]) {
+    const own = budget(device)
+    for (const [arm,city,keep,tight] of [[1,200,false,null],[2,300,false,12],[3,300,true,null],[4,200,true,12]]) {
+      const b = budget({...device,arm})
+      assert.deepEqual([b.arm,b.bytes,b.keep,b.tight,b.asked,b.workers,b.kind],[arm,city*made.MB,keep,tight && tight*made.MB,false,1,own.kind])
+    }
+  }
+  // ?budget chooses the bytes over the arm; a class not compared draws none.
+  assert.equal(budget({...iphone,ask:'150',arm:2}).bytes,150*made.MB)
+  let asked = 0
+  const draw = () => { asked++; return 2 }
+  for (const other of [{low:true,coarse:true,memory:8,cores:8},{low:true,coarse:true,memory:4},{low:true},{}]) {
+    const b = budget({...other,arm:draw})
+    assert.deepEqual([b.arm,b.keep,b.tight],[null,false,null])
+    assert.deepEqual(b,budget(other))
+  }
+  assert.equal(asked,0)
+  assert.equal(budget({...iphone,arm:draw}).arm,2)
+  assert.equal(asked,1)
+  for (const bad of [5,-1,1.5,'2',NaN,null]) assert.equal(budget({...iphone,arm:bad}).arm,null,String(bad))
+  // ?arm asks for one on any phone or tablet, and on nothing else.
+  assert.equal(budget({low:true,coarse:true,memory:8,pick:'3'}).keep,true)
+  assert.equal(budget({low:true,coarse:true,memory:8,pick:'2'}).tight,12*made.MB)
+  assert.equal(budget({low:true,coarse:true,memory:8,pick:'1'}).bytes,200*made.MB)
+  assert.equal(budget({pick:'3'}).arm,null)
+  assert.equal(budget({low:true,pick:'3'}).arm,null)
+  assert.equal(budget({...iphone,pick:'9',arm:1}).arm,1)
+  // Drawn once in a browser and kept: a fifth each, the same on every visit.
+  const kept = new Map(), store = {getItem:k => kept.get(k) ?? null,setItem:(k,v) => kept.set(k,v)}
+  assert.equal(armOf(store,.7),3)
+  assert.equal(kept.get(armKey),'3')
+  assert.equal(armOf(store,.1),3)
+  assert.deepEqual([0,.19,.2,.39,.4,.59,.6,.79,.8,.999].map(c => armOf(null,c)),[0,0,1,1,2,2,3,3,4,4])
+  kept.set(armKey,'7')
+  assert.equal(armOf(store,.5),2)
+  assert.equal(armOf({getItem() { throw new Error('refused') },setItem() { throw new Error('refused') }},.5),2)
 })

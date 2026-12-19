@@ -32,7 +32,7 @@ import {usernameSection} from './game/routes/username.js'
 import {island,remember,linkedMap,mapName,cities} from './map.js'
 import {multiplayerPanel} from './crowd/panel.js'
 import {invited} from './crowd/rooms.js'
-import {budget} from './budget.js'
+import {armOf,budget} from './budget.js'
 import {splitMode,wideMode} from './island/perf/runs.js'
 import {earlyMode,androidPhone} from './island/perf/early.js'
 import {livePill,courseButton,mapPanel,hold} from './game/live.js'
@@ -839,12 +839,20 @@ async function start(){
   // through. ?budget=N asks for N MB.
   const means=ctx.budget=budget({low,coarse:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory,
     cores:navigator.hardwareConcurrency,gpu:apple?'apple':'',screen:[window.screen.width,window.screen.height],
-    ask:params.get('budget')})
+    ask:params.get('budget'),pick:params.get('arm'),arm:proof?null:()=>{
+      let store=null
+      try{store=localStorage}catch{/* Storage can be refused. */}
+      return armOf(store)
+    }})
   // Counted at the first frame (vitals.js).
   report?.budget(means)
   // How many of the city's workers stay in play (island/index.js): one on
   // an iPhone or iPad. ?single=1 or 0 asks for one or for all.
   ctx.builders=params.has('single')?params.get('single')!=='0'?1:Infinity:means.workers
+  // An arm of the comparison (budget.js): the load's builder stays, and
+  // fewer of its answers wait on the page.
+  ctx.keep=means.keep
+  ctx.tight=means.tight
   // The bytes of the streamed city the page keeps on the card before it
   // lets go of what is behind the player (island/spare.js). ?room=N asks
   // for N MB, and the capture builds keep all unless it or ?budget does.

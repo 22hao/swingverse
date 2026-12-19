@@ -62,23 +62,65 @@ export function crew({low = false,cores} = {}) {
   return {most,first:low ? 1 : most}
 }
 
-// The budget. ask: ?budget's value.
+// A comparison on iPhones and iPads, whose browser ends about half of the
+// pages they open in Manhattan, most of them in the first half minute of
+// play. A page there draws one of these arms at random and keeps it in the
+// browser, so that a device holds the same on every visit:
+//   0  the class's own
+//   1  200 MB of the streamed city on the card
+//   2  no more than 12 MB of the builder's answers waiting on the page at
+//      once (island/index.js, WAITING), where the class has 32
+//   3  the builder the load started stays in play: none is let go and
+//      started again in the first seconds of play (island/index.js)
+//   4  all three
+// In the half minute after the first touch a page there takes 160 to 250 MB
+// more than it held at its first frame: the builder started again, its
+// answers on their way to the card, and the sounds decoded at the touch.
+// Each page counts its arm with its budget and with a page the browser
+// ended (vitals.js, alive.js), so the arms can be compared by how often
+// the browser ends them. ?arm=N asks for one on any phone or tablet. To end
+// the comparison, give the classes what won and drop ARMS and TRIAL.
+export const ARMS = [{},{city:200},{tight:12},{keep:true},{city:200,tight:12,keep:true}]
+export const TRIAL = ['iphone','ipad']
+export const armKey = 'swing-arm'
+// The arm this browser drew: kept if it has one, drawn and kept if not.
+export function armOf(store,chance = Math.random()) {
+  try {
+    const kept = store?.getItem(armKey)
+    if (/^\d$/.test(kept ?? '') && Number(kept) < ARMS.length) return Number(kept)
+  } catch { /* Storage can be refused. */ }
+  const arm = Math.min(ARMS.length-1,Math.floor(chance*ARMS.length))
+  try { store?.setItem(armKey,String(arm)) } catch { /* Storage can be refused. */ }
+  return arm
+}
+
+// The budget. ask: ?budget's value; arm: the arm of the comparison drawn,
+// or a function that draws it; pick: ?arm's value.
+//   arm      the page's arm of the comparison, or null
+//   keep     whether the load's builder stays in play
+//   tight    the bytes of answers that may wait on the page, where the arm says
 //   kind     the class
 //   bytes    the streamed city on the card
 //   workers  builders in play
 //   own      the class's own bytes and builders, before the ask
 //   scale    bytes over the class's own: 1 with nothing asked
 //   asked    whether ?budget chose the bytes
-export function budget({low = false,coarse = false,memory,cores,gpu,screen,ask} = {}) {
+export function budget({low = false,coarse = false,memory,cores,gpu,screen,ask,arm,pick} = {}) {
   const kind = classOf({low,coarse,memory,gpu,screen}), row = CLASSES[kind]
   const most = Math.min(row.builders,crew({low,cores}).most)
   const asked = ask != null && ask !== '' && Number(ask) > 0 ? Number(ask) : null
-  const bytes = Math.round((asked ?? row.city)*MB)
+  // An arm is drawn only on a class that is compared, and asked for by
+  // hand on any phone or tablet. ?budget chooses the bytes over either.
+  const picked = pick != null && /^\d$/.test(String(pick)) && Number(pick) < ARMS.length && low && coarse ? Number(pick) : null
+  const drawn = picked ?? (TRIAL.includes(kind) ? typeof arm === 'function' ? arm() : arm : null)
+  const tried = Number.isInteger(drawn) && drawn >= 0 && drawn < ARMS.length ? drawn : null
+  const way = tried === null ? {} : ARMS[tried]
+  const bytes = Math.round((asked ?? way.city ?? row.city)*MB)
   const scale = bytes/(row.city*MB)
   // Fewer bytes keep fewer builders, and more bytes no more than the
   // class's own. The full tier starts all of its with the page and keeps
   // them: only the light tier starts them again in play (island/index.js).
   const workers = low ? Math.max(1,Math.min(most,Math.floor(row.builders*scale+1e-9))) : most
-  return Object.freeze({kind,bytes,workers,scale,asked:asked !== null,
+  return Object.freeze({kind,bytes,workers,scale,asked:asked !== null,arm:tried,keep:!!way.keep,tight:way.tight ? way.tight*MB : null,
     own:Object.freeze({bytes:row.city*MB,workers:most})})
 }

@@ -349,7 +349,10 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
     // once, at the first frame.
     budget(given){
       if(!classes.includes(given?.kind))return
-      means=given.asked?'asked':given.kind
+      // An arm of the comparison (budget.js, TRIAL) goes with the class,
+      // and into the page's note that it is alive.
+      means=given.asked?'asked':given.kind+(given.arm==null?'':'-'+given.arm)
+      life?.arm?.(given.arm)
     },
     // How Auto started, if it chose: sent with the rate, in a request of
     // its own after it, as the rate and that start together.

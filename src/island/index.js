@@ -760,8 +760,10 @@ export async function island(ctx,progress) {
   // the job until the answer's owner, a tile or a job of its richer
   // layers, has sent it on or let it go: repaid(owner) then gives them
   // back. Base tiles are counted in both, and wait for room in bases only.
-  const inbox = gate(low ? WAITING.low : WAITING.high)
-  const bases = gate((low ? WAITING.low : WAITING.high)/2,inbox)
+  // ctx.tight: fewer of them, in an arm of the comparison (budget.js, ARMS).
+  const waits = ctx.tight > 0 ? ctx.tight : low ? WAITING.low : WAITING.high
+  const inbox = gate(waits)
+  const bases = gate(waits/2,inbox)
   const repaid = owner => {
     const done = owner?.spent
     if (!done) return
@@ -1635,7 +1637,8 @@ export async function island(ctx,progress) {
       showFiner()
       await step(.66+.1*Math.max(0,1-left()/before))
     }
-    stayed = !shop.retire()
+    // ctx.keep: the load's worker stays in play (budget.js, ARMS).
+    if (!ctx.keep) stayed = !shop.retire()
   }
   islandTraffic(ctx,streets)
   await progress?.(.78)
@@ -1667,7 +1670,7 @@ export async function island(ctx,progress) {
   let frameWork = 0
   // A phone's workers start again (see retire above) one at a time, a few
   // seconds apart, once play has begun.
-  let regrow = low ? regrowth(shop,GROW_AFTER,ctx.builders ?? Infinity,stayed) : null
+  let regrow = low && !ctx.keep ? regrowth(shop,GROW_AFTER,ctx.builders ?? Infinity,stayed) : null
   ctx.island = {index,tiles,shop,get pending() { return shop.pending()+arrived.length+finer.length+(arriving ? 1 : 0) },
     get work() { return frameWork }, get bakes() { return bakes }, get shown() { return shown },
     get bytes() { return {near:nearBytes,far:farBytes,extra:extraBytes,room} }, get held() { return tiles.size }, ahead, velocity,

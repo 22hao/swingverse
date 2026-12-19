@@ -8,6 +8,8 @@
 //   manhattan input 5         its city, its last stage, the seconds since
 //   manhattan input 5 h500    what it held on the graphics card at its last
 //                             word, once it could tell (render/held.js)
+//   manhattan input 5 b1      it was in that arm of the comparison of
+//                             budgets (budget.js, ARMS), b0 the first
 //   manhattan input 5 crowd   it was with everyone else in the city
 //   manhattan input 5 again   the page before it in the tab was ended too
 // The note holds nothing else, and goes with the tab.
@@ -43,16 +45,16 @@ export function life({store,city,cities,wall=Date.now}){
       note.t>=note.at&&t>=note.t&&t-note.t<=recent){
       // A note from before pages told what they held has no band.
       died=note.city+' '+note.stage+' '+lasted.findLast(edge=>note.t-note.at>=Number(edge)*1000)+
-        (helds.includes(note.h)?' h'+note.h:'')+(note.c===1?' crowd':'')+(note.n>0?' again':'')
+        (helds.includes(note.h)?' h'+note.h:'')+([0,1,2,3,4].includes(note.b)?' b'+note.b:'')+(note.c===1?' crowd':'')+(note.n>0?' again':'')
       before=1
       ended=note.n>0?2:1
     }
   }catch{/* No note, or not one of ours. */}
-  let stage='start',at=wall(),shown=true,over=!cities.includes(city),held=null
+  let stage='start',at=wall(),shown=true,over=!cities.includes(city),held=null,arm=null
   // The band of what the page holds, once it can tell; until then the note
   // has none.
   const band=()=>{try{return bandOf(held?.())??undefined}catch{return undefined}}
-  const write=()=>{if(shown&&!over)set(JSON.stringify({city,stage,at,t:wall(),n:before,h:band(),...(crowd()?{c:1}:{})}))}
+  const write=()=>{if(shown&&!over)set(JSON.stringify({city,stage,at,t:wall(),n:before,h:band(),...(arm===null?{}:{b:arm}),...(crowd()?{c:1}:{})}))}
   if(over)set(null)
   else write()
   return {
@@ -72,6 +74,11 @@ export function life({store,city,cities,wall=Date.now}){
     beat:write,
     // What to ask for the bytes the page holds on the graphics card.
     holds(read){held=read},
+    // The arm of the comparison of budgets the page is in, if any.
+    arm(n){
+      arm=[0,1,2,3,4].includes(n)?n:null
+      write()
+    },
     // Hidden or left: no note, until it is seen again.
     hid(){
       shown=false

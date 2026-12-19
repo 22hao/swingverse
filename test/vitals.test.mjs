@@ -683,6 +683,17 @@ test('a page that finds the note of the one before it counts it once, with where
   const third=open()
   assert.equal(third.died,'manhattan page 0 again')
   assert.equal(third.ended,2,'two in a row')
+  // In an arm of the comparison of budgets, the page after it tells
+  // which; no arm tells nothing.
+  third.arm(4)
+  third.stage('page')
+  wall+=500
+  const armed=open()
+  assert.equal(armed.died,'manhattan page 0 b4 again')
+  armed.arm(0)
+  wall+=500
+  assert.equal(open().died,'manhattan start 0 b0 again')
+  third.arm(null)
   // Left as any page is: the one after it finds nothing.
   third.hid()
   const fourth=open()
@@ -888,23 +899,23 @@ test('the Worker counts a device\'s budget by class, and still takes the steps a
   assert.deepEqual(classes,['full','light','phone','small','ipad','iphone'])
   // Every class, in each city, and a budget asked for by hand; and every
   // class with the steps an older build sent.
-  const budgets=cities.flatMap(city=>[...classes.flatMap(kind=>['','-0','-1','-2'].map(step=>city+' '+kind+step)),city+' asked'])
-  assert.equal(budgets.length,50)
+  const budgets=cities.flatMap(city=>[...classes.flatMap(kind=>['','-0','-1','-2','-3','-4'].map(step=>city+' '+kind+step)),city+' asked'])
+  assert.equal(budgets.length,74)
   for(const label of budgets)assert.equal((await vitals(post(page([['budget',label]])),db,now,1)).status,204,label)
-  assert.equal(rows().filter(r=>r.kind==='budget').length,50)
+  assert.equal(rows().filter(r=>r.kind==='budget').length,74)
   assert.equal((await vitals(post(page([['budget','manhattan iphone-1']])),db,now,1)).status,204)
   assert.deepEqual(rows().filter(r=>r.detail==='manhattan iphone-1').map(r=>[r.device,r.gpu,r.kind,r.n]),[['phone','adreno','budget',2]])
-  for(const bad of ['manhattan','iphone-1','iphone','manhattan iphone-3','manhattan iphone-','manhattan iphone-01','manhattan iphone 1',
+  for(const bad of ['manhattan','iphone-1','iphone','manhattan iphone-5','manhattan iphone-','manhattan iphone-01','manhattan iphone 1',
     'manhattan watch-0','paris phone-0','manhattan asked-1','manhattan phone-1 asked','manhattan phone-0.75','manhattan 225','manhattan phone-1 b1'])
     assert.equal((await vitals(post(page([['budget',bad]])),db,now,1)).status,400,bad)
   // A page the browser ended: every label it took before, and each again
   // with the step an older build sent, after the band and before the crowd.
   const labels=new Set()
   for(const city of cities)for(const stage of reaches)for(const band of lasted)for(const held of ['',...helds.map(edge=>' h'+edge)])
-    for(const step of ['',' b1',' b2'])for(const more of ['',' again',' crowd',' crowd again'])labels.add(city+' '+stage+' '+band+held+step+more)
-  assert.equal(labels.size,3*5280)
+    for(const step of ['',' b0',' b1',' b2',' b3',' b4'])for(const more of ['',' again',' crowd',' crowd again'])labels.add(city+' '+stage+' '+band+held+step+more)
+  assert.equal(labels.size,6*5280)
   for(const label of labels)assert.equal((await vitals(post(page([['died',label]])),db,now,1)).status,204,label)
-  for(const detail of ['manhattan input 5 b0','manhattan input 5 b3','manhattan input 5 b','manhattan input 5 b1 b2','manhattan input 5 b1 h500',
+  for(const detail of ['manhattan input 5 b5','manhattan input 5 b','manhattan input 5 b1 b2','manhattan input 5 b1 h500',
     'manhattan input 5 crowd b1','manhattan input 5 again b1','manhattan input b1','manhattan input 5 h500b1','manhattan input 5  b1','manhattan b1 input 5'])
     assert.equal((await vitals(post(page([['died',detail]])),db,now,1)).status,400,detail)
 })
@@ -923,6 +934,9 @@ test('a page counts its device\'s budget once at its first frame, on its own',as
   assert.deepEqual(run(r=>r.budget(budget({cores:8})),{city:'sunset'}).map(d=>d.events[0][1]),['sunset full'])
   // Asked for by hand: only that.
   assert.deepEqual(run(r=>r.budget(budget({...iphone,ask:'150'}))).map(d=>d.events[0][1]),['manhattan asked'])
+  // An arm of the comparison of budgets goes with the class, as the Worker takes it.
+  for(const arm of [0,1,2,3,4])
+    assert.deepEqual(run(r=>r.budget(budget({...iphone,arm}))).map(d=>d.events[0][1]),['manhattan iphone-'+arm])
   // Told twice: the last word counts, once.
   assert.deepEqual(run(r=>{
     r.budget(budget({...iphone,gpu:''}))
