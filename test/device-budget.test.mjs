@@ -121,7 +121,7 @@ test('the page reads the device\'s budget once and the city reads it from there'
   // The governor is told to keep still, and a bare page starts at the plainest step in place of its measure.
   assert.match(main,/ctx\.still=means\.still\n\s*ctx\.frees=means\.frees/)
   // A silent page says so before the city's sounds would be asked for.
-  assert.match(main,/if\(means\.silent\)sound\.silence\(\)\n\s*else if\(!proof\)sound\.ahead\(\)/)
+  assert.match(main,/if\(means\.silent\)sound\.silence\(\)\n\s*else if\(!proof&&!TRIAL\.includes\(means\.kind\)\)sound\.ahead\(\)/)
   assert.equal(main.match(/sound\.ahead\(\)/g).length,1)
   assert.match(main,/gfx\.pace\(ctx\.renderer,\(\)=>\{resize=true\},\(\)=>ctx\.island\?\.pending>0,\{still:ctx\.still,frees:ctx\.frees\}\)/)
   assert.match(main,/if\(!proof&&means\.bare\)gfx\.barest\(w,h\)\n\s*else if\(!proof\)gfx\.measure\(/)

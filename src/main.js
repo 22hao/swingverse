@@ -32,7 +32,7 @@ import {usernameSection} from './game/routes/username.js'
 import {island,remember,linkedMap,mapName,cities} from './map.js'
 import {multiplayerPanel} from './crowd/panel.js'
 import {invited} from './crowd/rooms.js'
-import {armOf,budget} from './budget.js'
+import {armOf,budget,TRIAL} from './budget.js'
 import {splitMode,wideMode} from './island/perf/runs.js'
 import {earlyMode,androidPhone} from './island/perf/early.js'
 import {livePill,courseButton,mapPanel,hold} from './game/live.js'
@@ -856,8 +856,12 @@ async function start(){
   // first key, as it did. An arm of the comparison makes no sound at all,
   // which is why they wait for the budget: the card is opened as the page
   // starts, and nothing is downloaded by then.
+  // Not on an iPhone or iPad. There the load lost its graphics twice as
+  // often once the sounds were decoded during it (one page in seventeen, from
+  // one in thirty-five), and one page in ten failed to open where one in
+  // twenty-five had: their sounds are decoded at the first touch again.
   if(means.silent)sound.silence()
-  else if(!proof)sound.ahead()
+  else if(!proof&&!TRIAL.includes(means.kind))sound.ahead()
   // An arm of the comparison sends the island's painted sheets smaller:
   // said before the stage paints its own and before any reaches the card.
   if(island&&means.sheets)sheets.atMost(means.sheets)
