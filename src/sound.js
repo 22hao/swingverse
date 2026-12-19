@@ -1,8 +1,10 @@
 import { createScene, durations, lengths, starts, guard } from './sound/scene.js'
 import { count, held, file, entry } from './sound/phrases.js'
 
-async function fetched(url) {
-  const response = await fetch(url)
+// priority: how the browser is to rank the download beside its others
+// ('low': behind them), where it ranks them at all.
+async function fetched(url,priority) {
+  const response = await fetch(url,priority ? {priority} : undefined)
   if (!response.ok) throw new Error('Audio unavailable ('+response.status+')')
   return response.arrayBuffer()
 }
@@ -14,9 +16,25 @@ async function decode(ctx,bytes,seconds) {
   return {buffer,delay}
 }
 
-// The city's sheet is decoded once and kept, from the first tap.
-async function load(ctx) {
-  return {city:await decode(ctx,await fetched(new URL('../out/sound/crossings.mp3',import.meta.url)),lengths.city)}
+// The samples a second the city's sheet is recorded at (scripts/sound), and
+// kept at once decoded, on every device.
+const RATE = 48000
+
+// What decodes the city's sheet: a context that plays nothing, so one a
+// page may make before any key or tap, of a single frame at the sheet's own
+// rate. The sheet it decodes plays in the context a tap makes whatever that
+// one's rate: every place in it is given in seconds, and a source reads it
+// at its own rate. null where the browser has none: the sheet is then
+// decoded by the context that plays it.
+function bench() {
+  try { return new OfflineAudioContext(1,1,RATE) } catch { return null }
+}
+
+// The city's sheet is decoded once and kept. at: the context that decodes
+// it; early: fetched behind the page's other downloads.
+async function load(at,early) {
+  const bytes = await fetched(new URL('../out/sound/crossings.mp3',import.meta.url),early ? 'low' : undefined)
+  return {city:await decode(at,bytes,lengths.city)}
 }
 // The score, once it is chosen on the radio's tuner and not before: its
 // phrases are kept as they come, a few megabytes of MP3, and decoded as the
@@ -53,7 +71,8 @@ function tuned(on) {
 }
 
 // Call start, toggle or set synchronously inside a user gesture. Before then
-// there is no AudioContext, sound download or per-frame audio work.
+// there is no AudioContext and no per-frame audio work. The city's sheet
+// alone may be there already: ahead() fetches and decodes it without one.
 export function createSound() {
   const cue = createScene()
   const playing = new Map()
@@ -94,6 +113,36 @@ export function createSound() {
     const fading = master
     setTimeout(()=>fading.disconnect(),130)
   }
+  // The city's sheet, asked for once: ahead of any tap (ahead), or by the
+  // first one where that came sooner, or where nothing decodes without it.
+  // One that could not be had is asked for again by the tap after.
+  function sheet(early = false) {
+    if (loading) return
+    const at = bench() ?? ctx
+    if (!at) return
+    loading = load(at,early).then(data=>{
+      bank = data
+    }).catch(error=>{
+      loading = null
+      // A tap had started the sound: it waits for another.
+      if (enabled) {
+        enabled = false
+        ctx.suspend()
+      }
+      console.warn('Could not load sound',error)
+    })
+  }
+  // The sheet fetched and decoded before the first key or tap, which then
+  // has only the audio clock to start. Decoded, its 220 seconds are 42 MB of
+  // the page's memory, and more than that again while they are decoded: the
+  // most the sound ever asks for at once, and a first tap is when the rest
+  // of the page asks most. Called as the page starts, it is over while
+  // the page still holds little. It is fetched behind the page's other
+  // downloads, and nothing waits for it. With the sound off nothing is
+  // fetched, as ever.
+  function ahead() {
+    if ((on.music || on.effects) && globalThis.AudioContext) sheet(true)
+  }
   function start() {
     if (!on.music && !on.effects) {
       if (enabled) {
@@ -108,14 +157,7 @@ export function createSound() {
     enabled = true
     // Without a user gesture the context stays suspended until the next one.
     ctx.resume().catch(() => {})
-    loading ??= load(ctx).then(data=>{
-      bank = data
-    }).catch(error=>{
-      loading = null
-      enabled = false
-      ctx.suspend()
-      console.warn('Could not load sound',error)
-    })
+    sheet()
     fetchScore()
     return enabled
   }
@@ -288,7 +330,7 @@ export function createSound() {
     }
   }
   document.addEventListener('visibilitychange',()=>{ if (document.hidden) stop() })
-  return { start, toggle, toggleMusic, soundtrack, set, effect, update, get enabled(){return enabled},
+  return { ahead, start, toggle, toggleMusic, soundtrack, set, effect, update, get enabled(){return enabled},
     get on(){return on.effects},
     get music(){return on.music},
     // Whether the score's phrases are here, fetched once it was chosen.

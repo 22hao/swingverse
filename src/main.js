@@ -220,7 +220,6 @@ function castOf(game,wardrobe){
 }
 
 function realtime(ctx,game,wardrobe){
-  const sound=createSound()
   const assist=cameraAssist(),pulse=haptics(),sense=lookSettings()
   // Sound and the radio are on by default. Browsers let them start on the first key or tap.
   for(const type of ['keydown','pointerdown','pointerup','touchend'])addEventListener(type,()=>{sound.start()},{capture:true})
@@ -781,9 +780,19 @@ function realtime(ctx,game,wardrobe){
   else if(invite&&!online.on)setTimeout(playSolo,3000)
 }
 
+// The sound, made with the page. Nothing of it plays before a key or tap.
+const sound=createSound()
+
 async function start(){
   progress(.018)
   stage('Downloading city…')
+  // The city's sounds are fetched and decoded from here, behind the scene's
+  // own download and waited for by nothing: decoding them takes the most
+  // memory the sound ever does, and here the page holds almost none. At the
+  // first key or tap, where they were decoded before, the city is coming in
+  // round the player and the page holds most. A capture leaves them to its
+  // first key, as it did.
+  if(!proof)sound.ahead()
   if(gfx.returned){
     message.textContent='Graphics restarted.'+over(gfx.returned)
     report?.returned()
