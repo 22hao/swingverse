@@ -150,57 +150,48 @@ test('an iPhone or iPad keeps the arm of the comparison its browser drew, and ot
   const iphone = {low:true,coarse:true,cores:6,gpu:'apple',screen:PHONE}
   const ipad = {...iphone,screen:TABLET}
   assert.deepEqual(TRIAL,['iphone','ipad'])
-  assert.equal(ARMS.length,5)
-  // No arm is the class's own: the first holds what the class does, and
-  // differs in how it starts. With no arm a page is the class's own.
-  assert.deepEqual(ARMS[0],{bare:true,frees:60})
-  assert.deepEqual(budget({...iphone,arm:0}),{...budget(iphone),arm:0,still:true,bare:true,frees:60})
+  assert.equal(ARMS.length,1)
+  // One arm, least, for every iPhone and iPad. With no arm a page is the
+  // class's own.
+  assert.deepEqual(ARMS[0],{city:100,tight:12,sheets:.5})
   assert.deepEqual([budget(iphone).arm,budget(iphone).keep,budget(iphone).tight],[null,false,null])
   for (const device of [iphone,ipad]) {
     const own = budget(device)
-    // The bare start; least; bare; bare and least; bare and no sound.
-    for (const [arm,city,tight,sheets,bare,frees,silent] of [[0,300,null,null,true,60,false],[1,100,12,.5,false,null,false],
-      [2,300,null,null,true,null,false],[3,100,12,.5,true,null,false],[4,300,null,null,true,null,true]]) {
-      const b = budget({...device,arm})
-      assert.deepEqual([b.arm,b.bytes,b.keep,b.tight,b.sheets,b.still,b.bare,b.frees,b.silent,b.asked,b.workers,b.kind],
-        [arm,city*made.MB,false,tight && tight*made.MB,sheets,bare,bare,frees,silent,false,1,own.kind])
-    }
+    const b = budget({...device,arm:0})
+    assert.deepEqual([b.arm,b.bytes,b.keep,b.tight,b.sheets,b.still,b.bare,b.frees,b.silent,b.asked,b.workers,b.kind],
+      [0,100*made.MB,false,12*made.MB,.5,false,false,null,false,false,1,own.kind])
+    // An arm that is not on the table is none.
+    assert.equal(budget({...device,arm:1}).arm,null)
     assert.deepEqual([own.keep,own.tight,own.sheets,own.still,own.bare,own.frees,own.silent],[false,null,null,false,false,null,false])
   }
   // ?budget chooses the bytes over the arm; a class not compared draws none.
-  assert.equal(budget({...iphone,ask:'150',arm:1}).bytes,150*made.MB)
+  assert.equal(budget({...iphone,ask:'150',arm:0}).bytes,150*made.MB)
   let asked = 0
-  const draw = () => { asked++; return 2 }
+  const draw = () => { asked++; return 0 }
   for (const other of [{low:true,coarse:true,memory:8,cores:8},{low:true,coarse:true,memory:4},{low:true},{}]) {
     const b = budget({...other,arm:draw})
     assert.deepEqual([b.arm,b.keep,b.tight],[null,false,null])
     assert.deepEqual(b,budget(other))
   }
   assert.equal(asked,0)
-  assert.equal(budget({...iphone,arm:draw}).arm,2)
+  assert.equal(budget({...iphone,arm:draw}).arm,0)
   assert.equal(asked,1)
-  for (const bad of [5,-1,1.5,'2',NaN,null]) assert.equal(budget({...iphone,arm:bad}).arm,null,String(bad))
-  // ?arm asks for one on any phone or tablet, and on nothing else.
-  assert.equal(budget({low:true,coarse:true,memory:8,pick:'3'}).still,true)
-  assert.equal(budget({low:true,coarse:true,memory:8,pick:'2'}).tight,null)
-  assert.equal(budget({low:true,coarse:true,memory:8,pick:'1'}).bytes,100*made.MB)
-  assert.equal(budget({low:true,coarse:true,memory:8,pick:'1'}).tight,12*made.MB)
-  assert.equal(budget({low:true,coarse:true,memory:8,pick:'4'}).silent,true)
-  assert.equal(budget({low:true,coarse:true,memory:8,pick:'0'}).frees,60)
-  // The arms: least holds a third of the class's city and half its sheets,
-  // the bare ones hold what the class does, and only the first is let go.
-  // None keeps the load's builder.
-  assert.deepEqual(ARMS.slice(1),[{city:100,tight:12,sheets:.5},{bare:true},{city:100,tight:12,sheets:.5,bare:true},{bare:true,silent:true}])
-  assert.equal(budget({pick:'3'}).arm,null)
-  assert.equal(budget({low:true,pick:'3'}).arm,null)
-  assert.equal(budget({...iphone,pick:'9',arm:1}).arm,1)
-  // Drawn once in a browser and kept: a fifth each, the same on every visit.
+  for (const bad of [1,5,-1,1.5,'0',NaN,null]) assert.equal(budget({...iphone,arm:bad}).arm,null,String(bad))
+  // ?arm asks for it on any phone or tablet, and on nothing else.
+  assert.equal(budget({low:true,coarse:true,memory:8,pick:'0'}).bytes,100*made.MB)
+  assert.equal(budget({low:true,coarse:true,memory:8,pick:'0'}).tight,12*made.MB)
+  assert.equal(budget({low:true,coarse:true,memory:8,pick:'0'}).sheets,.5)
+  assert.equal(budget({low:true,coarse:true,memory:8,pick:'1'}).arm,null)
+  assert.equal(budget({pick:'0'}).arm,null)
+  assert.equal(budget({low:true,pick:'0'}).arm,null)
+  assert.equal(budget({...iphone,pick:'9',arm:0}).arm,0)
+  // Drawn once in a browser and kept; a number kept from a longer table is
+  // drawn again, and the one arm is all there is to draw.
   const kept = new Map(), store = {getItem:k => kept.get(k) ?? null,setItem:(k,v) => kept.set(k,v)}
-  assert.equal(armOf(store,.7),3)
-  assert.equal(kept.get(armKey),'3')
-  assert.equal(armOf(store,.1),3)
-  assert.deepEqual([0,.19,.2,.39,.4,.59,.6,.79,.8,.999].map(c => armOf(null,c)),[0,0,1,1,2,2,3,3,4,4])
-  kept.set(armKey,'7')
-  assert.equal(armOf(store,.5),2)
-  assert.equal(armOf({getItem() { throw new Error('refused') },setItem() { throw new Error('refused') }},.5),2)
+  kept.set(armKey,'3')
+  assert.equal(armOf(store,.7),0)
+  assert.equal(kept.get(armKey),'0')
+  assert.equal(armOf(store,.1),0)
+  assert.deepEqual([0,.5,.999].map(c => armOf(null,c)),[0,0,0])
+  assert.equal(armOf({getItem() { throw new Error('refused') },setItem() { throw new Error('refused') }},.5),0)
 })

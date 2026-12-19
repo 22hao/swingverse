@@ -935,8 +935,7 @@ test('a page counts its device\'s budget once at its first frame, on its own',as
   // Asked for by hand: only that.
   assert.deepEqual(run(r=>r.budget(budget({...iphone,ask:'150'}))).map(d=>d.events[0][1]),['manhattan asked'])
   // An arm of the comparison of budgets goes with the class, as the Worker takes it.
-  for(const arm of [0,1,2,3,4])
-    assert.deepEqual(run(r=>r.budget(budget({...iphone,arm}))).map(d=>d.events[0][1]),['manhattan iphone-'+arm])
+  assert.deepEqual(run(r=>r.budget(budget({...iphone,arm:0}))).map(d=>d.events[0][1]),['manhattan iphone-0'])
   // Told twice: the last word counts, once.
   assert.deepEqual(run(r=>{
     r.budget(budget({...iphone,gpu:''}))
