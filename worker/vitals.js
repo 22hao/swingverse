@@ -1,13 +1,17 @@
 // Tallies of the load funnel and of failures: how many pages reached each
 // stage, how long loading took, lost graphics contexts, error messages, the
 // frame rate pages kept in play, what they held on the graphics card and
-// the budget their device gave them, by day, device class and GPU family. A
-// request adds to counts and leaves no row of its own, so nothing here
-// describes one visit.
+// the budget their device gave them, by day, device class and GPU family;
+// from iPhones and iPads also by screen and Safari. A request adds to
+// counts and leaves no row of its own, so nothing here describes one visit.
 import {trouble} from './trouble.js'
 
 const devices=['phone','tablet','desktop']
 const families=['apple','adreno','mali','powervr','xclipse','intel','nvidia','amd','software','other','none']
+// A city, one of Apple's screens by its short side in CSS pixels (s0: none
+// of them) and Safari's major version (v0: another; vapp: the user agent
+// named none, as inside another app or another browser on iOS).
+const which=/^(?:manhattan|sunset) s(?:0|320|360|375|390|393|402|414|420|428|430|440|744|768|810|820|834|1024|1032) v(?:0|15|16|17|18|19|26|27|28|app)$/
 const details={
   stage:/^(?:page|scene|world|frame|input|failed)$/,
   time:/^(?:5|10|20|40|80|more)$/,
@@ -60,7 +64,13 @@ const details={
   // The budget a page's device gave it, at its first frame, by city: the
   // device's class, or only that the budget was asked for by hand. A class
   // with -0 to -4 is a page in that arm of the comparison.
-  budget:/^(?:manhattan|sunset) (?:(?:full|light|phone|small|ipad|iphone)(?:-[0-4])?|asked)$/
+  budget:/^(?:manhattan|sunset) (?:(?:full|light|phone|small|ipad|iphone)(?:-[0-4])?|asked)$/,
+  // From an iPhone or iPad, to tell which of them and which browsers lose
+  // their pages: a page's first frame (drew), and a page the browser ended,
+  // told by the page that followed it (gone), each by city, screen and
+  // Safari.
+  drew:which,
+  gone:which
 }
 // At most this many different error messages are kept per day. A flood of
 // invented messages cannot grow the table past it.

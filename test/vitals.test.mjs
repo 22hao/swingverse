@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,earlies,steps,sinces,deeds,stills,busies,views,fixeds,settled,phases,spans,classes} from '../src/vitals.js'
+import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,earlies,steps,sinces,deeds,stills,busies,views,fixeds,settled,phases,spans,classes,sides,safaris,side,safari} from '../src/vitals.js'
 import {budget,CLASSES} from '../src/budget.js'
 import {vitals,sweep} from '../worker/vitals.js'
 import {life,key,room,reaches,lasted,beat,recent,helds,bandOf} from '../src/alive.js'
@@ -975,4 +975,124 @@ test('the page tells the tally its budget once its card is known',()=>{
   const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
   assert.equal(main.match(/report\?\.budget\(/g)?.length,1)
   assert.match(main,/\n  report\?\.budget\(means\)\n/)
+})
+
+test('a screen is one of Apple\'s short sides or none, a browser a Safari on the list, another, or none named',()=>{
+  assert.deepEqual(sides,[320,360,375,390,393,402,414,420,428,430,440,744,768,810,820,834,1024,1032])
+  assert.deepEqual(safaris,[15,16,17,18,19,26,27,28])
+  for(const short of sides)assert.equal(side(short),'s'+short)
+  for(const short of [0,1,319,321,376,389,412,600,1023,1033,1366,-390,390.5,NaN,Infinity,null,undefined,'390','s390',[390]])
+    assert.equal(side(short),'s0',String(short))
+  const iphone=version=>'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/'+version+' Mobile/15E148 Safari/604.1'
+  for(const major of safaris){
+    assert.equal(safari(iphone(major+'.0')),'v'+major)
+    assert.equal(safari(iphone(major+'.3.1')),'v'+major)
+    assert.equal(safari(iphone(String(major))),'v'+major)
+  }
+  // An iPad that asks for the desktop site names its Safari the same way.
+  assert.equal(safari('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15'),'v26')
+  // A version off the list is only that.
+  for(const other of ['4.0','9.3','14.1','20.0','25.9','29.0','100.2','180','1.8','0'])assert.equal(safari(iphone(other)),'v0',other)
+  // No version named: inside another app, or another browser on iOS.
+  for(const none of ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.7339.101 Mobile/15E148 Safari/604.1',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/143.0 Mobile/15E148 Safari/605.1.15',
+    'Version/','Version/x','version/18.0','Version 18','',null,undefined,18])assert.equal(safari(none),'vapp',String(none))
+  // Whatever it is given, each is a label the Worker takes.
+  for(const short of [390,391,NaN,null])assert.match(side(short),/^s(?:0|390)$/)
+})
+
+test('an iPhone or iPad counts its screen and its Safari at its first frame, and again for a page the browser ended',async()=>{
+  const iphone={low:true,coarse:true,cores:6,gpu:'apple',screen:[390,844]}
+  const ipad={...iphone,screen:[820,1180]}
+  const agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
+  const apple={getExtension:()=>({UNMASKED_RENDERER_WEBGL:1}),getParameter:()=>'Apple GPU'}
+  const note=died=>({died,stage(){},end(){}})
+  // As the page does: the GPU family, then the budget, then the stages.
+  const run=(means,etc={},order=['gpu','budget'])=>{
+    const sent=[]
+    const report=tally({send:d=>sent.push(d),device:'phone',city:'manhattan',now:()=>3000,narrow:390,agent,...etc})
+    for(const step of order)step==='gpu'?report.gpu(apple):report.budget(means)
+    const before=sent.length
+    for(const stage of ['page','scene','world','frame','frame','input'])report.stage(stage)
+    const own=kind=>sent.filter(d=>d.events.some(e=>e[0]===kind))
+    return {drew:own('drew'),gone:own('gone'),died:own('died'),budget:own('budget'),early:sent.slice(0,before)}
+  }
+  // The first frame: once, in a request of its own, beside the budget,
+  // which is as it was.
+  const first=run(budget(iphone))
+  assert.deepEqual(first.drew,[{version:1,device:'phone',gpu:'apple',events:[['drew','manhattan s390 v18']]}])
+  assert.deepEqual(first.budget,[{version:1,device:'phone',gpu:'apple',events:[['budget','manhattan iphone']]}])
+  assert.deepEqual(first.gone,[],'no page before it')
+  assert.deepEqual(first.early,[],'nothing before the first frame')
+  assert.deepEqual(run(budget(ipad),{device:'tablet',narrow:820,city:'sunset'}).drew.map(d=>[d.device,d.events[0][1]]),[['tablet','sunset s820 v18']])
+  // In an arm of the comparison or with a budget asked for by hand, the
+  // same: the screen and the browser are the device's.
+  assert.deepEqual(run(budget({...iphone,arm:3})).drew.map(d=>d.events[0][1]),['manhattan s390 v18'])
+  assert.deepEqual(run(budget({...iphone,ask:'150'})).drew.map(d=>d.events[0][1]),['manhattan s390 v18'])
+  // A screen that is none of Apple's, and a page inside another app.
+  assert.deepEqual(run(budget(iphone),{narrow:400,agent:'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148'}).drew.map(d=>d.events[0][1]),['manhattan s0 vapp'])
+  assert.deepEqual(run(budget(iphone),{narrow:undefined,agent:undefined}).drew.map(d=>d.events[0][1]),['manhattan s0 vapp'])
+  // The page before it, ended by the browser: once, in a request of its
+  // own, with that page's city, as soon as the family and the class are
+  // both known, whichever comes first. `died` is as it was.
+  for(const order of [['gpu','budget'],['budget','gpu'],['gpu','gpu','budget','budget'],['budget','gpu','budget','gpu']]){
+    const after=run(budget(iphone),{life:note('manhattan input 5 h500 b2 crowd again')},order)
+    assert.deepEqual(after.gone,[{version:1,device:'phone',gpu:'apple',events:[['gone','manhattan s390 v18']]}],order.join())
+    assert.deepEqual(after.died,[{version:1,device:'phone',gpu:'apple',events:[['died','manhattan input 5 h500 b2 crowd again']]}],order.join())
+    assert.equal(after.early.length,2,order.join())
+    assert.equal(after.drew.length,1,order.join())
+  }
+  assert.deepEqual(run(budget(ipad),{device:'tablet',narrow:1024,city:'manhattan',life:note('sunset start 0')}).gone.map(d=>d.events[0][1]),['sunset s1024 v18'])
+  // Every other class counts neither, and tells of an ended page as before.
+  const others={full:{cores:8},light:{low:true},phone:{low:true,coarse:true,memory:8},small:{low:true,coarse:true,memory:4}}
+  for(const [kind,device] of Object.entries(others)){
+    const means=budget(device)
+    assert.equal(means.kind,kind)
+    const other=run(means,{life:note('manhattan input 5')})
+    assert.deepEqual([other.drew.length,other.gone.length,other.died.length,other.budget.length],[0,0,1,1],kind)
+  }
+  // Nor does a page that was told no budget, one not allowed, or one in no city;
+  // a page in no city still tells of the one before it.
+  for(const none of [null,undefined,{},{kind:'watch'},{kind:'iPhone'}]){
+    const quiet=run(none,{life:note('manhattan input 5')})
+    assert.deepEqual([quiet.drew.length,quiet.gone.length,quiet.died.length],[0,0,1],JSON.stringify(none))
+  }
+  const barred=run(budget(iphone),{life:note('manhattan input 5'),allowed:()=>false})
+  assert.deepEqual([barred.drew.length,barred.gone.length,barred.died.length],[0,0,0])
+  const lobby=run(budget(iphone),{life:note('manhattan input 5'),city:'paris'})
+  assert.deepEqual([lobby.drew.length,lobby.gone.map(d=>d.events[0][1]).join()],[0,'manhattan s390 v18'])
+  // A class told again as another: the last word counts at the first frame.
+  assert.equal(run(budget({...iphone,gpu:''}),{},['gpu','budget']).drew.length,0)
+  const sent=[]
+  const report=tally({send:d=>sent.push(d),device:'phone',city:'manhattan',now:()=>3000,narrow:390,agent})
+  report.budget(budget(iphone))
+  report.budget(budget({...iphone,gpu:''}))
+  for(const stage of ['page','scene','world','frame'])report.stage(stage)
+  assert.equal(sent.filter(d=>d.events.some(e=>e[0]==='drew')).length,0)
+
+  // The Worker counts every label the two make, and refuses what is off
+  // the lists.
+  const {db,rows}=memory()
+  const labels=cities.flatMap(city=>[0,...sides].flatMap(short=>[0,...safaris,'app'].map(version=>city+' s'+short+' v'+version)))
+  assert.equal(labels.length,2*19*10)
+  for(const kind of ['drew','gone'])for(const label of labels)
+    assert.equal((await vitals(post(page([[kind,label]])),db,now,1)).status,204,kind+' '+label)
+  assert.equal(rows().filter(r=>r.kind==='drew').length,380)
+  assert.equal(rows().filter(r=>r.kind==='gone').length,380)
+  for(const short of [390,400,null])for(const text of [agent,'',null,'Version/99.1','Version/26.0'])for(const city of cities)
+    assert.equal((await vitals(post(page([['drew',city+' '+side(short)+' '+safari(text)]])),db,now,1)).status,204)
+  for(const packet of [...first.drew,...run(budget(iphone),{life:note('sunset frame 0')}).gone])
+    assert.equal((await vitals(post(packet),db,now,1)).status,204)
+  assert.deepEqual(rows().filter(r=>r.device==='phone'&&r.gpu==='apple').map(r=>[r.kind,r.detail,r.n]).sort(),
+    [['drew','manhattan s390 v18',1],['gone','sunset s390 v18',1]])
+  for(const kind of ['drew','gone'])for(const bad of ['manhattan','manhattan s390','manhattan v18','s390 v18','paris s390 v18','manhattan s391 v18',
+    'manhattan s390 v14','manhattan s390 v18.5','manhattan s390 vApp','manhattan s390 v','manhattan s v18','manhattan 390 18','manhattan s390 v18 again',
+    'manhattan s390  v18','manhattan v18 s390','manhattan s0390 v18','manhattan s390 v018','manhattan iphone s390 v18','manhattan s390 v18 b1'])
+    assert.equal((await vitals(post(page([[kind,bad]])),db,now,1)).status,400,kind+' '+bad)
+})
+
+test('the page gives the tally its screen\'s short side and its user agent',()=>{
+  const source=readFileSync(new URL('../src/vitals.js',import.meta.url),'utf8')
+  assert.match(source,/\n    narrow:Math\.min\(screen\.width,screen\.height\),agent:navigator\.userAgent,\n/)
 })

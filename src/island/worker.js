@@ -5,6 +5,7 @@
 import {packer} from '../world/parcel.js'
 import {pad} from '../render/pad.js'
 import {free} from '../render/free.js'
+import {keepChunks} from '../world/batch.js'
 import {gate} from '../gate.js'
 import {decodeTile,decodeFar,decodeBase,TILE} from './format.js'
 import {buildTile,buildBase} from './build.js'
@@ -27,6 +28,11 @@ async function bytes(url) {
   if (!response.ok) throw new Error(response.status+' '+url)
   return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
+
+// A tile's detail is drawn on batches, part by part, and a tenth of it is
+// sent: the chunks one part drew on are kept for the part after it
+// (world/batch.js), up to this many bytes, not made again for each.
+keepChunks(8*1024*1024)
 
 let far = null, feet = null, parks = null, plan = null
 // The island's street plan, beside the land file: fetched once a worker,
