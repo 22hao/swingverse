@@ -573,7 +573,7 @@ function realtime(ctx,game,wardrobe){
 
   let prev=performance.now(),lastStep=prev,pending=0,refresh=false,resize=false,moved=false
   // A streamed city is arriving while it has tiles or layers on their way in.
-  const pace=gfx.pace(ctx.renderer,()=>{resize=true},()=>ctx.island?.pending>0,{still:ctx.still})
+  const pace=gfx.pace(ctx.renderer,()=>{resize=true},()=>ctx.island?.pending>0,{still:ctx.still,frees:ctx.frees})
 
   function fit(){
     const {clientWidth:w,clientHeight:h,width,height}=canvas
@@ -789,13 +789,6 @@ const sound=createSound({act:name=>report?.act(name)})
 async function start(){
   progress(.018)
   stage('Downloading city…')
-  // The city's sounds are fetched and decoded from here, behind the scene's
-  // own download and waited for by nothing: decoding them takes the most
-  // memory the sound ever does, and here the page holds almost none. At the
-  // first key or tap, where they were decoded before, the city is coming in
-  // round the player and the page holds most. A capture leaves them to its
-  // first key, as it did.
-  if(!proof)sound.ahead()
   if(gfx.returned){
     message.textContent='Graphics restarted.'+over(gfx.returned)
     report?.returned()
@@ -855,6 +848,16 @@ async function start(){
       try{store=localStorage}catch{/* Storage can be refused. */}
       return armOf(store)
     }})
+  // The city's sounds are fetched and decoded from here, behind the scene's
+  // own download and waited for by nothing: decoding them takes the most
+  // memory the sound ever does, and here the page holds almost none. At the
+  // first key or tap, where they were decoded before, the city is coming in
+  // round the player and the page holds most. A capture leaves them to its
+  // first key, as it did. An arm of the comparison makes no sound at all,
+  // which is why they wait for the budget: the card is opened as the page
+  // starts, and nothing is downloaded by then.
+  if(means.silent)sound.silence()
+  else if(!proof)sound.ahead()
   // An arm of the comparison sends the island's painted sheets smaller:
   // said before the stage paints its own and before any reaches the card.
   if(island&&means.sheets)sheets.atMost(means.sheets)
@@ -867,10 +870,12 @@ async function start(){
   ctx.builders=params.has('single')?params.get('single')!=='0'?1:Infinity:means.workers
   // An arm of the comparison (budget.js): the load's builder stays, fewer
   // of its answers wait on the page, and the governor leaves the picture's
-  // size and level alone in play (graphics.js, pace).
+  // size and level alone in play, for good or for its first seconds
+  // (graphics.js, pace).
   ctx.keep=means.keep
   ctx.tight=means.tight
   ctx.still=means.still
+  ctx.frees=means.frees
   // The bytes of the streamed city the page keeps on the card before it
   // lets go of what is behind the player (island/spare.js). ?room=N asks
   // for N MB, and the capture builds keep all unless it or ?budget does.

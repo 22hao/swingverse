@@ -427,3 +427,34 @@ test('an arm of the comparison starts at the plainest step and its governor keep
   // And a still page keeps no step for other visits.
   assert.deepEqual(Object.keys(b.saved()).filter(k=>k!=='swing-quality'),[])
 })
+
+test('a bare start keeps still for its first seconds, then climbs as the tier does',()=>{
+  // Fast frames, 60 a second, with nothing arriving: stamps are the frames' own.
+  const play=(g,pace,from,seconds)=>{
+    let resized=0
+    for(let i=0;i<seconds*60;i++)pace.frame(1/60,3,(from+i/60)*1000)
+    return [g.quality.level,g.quality.scale]
+  }
+  browser({coarse:true})
+  const g=open()
+  g.barest(393,852)
+  const bottom=[g.quality.level,g.quality.scale]
+  let resized=0
+  const pace=g.pace(null,()=>{resized++},()=>false,{still:true,frees:60})
+  pace.size(393,852)
+  assert.deepEqual(play(g,pace,100,59.9),bottom)
+  assert.equal(resized,0)
+  // Let go at 60 s after its first frame: up a step at a time to the top.
+  play(g,pace,160,4)
+  assert(resized<=1)
+  const top=play(g,pace,164,120)
+  assert.deepEqual(top,[g.quality.range[0],1])
+  assert(resized>=3)
+  // With no such time it stays for the whole visit.
+  browser({coarse:true})
+  const h=open()
+  h.barest(393,852)
+  const stay=h.pace(null,()=>{throw new Error('resized')},()=>false,{still:true})
+  stay.size(393,852)
+  assert.deepEqual(play(h,stay,100,240),bottom)
+})

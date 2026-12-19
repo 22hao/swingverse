@@ -188,7 +188,9 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
     // on the light tier the render scale and the level wait for it too
     // (quality.js, arrival). still: the governor moves neither (budget.js,
     // ARMS), and a step it could not move is not kept for other visits.
-    pace(renderer,resized,arriving=null,{still=false}={}){
+    // frees: it is let go that many seconds after its first frame, and is
+    // the tier's own governor from then on.
+    pace(renderer,resized,arriving=null,{still=false,frees=null}={}){
       // A desktop that started low on climb=on climbs while the world arrives.
       // The world's arrival as the governor last asked about it.
       let late=false
@@ -203,7 +205,7 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
       // no step is taken up, do not count, so a step started low is kept
       // only once it had the chance to climb; a later settled step
       // replaces it.
-      let held='',since=0,kept=''
+      let held='',since=0,kept='',born=null
       const watch=seconds=>{
         if(!climb||still)return
         const now=`${quality.level}/${quality.scale.toFixed(3)}`
@@ -225,6 +227,10 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
         // Once per drawn frame: seconds since the last one, main-thread
         // milliseconds spent on it, and the frame's timestamp.
         frame(seconds,cpu,now){
+          if(still&&frees!==null){
+            born??=now
+            if(now-born>=frees*1000){still=false;governor.free()}
+          }
           if(governor.frame(seconds,cpu))resized()
           watch(seconds)
           hud?.frame(seconds,now)

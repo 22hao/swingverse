@@ -311,3 +311,43 @@ test('told to keep still, the governor resizes nothing and still sheds main-thre
   turned.governor.fit(.9)
   assert(turned.quality.scale>.5)
 })
+
+test('a still governor let go climbs from the plainest step, and not before',()=>{
+  // A fast phone started at the bottom of the light tier: full rate there, and at the top.
+  const d=device({cpu:2,fixed:2,fill:4,tier:'low',still:true})
+  const [,last]=d.quality.range
+  d.quality.setLevel(last)
+  d.quality.scale=.6
+  d.settle()
+  d.run(60)
+  assert.deepEqual([d.quality.level,d.quality.scale,d.resizes],[last,.6,0])
+  d.governor.free()
+  d.run(4)
+  assert.equal(d.resizes,0,'the first step up waits for its good windows')
+  d.run(116)
+  assert.deepEqual([d.quality.level,d.quality.scale],[d.quality.range[0],1])
+  assert(d.resizes>=3&&d.resizes<=12,'a step at a time: '+d.resizes)
+  assert(d.mean(d.tail(10),'fps')>55)
+  // A phone that cannot hold more than the bottom stays there once let go.
+  const slow=device({cpu:3,fixed:9,fill:60,tier:'low',still:true})
+  slow.quality.setLevel(last)
+  slow.quality.scale=.6
+  slow.run(60)
+  slow.governor.free()
+  slow.settle()
+  slow.run(120)
+  assert.equal(slow.quality.level,last)
+  assert(slow.quality.scale<=.6+1e-9)
+  // While the city arrives, a phone let go waits for a quiet moment, as ever.
+  const busy=device({cpu:2,fixed:2,fill:4,tier:'low',still:true,streams:1e9})
+  busy.quality.setLevel(last)
+  busy.quality.scale=.6
+  busy.run(30)
+  busy.governor.free()
+  busy.settle()
+  busy.run(60)
+  assert.equal(busy.resizes,0)
+  busy.stream(0)
+  busy.run(30)
+  assert(busy.resizes>0,'and climbs once it has arrived')
+})

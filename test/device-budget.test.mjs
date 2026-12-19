@@ -119,8 +119,11 @@ test('the page reads the device\'s budget once and the city reads it from there'
   // An arm's smaller sheets are said before the stage paints its own.
   assert.match(main,/if\(island&&means\.sheets\)sheets\.atMost\(means\.sheets\)\n\s*const ctx=makeStage\(/)
   // The governor is told to keep still, and a bare page starts at the plainest step in place of its measure.
-  assert.match(main,/ctx\.still=means\.still/)
-  assert.match(main,/gfx\.pace\(ctx\.renderer,\(\)=>\{resize=true\},\(\)=>ctx\.island\?\.pending>0,\{still:ctx\.still\}\)/)
+  assert.match(main,/ctx\.still=means\.still\n\s*ctx\.frees=means\.frees/)
+  // A silent page says so before the city's sounds would be asked for.
+  assert.match(main,/if\(means\.silent\)sound\.silence\(\)\n\s*else if\(!proof\)sound\.ahead\(\)/)
+  assert.equal(main.match(/sound\.ahead\(\)/g).length,1)
+  assert.match(main,/gfx\.pace\(ctx\.renderer,\(\)=>\{resize=true\},\(\)=>ctx\.island\?\.pending>0,\{still:ctx\.still,frees:ctx\.frees\}\)/)
   assert.match(main,/if\(!proof&&means\.bare\)gfx\.barest\(w,h\)\n\s*else if\(!proof\)gfx\.measure\(/)
   assert.match(city,/const waits = ctx\.tight > 0 \? ctx\.tight : low \? WAITING\.low : WAITING\.high\n\s*const inbox = gate\(waits\)\n\s*const bases = gate\(waits\/2,inbox\)/)
   assert.match(city,/const \{most,first\} = crew\(/)
@@ -148,19 +151,21 @@ test('an iPhone or iPad keeps the arm of the comparison its browser drew, and ot
   const ipad = {...iphone,screen:TABLET}
   assert.deepEqual(TRIAL,['iphone','ipad'])
   assert.equal(ARMS.length,5)
-  // The first arm is the class's own, and with no arm a page holds the same.
-  assert.deepEqual(ARMS[0],{})
-  assert.deepEqual(budget({...iphone,arm:0}),{...budget(iphone),arm:0})
+  // No arm is the class's own: the first holds what the class does, and
+  // differs in how it starts. With no arm a page is the class's own.
+  assert.deepEqual(ARMS[0],{bare:true,frees:60})
+  assert.deepEqual(budget({...iphone,arm:0}),{...budget(iphone),arm:0,still:true,bare:true,frees:60})
   assert.deepEqual([budget(iphone).arm,budget(iphone).keep,budget(iphone).tight],[null,false,null])
   for (const device of [iphone,ipad]) {
     const own = budget(device)
-    // least; still; least and still; bare.
-    for (const [arm,city,tight,sheets,still,bare] of [[1,100,12,.5,false,false],[2,300,null,null,true,false],[3,100,12,.5,true,false],[4,300,null,null,true,true]]) {
+    // The bare start; least; bare; bare and least; bare and no sound.
+    for (const [arm,city,tight,sheets,bare,frees,silent] of [[0,300,null,null,true,60,false],[1,100,12,.5,false,null,false],
+      [2,300,null,null,true,null,false],[3,100,12,.5,true,null,false],[4,300,null,null,true,null,true]]) {
       const b = budget({...device,arm})
-      assert.deepEqual([b.arm,b.bytes,b.keep,b.tight,b.sheets,b.still,b.bare,b.asked,b.workers,b.kind],
-        [arm,city*made.MB,false,tight && tight*made.MB,sheets,still,bare,false,1,own.kind])
+      assert.deepEqual([b.arm,b.bytes,b.keep,b.tight,b.sheets,b.still,b.bare,b.frees,b.silent,b.asked,b.workers,b.kind],
+        [arm,city*made.MB,false,tight && tight*made.MB,sheets,bare,bare,frees,silent,false,1,own.kind])
     }
-    assert.deepEqual([own.keep,own.tight,own.sheets,own.still,own.bare],[false,null,null,false,false])
+    assert.deepEqual([own.keep,own.tight,own.sheets,own.still,own.bare,own.frees,own.silent],[false,null,null,false,false,null,false])
   }
   // ?budget chooses the bytes over the arm; a class not compared draws none.
   assert.equal(budget({...iphone,ask:'150',arm:1}).bytes,150*made.MB)
@@ -180,10 +185,12 @@ test('an iPhone or iPad keeps the arm of the comparison its browser drew, and ot
   assert.equal(budget({low:true,coarse:true,memory:8,pick:'2'}).tight,null)
   assert.equal(budget({low:true,coarse:true,memory:8,pick:'1'}).bytes,100*made.MB)
   assert.equal(budget({low:true,coarse:true,memory:8,pick:'1'}).tight,12*made.MB)
-  assert.equal(budget({low:true,coarse:true,memory:8,pick:'4'}).bare,true)
+  assert.equal(budget({low:true,coarse:true,memory:8,pick:'4'}).silent,true)
+  assert.equal(budget({low:true,coarse:true,memory:8,pick:'0'}).frees,60)
   // The arms: least holds a third of the class's city and half its sheets,
-  // still and bare hold what the class does. None keeps the load's builder.
-  assert.deepEqual(ARMS.slice(1),[{city:100,tight:12,sheets:.5},{still:true},{city:100,tight:12,sheets:.5,still:true},{bare:true}])
+  // the bare ones hold what the class does, and only the first is let go.
+  // None keeps the load's builder.
+  assert.deepEqual(ARMS.slice(1),[{city:100,tight:12,sheets:.5},{bare:true},{city:100,tight:12,sheets:.5,bare:true},{bare:true,silent:true}])
   assert.equal(budget({pick:'3'}).arm,null)
   assert.equal(budget({low:true,pick:'3'}).arm,null)
   assert.equal(budget({...iphone,pick:'9',arm:1}).arm,1)
