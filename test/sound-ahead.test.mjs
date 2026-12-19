@@ -211,3 +211,26 @@ test('whatever the rate of the audio clock, the sheet is kept as recorded and ev
   }
   assert.deepEqual(heard[1],heard[0])
 })
+
+test('the page is told the audio clock is about to start, before it is made, and never with the sound off',async()=>{
+  const p=await page()
+  try{
+    const told=[]
+    const sound=p.createSound({act:name=>told.push([name,p.audio.ctx===null])})
+    sound.ahead()
+    await settle()
+    assert.deepEqual(told,[],'Fetching and decoding ahead starts no clock')
+    assert.equal(sound.start(),true)
+    assert.deepEqual(told,[['sound',true]])
+    // Running, a later key or tap starts nothing.
+    sound.start()
+    assert.equal(told.length,1)
+  }finally{p.close()}
+  const off=await page({store:{'swing-sound':'off'}})
+  try{
+    const told=[]
+    const sound=off.createSound({act:name=>told.push(name)})
+    if(sound.enabled===false&&sound.start()===false)assert.deepEqual(told,[])
+    else assert.fail('The sound was not off')
+  }finally{off.close()}
+})

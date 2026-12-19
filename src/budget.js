@@ -63,24 +63,38 @@ export function crew({low = false,cores} = {}) {
 }
 
 // A comparison on iPhones and iPads, whose browser ends about half of the
-// pages they open in Manhattan, most of them in the first half minute of
-// play. A page there draws one of these arms at random and keeps it in the
-// browser, so that a device holds the same on every visit:
+// pages they open in Manhattan, and ends them in play: half within ten
+// seconds of the first movement, few while the city loads and few of those
+// that stand still. A page there draws one of these arms at random and
+// keeps it in the browser, so that a device is the same on every visit:
 //   0  the class's own
-//   1  200 MB of the streamed city on the card
-//   2  no more than 12 MB of the builder's answers waiting on the page at
-//      once (island/index.js, WAITING), where the class has 32
-//   3  the builder the load started stays in play: none is let go and
-//      started again in the first seconds of play (island/index.js)
-//   4  all three
-// In the half minute after the first touch a page there takes 160 to 250 MB
-// more than it held at its first frame: the builder started again, its
-// answers on their way to the card, and the sounds decoded at the touch.
+//   1  least: the least the game holds in play. 100 MB of the streamed city,
+//      which is the far tier and the tiles round the player with none of
+//      their richer layers (island/reach.js: a tile within the near ring
+//      always comes, and its colliders with it); every painted sheet at
+//      half its size (render/budget.js); and no more than 12 MB of the
+//      builder's answers waiting on the page at once (island/index.js,
+//      WAITING), where the class has 32. Some 300 MB on the card where the
+//      class's own holds 520, and plainer to look at
+//   2  still: the picture is not resized in play. The render scale and the
+//      level stay where the page's start put them (start.js): the governor
+//      (quality.js) moves only the main thread's effort, which resizes
+//      nothing. A window turned or resized still fits the picture to it
+//   3  least and still
+//   4  bare: the plainest level and the lowest render scale of the tier
+//      from the first frame, and still: the least the card is asked to draw
+// Three arms before these showed nothing: 200 MB of the city, 12 MB of
+// answers waiting, and the load's builder kept in play (keep, which no arm
+// asks for now) each lost pages as often as the class's own. So what a page
+// holds may not be what ends it, and the arms here part what it holds
+// (least) from what it does once play starts: each step of the governor
+// gives the canvas and every frame target a new size.
 // Each page counts its arm with its budget and with a page the browser
 // ended (vitals.js, alive.js), so the arms can be compared by how often
 // the browser ends them. ?arm=N asks for one on any phone or tablet. To end
 // the comparison, give the classes what won and drop ARMS and TRIAL.
-export const ARMS = [{},{city:200},{tight:12},{keep:true},{city:200,tight:12,keep:true}]
+const LEAST = {city:100,tight:12,sheets:.5}
+export const ARMS = [{},LEAST,{still:true},{...LEAST,still:true},{bare:true}]
 export const TRIAL = ['iphone','ipad']
 export const armKey = 'swing-arm'
 // The arm this browser drew: kept if it has one, drawn and kept if not.
@@ -99,6 +113,10 @@ export function armOf(store,chance = Math.random()) {
 //   arm      the page's arm of the comparison, or null
 //   keep     whether the load's builder stays in play
 //   tight    the bytes of answers that may wait on the page, where the arm says
+//   sheets   the most of its painted size a sheet is sent to the card at,
+//            where the arm says
+//   still    whether the governor leaves the render scale and the level alone
+//   bare     whether the page starts at the plainest level and lowest scale
 //   kind     the class
 //   bytes    the streamed city on the card
 //   workers  builders in play
@@ -121,6 +139,7 @@ export function budget({low = false,coarse = false,memory,cores,gpu,screen,ask,a
   // class's own. The full tier starts all of its with the page and keeps
   // them: only the light tier starts them again in play (island/index.js).
   const workers = low ? Math.max(1,Math.min(most,Math.floor(row.builders*scale+1e-9))) : most
-  return Object.freeze({kind,bytes,workers,scale,asked:asked !== null,arm:tried,keep:!!way.keep,tight:way.tight ? way.tight*MB : null,
+  return Object.freeze({kind,bytes,workers,scale,asked:asked !== null,arm:tried,keep:!!way.keep,tight:way.tight ? way.tight*MB : null,sheets:way.sheets ?? null,
+    still:!!(way.still || way.bare),bare:!!way.bare,
     own:Object.freeze({bytes:row.city*MB,workers:most})})
 }

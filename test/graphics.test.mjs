@@ -401,3 +401,29 @@ test('where Auto ends: its last level at that level\'s lowest scale, only where 
   browser()
   assert.equal(open('quality=low').bottom(1920,1080),null)
 })
+
+test('an arm of the comparison starts at the plainest step and its governor keeps still',()=>{
+  // Slow frames with nothing arriving: the light tier's governor sheds, a still one does not.
+  const play=(g,options)=>{
+    let resized=0
+    const pace=g.pace(null,()=>{resized++},()=>false,options)
+    pace.size(393,852)
+    const before=[g.quality.level,g.quality.scale]
+    for(let i=0;i<600;i++)pace.frame(.05,5,i*50)
+    return {resized,moved:before[0]!==g.quality.level||before[1]!==g.quality.scale}
+  }
+  browser({coarse:true})
+  assert(play(open('climb=off')).resized>0,'the governor of the class\'s own steps')
+  browser({coarse:true})
+  assert.deepEqual(play(open('climb=off'),{still:true}),{resized:0,moved:false})
+  // barest: Auto's last level at that level's lowest scale, whatever was kept.
+  const b=browser({coarse:true})
+  const g=open()
+  const bottom=g.bottom(393,852)
+  g.barest(393,852)
+  assert.deepEqual([g.quality.level,g.quality.scale],[bottom.level,bottom.scale])
+  assert.equal(g.lowest(393,852),true)
+  assert.deepEqual(play(g,{still:true}),{resized:0,moved:false})
+  // And a still page keeps no step for other visits.
+  assert.deepEqual(Object.keys(b.saved()).filter(k=>k!=='swing-quality'),[])
+})

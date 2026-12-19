@@ -320,6 +320,9 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       }
       turned=t
     },
+    // One of the page's heavy acts is about to begin (alive.js, acts): it
+    // goes in the page's note that it is alive, at once.
+    act(name){life?.act?.(name)},
     // One of deeds is about to be done.
     did(name){
       if(!deeds.includes(name))return

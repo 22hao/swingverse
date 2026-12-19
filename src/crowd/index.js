@@ -251,6 +251,7 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
   pass.add(labels.mesh)
   const active=renderer.getRenderTarget()
   let compiled
+  ctx.act?.('others')
   try{
     renderer.setRenderTarget(target)
     compiled=renderer.compileAsync(pass,camera,scene)
@@ -279,6 +280,7 @@ export async function crowd({ctx,game,city,bots=null,look=()=>({}),paused=()=>fa
       return quit()
     }
     if(lined)webs=lined.strands(ctx,pool)
+    ctx.act?.('others')
     characters=actors({scene,cast,size:pool,renderer,camera,webs,stances,light:{ctx,most:low?top.figures:SHOWN},stand:ctx.stand})
     // On a phone, everyone's figures are made, compiled and first drawn
     // before anyone is heard, a piece a frame, rather than with the room

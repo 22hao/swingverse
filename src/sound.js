@@ -73,7 +73,7 @@ function tuned(on) {
 // Call start, toggle or set synchronously inside a user gesture. Before then
 // there is no AudioContext and no per-frame audio work. The city's sheet
 // alone may be there already: ahead() fetches and decodes it without one.
-export function createSound() {
+export function createSound({act = null} = {}) {
   const cue = createScene()
   const playing = new Map()
   const heard = stored()
@@ -153,6 +153,7 @@ export function createSound() {
       return enabled
     }
     if (!globalThis.AudioContext || enabled && ctx.state === 'running') return enabled
+    act?.('sound')
     ctx ??= new AudioContext({latencyHint:'interactive'})
     enabled = true
     // Without a user gesture the context stays suspended until the next one.

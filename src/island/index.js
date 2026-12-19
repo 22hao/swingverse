@@ -1474,6 +1474,7 @@ export async function island(ctx,progress) {
       }
     }
     for (const {tile,name} of surplus(spares,held-room)) {
+      ctx.act?.('drop')
       if (name) dropExtra(tile,name)
       else { tile.leaving = tile.spared = true; leaving.push(tile) }
     }
@@ -1680,7 +1681,7 @@ export async function island(ctx,progress) {
     plan:() => plan(player)}
   ctx.tick((t,dt,cam,p) => {
     if (!p) return
-    if (regrow?.(performance.now())) regrow = null
+    if (regrow?.(performance.now(),ctx.act)) regrow = null
     const began = performance.now()
     player.copy(p)
     // The player's motion, smoothed, and where it leads.

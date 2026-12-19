@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,splits,earlies,steps,sinces,deeds,stills,busies,views,fixeds,settled,phases,spans,classes,sides,safaris,side,safari} from '../src/vitals.js'
 import {budget,CLASSES} from '../src/budget.js'
 import {vitals,sweep} from '../worker/vitals.js'
-import {life,key,room,reaches,lasted,beat,recent,helds,bandOf} from '../src/alive.js'
+import {life,key,room,reaches,lasted,beat,recent,helds,bandOf,acts,near,often} from '../src/alive.js'
 
 const origin='https://example.com'
 const now=Date.UTC(2026,11,12,8)
@@ -618,13 +618,13 @@ test('a page in sight keeps a note that it is alive, and takes it away when hidd
   const page=life({store,city:'manhattan',cities,wall:()=>wall})
   assert.equal(page.died,null,'no page before it')
   assert.equal(page.ended,0)
-  assert.deepEqual(JSON.parse(store.getItem(key)),{city:'manhattan',stage:'start',at:1e12,t:1e12,n:0})
+  assert.deepEqual(JSON.parse(store.getItem(key)),{city:'manhattan',stage:'start',at:1e12,t:1e12,n:0,a:'',w:0})
   wall+=3000
   page.stage('page')
   page.stage('nowhere')
   wall+=beat
   page.beat()
-  assert.deepEqual(JSON.parse(store.getItem(key)),{city:'manhattan',stage:'page',at:1e12+3000,t:1e12+3000+beat,n:0})
+  assert.deepEqual(JSON.parse(store.getItem(key)),{city:'manhattan',stage:'page',at:1e12+3000,t:1e12+3000+beat,n:0,a:'',w:0})
   page.hid()
   assert.equal(store.getItem(key),null,'hidden: a page ended now is not counted')
   page.beat()
@@ -632,7 +632,7 @@ test('a page in sight keeps a note that it is alive, and takes it away when hidd
   assert.equal(store.getItem(key),null,'nor while it stays hidden')
   wall+=60000
   page.seen()
-  assert.deepEqual(JSON.parse(store.getItem(key)),{city:'manhattan',stage:'scene',at:1e12+3000+beat,t:wall,n:0})
+  assert.deepEqual(JSON.parse(store.getItem(key)),{city:'manhattan',stage:'scene',at:1e12+3000+beat,t:wall,n:0,a:'',w:0})
   page.stage('failed')
   page.end()
   page.beat()
@@ -673,7 +673,7 @@ test('a page that finds the note of the one before it counts it once, with where
   // The tab opens the game again.
   wall+=3000
   const second=open()
-  assert.equal(second.died,'manhattan input 5')
+  assert.equal(second.died,'manhattan input 5 idle')
   assert.equal(second.ended,1)
   assert.equal(JSON.parse(store.getItem(key)).n,1)
   // Ended again, while loading.
@@ -727,11 +727,11 @@ test('a page that finds the note of the one before it counts it once, with where
   // Ended there: the page after it tells it, and is not with the crowd by
   // the mark it found, whatever it goes on to write.
   const after=enter()
-  assert.equal(after.died,'manhattan input 5 crowd')
+  assert.equal(after.died,'manhattan input 5 crowd idle')
   after.stage('frame')
   assert.equal(JSON.parse(town.getItem(key)).c,undefined)
   wall+=1000
-  assert.equal(enter().died,'manhattan frame 0 again')
+  assert.equal(enter().died,'manhattan frame 0 again idle')
   // Out of the room before it ended: not with the crowd.
   town.removeItem(room)
   town.removeItem(key)
@@ -742,7 +742,7 @@ test('a page that finds the note of the one before it counts it once, with where
   wall+=beat
   guest.beat()
   const last=enter()
-  assert.equal(last.died,'manhattan input 0')
+  assert.equal(last.died,'manhattan input 0 idle')
   // And one ended in the room, after another: both words, in that order.
   town.setItem(room,'in')
   last.beat()
@@ -828,7 +828,7 @@ test('the note that a page is alive carries the band of what it holds, and the p
     bytes=held*MB
     wall+=beat
     first.beat()
-    assert.deepEqual(JSON.parse(store.getItem(key)),{city:'manhattan',stage:'world',at:1e12,t:wall,n:0,h:band})
+    assert.deepEqual(JSON.parse(store.getItem(key)),{city:'manhattan',stage:'world',at:1e12,t:wall,n:0,h:band,a:'',w:0})
   }
   // What is not a number of bytes leaves the note without a band.
   for(const read of [()=>NaN,()=>-5,()=>undefined,()=>{throw Error('lost')},null]){
@@ -843,7 +843,7 @@ test('the note that a page is alive carries the band of what it holds, and the p
   // Ended without a word; the tab opens the game again.
   wall+=3000
   const second=open()
-  assert.equal(second.died,'manhattan input 5 h500')
+  assert.equal(second.died,'manhattan input 5 h500 idle')
   second.holds(()=>250*MB)
   second.stage('page')
   wall+=700
@@ -853,9 +853,9 @@ test('the note that a page is alive carries the band of what it holds, and the p
   store.setItem(room,'in')
   third.holds(()=>610*MB)
   third.stage('frame')
-  assert.deepEqual(JSON.parse(store.getItem(key)),{city:'manhattan',stage:'frame',at:wall,t:wall,n:1,h:'600',c:1})
+  assert.deepEqual(JSON.parse(store.getItem(key)),{city:'manhattan',stage:'frame',at:wall,t:wall,n:1,h:'600',c:1,a:'',w:0})
   wall+=100
-  assert.equal(open().died,'manhattan frame 0 h600 crowd again')
+  assert.equal(open().died,'manhattan frame 0 h600 crowd again idle')
   store.removeItem(room)
   // A note without a band, as pages wrote before, counts as it did; one
   // with a band off the list counts without it.
@@ -1095,4 +1095,166 @@ test('an iPhone or iPad counts its screen and its Safari at its first frame, and
 test('the page gives the tally its screen\'s short side and its user agent',()=>{
   const source=readFileSync(new URL('../src/vitals.js',import.meta.url),'utf8')
   assert.match(source,/\n    narrow:Math\.min\(screen\.width,screen\.height\),agent:navigator\.userAgent,\n/)
+})
+
+
+test('a page tells the heavy thing it is about to do before it begins, and the page after it counts it',async()=>{
+  assert.deepEqual(acts,['size','tile','light','others','grow','sound','drop'])
+  assert.equal(near,2000)
+  assert.equal(often,250)
+  const kept=tab(),writes=[]
+  const store={...kept,setItem:(k,v)=>{if(k===key)writes.push(JSON.parse(v));kept.setItem(k,v)}}
+  let wall=1e12
+  const open=()=>life({store,city:'manhattan',cities,wall:()=>wall})
+  const note=()=>JSON.parse(store.getItem(key))
+  const first=open()
+  first.stage('input')
+  assert.deepEqual([note().a,note().w],['',0],'none yet')
+  // Written at once, before the act: with when, and as the page's last word.
+  wall+=1000
+  let n=writes.length
+  first.act('tile')
+  assert.equal(writes.length,n+1)
+  assert.deepEqual(note(),{city:'manhattan',stage:'input',at:1e12,t:1e12+1000,n:0,a:'tile',w:1e12+1000})
+  // The same one again, soon: not written, and the note still tells of it.
+  wall+=100
+  first.act('tile')
+  wall+=often-101
+  first.act('tile')
+  assert.equal(writes.length,n+1)
+  assert.equal(note().w,1e12+1000)
+  // Once the last writing is `often` old, written again.
+  wall+=1
+  first.act('tile')
+  assert.equal(writes.length,n+2)
+  assert.deepEqual([note().a,note().w,note().t],['tile',1e12+1000+often,1e12+1000+often])
+  // Another is written at once, however soon, and so is the first after it.
+  wall+=1
+  first.act('light')
+  assert.deepEqual([writes.length,note().a,note().w],[n+3,'light',wall])
+  first.act('tile')
+  assert.deepEqual([writes.length,note().a,note().w],[n+4,'tile',wall])
+  // A beat writes the note too: the same act within `often` of it waits.
+  wall+=1000
+  first.beat()
+  wall+=often-1
+  first.act('tile')
+  assert.deepEqual([writes.length,note().w],[n+5,wall-1000-often+1])
+  // What is not an act is not kept.
+  for(const none of ['bake','Tile','idle','crowd','',null,undefined,3,['tile']])first.act(none)
+  assert.deepEqual([writes.length,note().a],[n+5,'tile'])
+  // The page after it counts the act, last of all.
+  assert.equal(open().died,'manhattan input 0 tile')
+
+  // Each act, as the last thing begun before the page ended; after any other.
+  for(const act of acts){
+    const page=open()
+    page.stage('frame')
+    page.act(acts[(acts.indexOf(act)+1)%acts.length])
+    wall+=10
+    page.act(act)
+    assert.equal(open().died,'manhattan frame 0 again '+act,act)
+  }
+  // Begun no more than `near` before the page's last word, it is counted;
+  // older than that, the page was idle.
+  store.removeItem(key)
+  for(const [later,told] of [[0,'grow'],[1,'grow'],[near,'grow'],[near+1,'idle'],[60000,'idle']]){
+    const page=open()
+    page.stage('input')
+    page.act('grow')
+    wall+=later
+    page.beat()
+    assert.equal(open().died,'manhattan input '+lasted.findLast(edge=>later>=Number(edge)*1000)+' '+told,String(later))
+    store.removeItem(key)
+  }
+  // Only a page that had drawn tells of one: the load does these too.
+  for(const stage of reaches){
+    const page=open()
+    page.stage(stage)
+    page.act('tile')
+    assert.equal(open().died,'manhattan '+stage+' 0'+(['frame','input'].includes(stage)?' tile':''),stage)
+    store.removeItem(key)
+  }
+  // Hidden, a page writes nothing; seen again, its note has its last act.
+  const hidden=open()
+  hidden.stage('input')
+  hidden.hid()
+  n=writes.length
+  hidden.act('size')
+  assert.equal(writes.length,n)
+  assert.equal(store.getItem(key),null)
+  hidden.seen()
+  assert.deepEqual([note().a,note().w,note().t],['size',wall,wall])
+  hidden.end()
+  hidden.act('tile')
+  assert.equal(store.getItem(key),null,'nor one that failed')
+
+  // After every other word of the note, in this order.
+  const full={city:'manhattan',stage:'input',at:wall-6000,t:wall,n:1,h:'500',b:2,c:1,a:'others',w:wall-500}
+  store.setItem(key,JSON.stringify(full))
+  assert.equal(open().died,'manhattan input 5 h500 b2 crowd again others')
+  // A note as pages wrote before has no word of an act; one whose act is
+  // off the list, or begun at no time the note could have, was idle.
+  const {a,w,...old}=full
+  for(const [more,told] of [[{},''],[{w:wall-500},''],[{a:5,w:wall-500},''],[{a:null,w:wall-500},''],[{a:'',w:0},' idle'],[{a:'tile'},' idle'],
+    [{a:'tile',w:'soon'},' idle'],[{a:'tile',w:wall+1},' idle'],[{a:'tile',w:wall-near-1},' idle'],[{a:'walk',w:wall},' idle'],[{a:'idle',w:wall},' idle'],
+    [{a:'tile',w:wall},' tile'],[{a:'tile',w:wall-near},' tile']]){
+    store.setItem(key,JSON.stringify({...old,...more}))
+    assert.equal(open().died,'manhattan input 5 h500 b2 crowd again'+told,JSON.stringify(more))
+  }
+
+  // The tally hands an act to the note, and does without a note or with
+  // one that keeps none.
+  const heard=[]
+  tally({send(){},city:'manhattan',life:{died:null,stage(){},end(){},act:name=>heard.push(name)}}).act('light')
+  assert.deepEqual(heard,['light'])
+  tally({send(){},city:'manhattan',life:{died:null,stage(){},end(){}}}).act('light')
+  tally({send(){},city:'manhattan'}).act('light')
+  // And it sends what the note before told as it is.
+  const sent=[]
+  tally({send:d=>sent.push(d),device:'phone',city:'manhattan',life:{died:'manhattan input 5 h500 b2 crowd again others',stage(){},end(){}}}).gpu(null)
+  assert.deepEqual(sent,[{version:1,device:'phone',gpu:'none',events:[['died','manhattan input 5 h500 b2 crowd again others']]}])
+
+  // The Worker takes every label with an act or idle after it, and each as
+  // it was without; and refuses an act that is off the list or out of place.
+  const {db,rows}=memory()
+  for(const packet of sent)assert.equal((await vitals(post(packet),db,now,1)).status,204)
+  assert.deepEqual(rows().map(r=>[r.device,r.gpu,r.kind,r.detail,r.n]),[['phone','none','died','manhattan input 5 h500 b2 crowd again others',1]])
+  const labels=new Set()
+  for(const city of cities)for(const stage of reaches)for(const band of lasted)for(const held of ['',' h0',' h1500'])for(const step of ['',' b0',' b4'])
+    for(const more of ['',' again',' crowd',' crowd again'])for(const last of ['',...acts.map(act=>' '+act),' idle'])labels.add(city+' '+stage+' '+band+held+step+more+last)
+  assert.equal(labels.size,2*6*10*3*3*4*9)
+  for(const label of labels)assert.equal((await vitals(post(page([['died',label]])),db,now,1)).status,204,label)
+  assert.equal(rows().filter(r=>r.kind==='died').length,labels.size+1)
+  for(const bad of ['manhattan input 5 walk','manhattan input 5 bake','manhattan input 5 Tile','manhattan input 5 tile idle','manhattan input 5 tile tile',
+    'manhattan input 5 tile again','manhattan input 5 tile crowd','manhattan input 5 idle b1','manhattan input 5 tile h500','manhattan input tile',
+    'manhattan tile input 5','manhattan input 5  tile','manhattan input 5 tile ','manhattan input 5tile','manhattan input 5 crowd crowd'])
+    assert.equal((await vitals(post(page([['died',bad]])),db,now,1)).status,400,bad)
+})
+
+test('each heavy act is told where it begins',()=>{
+  const read=path=>readFileSync(new URL('../src/'+path,import.meta.url),'utf8')
+  const main=read('main.js'),stage=read('render/index.js'),crowd=read('crowd/index.js'),figures=read('crowd/actors.js'),
+    city=read('island/index.js'),sound=read('sound.js')
+  // The level of detail, ahead of whoever makes anything again for it.
+  assert.match(main,/\nconst report=proof\?null:vitals\(\)\n(?:\/\/.*\n)*quality\.on\(\(\)=>report\?\.act\('size'\)\)\n/)
+  assert.ok(main.indexOf("quality.on(()=>report?.act('size'))")<main.indexOf('makeStage(opened.renderer'))
+  // The picture's size, first in what makes it again.
+  assert.match(stage,/\n  ctx\.resize=\(w,h\)=>\{\n    ctx\.act\?\.\('size'\)\n/)
+  // A tile on its way to the card, and the light baked again: before each.
+  assert.match(main,/\n    ctx\.act=report\.act\n/)
+  assert.match(main,/report\.act\('tile'\)\n      try\{send\(meshes\)\}/)
+  assert.match(main,/report\.act\('light'\)\n      rebake\(part\)/)
+  // The others: before their lines and names are compiled, before they are
+  // made, and before each lot of them is compiled.
+  assert.equal(crowd.match(/\n\s+ctx\.act\?\.\('others'\)\n/g)?.length,2)
+  assert.match(crowd,/ctx\.act\?\.\('others'\)\n  try\{\n    renderer\.setRenderTarget\(target\)\n    compiled=renderer\.compileAsync\(/)
+  assert.match(crowd,/ctx\.act\?\.\('others'\)\n    characters=actors\(/)
+  assert.match(figures,/light\.ctx\?\.act\?\.\('others'\)\n    try\{\n      renderer\.setRenderTarget\(target\)\n      compiled=renderer\.compileAsync\(/)
+  // A builder started or let go in play, and parts of the city let go.
+  assert.match(city,/\n    if \(regrow\?\.\(performance\.now\(\),ctx\.act\)\) regrow = null\n/)
+  assert.match(city,/surplus\(spares,held-room\)\) \{\n      ctx\.act\?\.\('drop'\)\n/)
+  // The audio clock, before it is made or started.
+  assert.match(sound,/\n    act\?\.\('sound'\)\n    ctx \?\?= new AudioContext\(/)
+  assert.match(main,/\nconst sound=createSound\(\{act:name=>report\?\.act\(name\)\}\)\n/)
 })

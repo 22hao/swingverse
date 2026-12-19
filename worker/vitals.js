@@ -59,8 +59,10 @@ const details={
   // seconds since, the band of what it held at its last word where it had
   // told (h and the megabytes), whether it was with the crowd, and whether
   // the page before it was ended too. b0 to b4: its arm of the comparison
-  // of budgets on iPhones and iPads (src/budget.js, ARMS).
-  died:/^(?:manhattan|sunset) (?:start|page|scene|world|frame|input) (?:0|5|10|15|20|30|60|120|300|600)(?: h(?:0|200|300|400|500|600|700|800|1000|1500))?(?: b[0-4])?(?: crowd)?(?: again)?$/,
+  // of budgets on iPhones and iPads (src/budget.js, ARMS). Last, from a
+  // page that had drawn: the heavy thing it was about to do within two
+  // seconds of its last word (src/alive.js, acts), or idle.
+  died:/^(?:manhattan|sunset) (?:start|page|scene|world|frame|input) (?:0|5|10|15|20|30|60|120|300|600)(?: h(?:0|200|300|400|500|600|700|800|1000|1500))?(?: b[0-4])?(?: crowd)?(?: again)?(?: (?:size|tile|light|others|grow|sound|drop|idle))?$/,
   // The budget a page's device gave it, at its first frame, by city: the
   // device's class, or only that the budget was asked for by hand. A class
   // with -0 to -4 is a page in that arm of the comparison.
