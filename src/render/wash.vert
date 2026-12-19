@@ -5,6 +5,8 @@ uniform highp usampler2D pigmentTable;
 uniform highp int pigmentOffset;
 attribute float pigmentKey;
 #else
+// With a colour of four numbers (render/pad.js, folded): glow, shade and the
+// far tier's cell, the kind being the colour's fourth byte.
 attribute vec3 surface;
 #endif
 varying vec3 vPoint, vForm, vTint, vSurface, vBoard;
@@ -20,7 +22,7 @@ void main(){
   vec3 surface=vec3(unpackHalf2x16(row.y).y,unpackHalf2x16(row.z));
 #else
   vec3 form=normal;
-  vec3 pigment=color;
+  vec3 pigment=color.rgb;
 #endif
 #ifdef USE_INSTANCING
   m *= instanceMatrix;
@@ -43,6 +45,10 @@ void main(){
   vCard=vUv;
   vForm=norm;
   vTint=pigment;
+#if defined(USE_COLOR_ALPHA) && !defined(PIGMENT_TABLE)
+  vSurface=vec3(floor(color.a*255.+.5),surface.xy);
+#else
   vSurface=surface;
+#endif
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
 }

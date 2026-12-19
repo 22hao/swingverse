@@ -12,7 +12,7 @@ import {buildTile,buildBase} from './build.js'
 import {wallFeet} from './far.js'
 import {buildFarCity} from './farCity.js'
 import {farSolids} from './perf/solid.js'
-import {cells,FAR} from './perf/chunks.js'
+import {cells,pieces,FAR} from './perf/chunks.js'
 import {heightAt} from './scale.js'
 import {dressers} from './dress/index.js'
 import {landmarks} from './landmarks/index.js'
@@ -104,6 +104,14 @@ self.onmessage = async ({data}) => {
       // The walls, roofs and roadway join one buffer for all tiles on the
       // page (perf/merged.js), which is written as they come: left as they are.
       if (data.pads) {
+        // On an Apple card, each layer with an index of 16 bits, in pieces
+        // where it must be (perf/chunks.js): the card holds what it is given.
+        if (result.layers) result.layers = result.layers.flatMap(l => {
+          const out = pieces(l)
+          // Copied from, not sent: its arrays go back now.
+          if (out.length > 1) for (const a of [l.geometry.index,...Object.values(l.geometry.attributes)]) free(a.array)
+          return out
+        })
         const done = new Map()
         for (const g of [result.solid,result.shade,...(result.layers ?? []).map(l => l.geometry)]) pad(g,done,null,free)
       }
