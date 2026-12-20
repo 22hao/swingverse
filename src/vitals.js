@@ -49,9 +49,6 @@ const apples=['iphone','ipad']
 // Where Auto chose its own start (graphics.js): from the step kept in this
 // browser, from a measure that started lower, or one that left the top.
 export const starts=['kept','lower','top']
-// How Manhattan drew its squares (island/perf/runs.js), where chosen at
-// random.
-export const splits=['view','reach']
 // Whether Manhattan started its workers with the page (island/perf/early.js),
 // where chosen at random: counted as drawn the moment it is chosen, before
 // any module or graphics context (its GPU family 'none'), so that a page
@@ -192,7 +189,7 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   const urgent=new Set(['frame','input','failed'])
   let gpu='none',queue=[],pending=false
   // Drawn frames of play and the seconds they took, until the rate is sent.
-  let frames=0,seconds=0,busy=0,rate=cities.includes(city),start=null,split=null,view=null,viewKind='view'
+  let frames=0,seconds=0,busy=0,rate=cities.includes(city),start=null,view=null,viewKind='view'
   // What to ask for the bytes the page holds on the graphics card, once
   // there is a renderer.
   let held=null
@@ -399,9 +396,6 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
     // How Auto started, if it chose: sent with the rate, in a request of
     // its own after it, as the rate and that start together.
     started(how){if(starts.includes(how))start=how},
-    // How Manhattan drew its squares, if chosen at random: sent with the
-    // rate the same way.
-    split(how){if(splits.includes(how)&&city==='manhattan')split=how},
     // Which early arm this page drew (on or off), in Manhattan: counted as
     // drawn at once, with no GPU family, and as chosen once the family is
     // known, each count in a request of its own for the same reason.
@@ -438,7 +432,6 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       if(!allowed())return
       send({version:1,device,gpu,events:[['rate',city+' '+band]]})
       if(start)send({version:1,device,gpu,events:[['start',city+' '+start+' '+band]]})
-      if(split)send({version:1,device,gpu,events:[['split',split+' '+band]]})
       if(view)send({version:1,device,gpu,events:[[viewKind,view+' '+band]]})
       // With the rate again, the main thread's average time per frame.
       const own=busies.findLast(edge=>busy/frames>=Number(edge))

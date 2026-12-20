@@ -916,11 +916,9 @@ async function start(){
     ctx.step=look
     report.begin('made')
   }
-  // How the island draws its squares; half of pages each way, counted.
-  const split=splitMode(params.get('split'),!!opened.renderer.getContext().getExtension('WEBGL_multi_draw'),proof?0:Math.random(),
+  // How the island draws its squares (island/perf/runs.js).
+  ctx.split=splitMode(params.get('split'),!!opened.renderer.getContext().getExtension('WEBGL_multi_draw'),apple,
     matchMedia('(pointer:coarse)').matches)
-  ctx.split=split.mode
-  if(split.drawn)report?.split(split.mode)
   // And its wide scenery and the far blocks round the player: on a computer
   // with Apple graphics as they were drawn before (island/perf/runs.js).
   ctx.wide=wideMode(params.get('wide'),apple,matchMedia('(pointer:coarse)').matches)
