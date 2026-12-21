@@ -130,7 +130,7 @@ test('the records are the texture the far walls\' material reads, made once and 
   assert.match(vert,/ivec2 told=ivec2\(6\*\(face&127\),face>>7\);/)
   assert.deepEqual([TEXELS,ROW],[6,128])
   const worker = read('../src/island/worker.js'), page = read('../src/island/index.js')
-  assert.match(worker,/told\(r\.walls\)\n\s*if \(data\.pads\) pad\(r\.decks,undefined,null,free\)/)
+  assert.match(worker,/told\(r\.walls\)\n\s*pad\(r\.decks,undefined,null,free\)/)
   assert.match(worker,/if \(!data\.plain\) Object\.assign\(r,squared\(r\)\)\n\s*told\(r\.walls\)/)
   assert.match(worker,/if \(walls && !recorded\(walls,\['bay','house'\]\)\) throw new Error/)
   assert.match(page,/m\.defines\.RECORDS = 1/)

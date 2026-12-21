@@ -19,12 +19,16 @@
 // the builders' answers wait on the page, and what can wait for the first
 // touch does (the sounds).
 //
+// What a device is counted as is said here and nowhere else, in two steps,
+// as the page learns of it: its tier as the page starts (lightTier), which the
+// builders and the scene are made for before there is a graphics card; and
+// its memory once the card has said whose it is (memoryOf).
+//
 // The budget is 230 MB for each GB of memory the page can count on:
-//   8 GB on the full tier and 4 on the light one (graphics.js), which a
-//   device is on if it is held in the hand, tells 4 GB or less, or was set
-//   to Low. One that tells less than 4 is counted at 4 all the same: the
-//   browser ends fewer than three in a hundred of an Android phone's
-//   pages, and nothing shows that those with less hold less;
+//   8 GB on the full tier and 4 on the light one. A device that tells
+//   less than 4 is counted at 4 all the same: the browser ends fewer than
+//   three in a hundred of an Android phone's pages, and nothing shows
+//   that those with less hold less;
 //   2.2 GB on an iPhone or iPad. Their browser tells no memory, and gives
 //   a page the same room whatever the device has. It ended four in ten of
 //   their pages in the streamed city while they held far more than this,
@@ -45,6 +49,10 @@ export const EACH = 230*MB
 // A device with less than this is short: its sheets go to the card at half
 // their size, and half again for each halving below it.
 export const SHORT = 512*MB
+
+// Whether a device is on the light tier: one held in the hand (coarse),
+// one that tells 4 GB of memory or less, or one whose player chose Low.
+export const lightTier = ({coarse = false,memory,mode} = {}) => coarse || memory <= 4 || mode === 'low'
 
 // The GB of memory a page can count on. gpu: the card's family (vitals.js).
 export const memoryOf = ({low = false,coarse = false,gpu} = {}) => gpu === 'apple' && coarse ? 2.2 : low ? 4 : 8

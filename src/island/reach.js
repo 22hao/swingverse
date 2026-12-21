@@ -39,15 +39,15 @@ export const BAND = .1
 // What a part will hold on the card, before it has been built: its tile's
 // packed bytes (the index tells them) times what parts of its kind have
 // come to for each of theirs on this device. PRIOR is that figure before
-// any have come, by tier: bytes on the card for a packed byte, and how much
-// more an Apple card's padded attributes make it (render/pad.js). It counts
-// for as much as two tiles of the usual size (weight, in packed bytes). A
-// part built once is remembered at its true size, so one let go and asked
-// for again is not judged by a guess that could differ.
-export const PRIOR = {low:{base:400,mid:1050,fine:5300},high:{base:400,mid:1050,fine:7400},padded:1.11}
-export function sizes({low = false,pads = false} = {},weight = 4000) {
-  const seen = new Map(), sums = {}, prior = low ? PRIOR.low : PRIOR.high, more = pads ? PRIOR.padded : 1
-  const sum = kind => sums[kind] ??= {packed:weight,bytes:weight*(prior[kind] ?? 0)*more}
+// any have come, by tier: bytes on the card for a packed byte, as measured
+// with every part of the start in reach. It counts for as much as two tiles
+// of the usual size (weight, in packed bytes). A part built once is
+// remembered at its true size, so one let go and asked for again is not
+// judged by a guess that could differ.
+export const PRIOR = {low:{base:640,mid:1350,fine:4100},high:{base:590,mid:1350,fine:4800}}
+export function sizes({low = false} = {},weight = 4000) {
+  const seen = new Map(), sums = {}, prior = low ? PRIOR.low : PRIOR.high
+  const sum = kind => sums[kind] ??= {packed:weight,bytes:weight*(prior[kind] ?? 0)}
   return {
     learn(kind,key,packed,bytes) {
       const id = kind+' '+key, was = seen.get(id), s = sum(kind)

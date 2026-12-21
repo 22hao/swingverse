@@ -127,14 +127,13 @@ test('a part is thought to come to what its kind has come to so far, and is reme
   assert.equal(known.of('mid','0,0',2000),2000*PRIOR.low.mid)
   assert.equal(known.of('base','0,0',2000),2000*PRIOR.low.base)
   assert.equal(sizes().of('fine','0,0',1000),1000*PRIOR.high.fine)
-  assert.equal(sizes({low:true,pads:true}).of('fine','0,0',1000),Math.round(1000*PRIOR.low.fine*PRIOR.padded))
   // Tiles that come out heavier than thought raise what the others are thought to be.
   known.learn('fine','0,0',2000,2000*8000)
   assert.equal(known.of('fine','0,0',2000),2000*8000)
   const after = known.of('fine','1,0',1000)
   assert(after > 1000*PRIOR.low.fine && after < 1000*8000)
   for (let k = 2; k < 40; k++) known.learn('fine',k+',0',2000,2000*8000)
-  assert(Math.abs(known.ratio('fine')-8000) < 150)
+  assert(Math.abs(known.ratio('fine')-8000) < 200)
   assert.equal(known.ratio('mid'),PRIOR.low.mid,'each kind its own')
   // Told twice, counted once; grown since, counted at what it is now.
   const once = known.ratio('fine')

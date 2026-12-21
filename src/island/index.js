@@ -315,7 +315,7 @@ export async function island(ctx,progress) {
   for (let i = grid.i0; i < grid.i0+grid.cols; i += 8) for (let j = grid.j0; j < grid.j0+grid.rows; j += 8)
     regions.push({cells:[i,i+8,j,j+8],box:[i*TILE,j*TILE,(i+8)*TILE,(j+8)*TILE],simple:null,full:null,state:null,back:null})
   // The messages to the workers, the same ahead and when needed.
-  const ask = asks({index,path,low,pads:!!ctx.pads,paced:low ? FAR_WAY : 0})
+  const ask = asks({index,path,low,paced:low ? FAR_WAY : 0})
   const span = (r,p) => Math.hypot(Math.max(r.box[0]-p.x,0,p.x-r.box[2]),Math.max(r.box[1]-p.z,0,p.z-r.box[3]))
   // How far a tile is from p, across the ground.
   const distance = (i,j,p) => {
@@ -456,7 +456,7 @@ export async function island(ctx,progress) {
   const held = []
   let collide = shapes => held.push(shapes)
   // How the scenery drawn from everywhere is cut (perf/chunks.js), below.
-  const cutting = {margin:60,free:true,pads:ctx.pads,each:low ? 0 : CHUNK.each,runs:broad,only:o => !/^Island (far|near|props|-?\d)/.test(o.name)}
+  const cutting = {margin:60,free:true,each:low ? 0 : CHUNK.each,runs:broad,only:o => !/^Island (far|near|props|-?\d)/.test(o.name)}
   const api = {T,ctx,STREET,WATER,heightAt,materials:shared,paint,
     far:{walls:material.farWalls,decks:material.farDecks,cell:spare,
       // Scenery that arrives from a worker is cut as it arrives, as the
@@ -915,7 +915,7 @@ export async function island(ctx,progress) {
     // start (render/pack.js, render/trickle.js).
     if (low) {
       pack(ctx,{loose:true,meshes:l.near})
-      for (const o of l.near) shed(o,{pads:ctx.pads})
+      for (const o of l.near) shed(o)
     }
     // Its place in the drawing order, worked out with its vertices at hand.
     l.first = foremost([l.near])
@@ -1444,7 +1444,7 @@ export async function island(ctx,progress) {
   // come to. A part that stands is weighed a little past its ring as well
   // (KEEP), where no room is made by letting spare parts go (trimTo). The
   // far tier is held whatever is decided here.
-  const known = sizes({low,pads:!!ctx.pads})
+  const known = sizes({low})
   const rings = {near:NEAR_RING,reach,sight:{mid:tier.mid+FADE+RESHOW,fine:tier.near+FADE+RESHOW}}
   function afford(p) {
     const parts = [], met = new Set()
@@ -1800,7 +1800,7 @@ export async function island(ctx,progress) {
   trim(ctx,scene)
   if (low) letGo(ctx,scene,{meshes:false})
   // And the vertex arrays of what is only drawn (render/trickle.js).
-  if (low) shed(scene,{pads:ctx.pads})
+  if (low) shed(scene)
   if (low) {
     await ctx.step('sent 25')
     const was = ctx.phase?.('uploads')

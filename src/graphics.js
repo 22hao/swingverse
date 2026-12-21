@@ -1,6 +1,7 @@
 import {createQuality,createGovernor,resolution,modes,levels} from './quality.js'
 import {keep,kept,store,startFrom} from './start.js'
 import {createHud} from './hud.js'
+import {lightTier} from './budget.js'
 
 // The page's side of live quality: the saved Graphics choice, the reload
 // after a lost context, and the governor and HUD for the frame loop.
@@ -45,9 +46,11 @@ function stored(store,key,value){
 }
 const local=()=>localStorage,session=()=>sessionStorage
 
-// capPhoneHigh: on a touch device, High draws no more pixels and no more
-// samples than the light tier. Off by default.
-export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
+// On a touch device High draws no more pixels and no more samples than the
+// light tier, in every city: at a phone's own pixels with four samples the
+// frame alone is some 200 MB of the card. A capture build draws what it is
+// asked to.
+export function graphics(params,proof,{city=''}={}){
   const now=Date.now()
   const coarse=matchMedia('(pointer:coarse)').matches
   // ?quality=auto|high|low overrides the saved pause-menu choice for one visit.
@@ -56,14 +59,13 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
   // nothing this page draws.
   const noted=proof?null:stored(session,lostKey),before=losses(noted,now)
   if(before.ended)stored(session,lostKey,JSON.stringify({at:before.at,own:before.own}))
-  const low=proof?params.has('low'):
-    coarse||navigator.deviceMemory<=4||mode==='low'
+  const low=proof?params.has('low'):lightTier({coarse,memory:navigator.deviceMemory,mode})
   // In the capture build ?level=0..3 pins one quality level and ?effort=0..2
   // one main-thread effort, for measurements.
   const pin=proof&&params.has('level')?Number(params.get('level')):undefined
   const hold=proof&&params.has('effort')?Number(params.get('effort')):undefined
   const light=createQuality({tier:'low'})
-  const limit=!proof&&capPhoneHigh&&coarse?{most:light.budget.most,samples:light.samples}:undefined
+  const limit=!proof&&coarse?{most:light.budget.most,samples:light.samples}:undefined
   const quality=createQuality({tier:low?'low':'high',mode,pin,hold,limit})
   // Where Auto starts (start.js): on a phone or tablet from the step kept
   // for this city, else from a measure of the first view; on a desktop as
@@ -89,7 +91,7 @@ export function graphics(params,proof,{capPhoneHigh=false,city=''}={}){
   }
 
   return {
-    quality,low,
+    quality,low,coarse,
     // Whether the card gets the city a piece at a time while the page loads
     // (render/portions.js):
     // on the light tier of a phone or tablet, and in the light capture build.

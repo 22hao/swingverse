@@ -23,7 +23,7 @@ export function makeRenderer(canvas,powerPreference='high-performance'){
   return renderer
 }
 // sheets: the painted sheets' shares on this page (render/budget.js).
-export function makeStage(renderer,{sky,art={},low=false,portions=false,pads=false,sheets=null,quality=createQuality({tier:low?'low':'high'})}){
+export function makeStage(renderer,{sky,art={},low=false,portions=false,sheets=null,quality=createQuality({tier:low?'low':'high'})}){
   const canvas=renderer.domElement
   renderer.info.autoReset=false
   const camera=new T.PerspectiveCamera(44,1,.097,7800)
@@ -43,7 +43,7 @@ export function makeStage(renderer,{sky,art={},low=false,portions=false,pads=fal
   const u={time:prop(0),night:prop(0),sun:prop(new T.Vector3(.26,.225,-.94).normalize()),
     focus:prop(4.65),wind:prop(.55),lit:prop(1),paint:prop(1),sunRay:prop(new T.Vector3()),
     dusk:prop(0),vision:prop(0),weave:prop(swatches(sheets?.shares.weave))}
-  const ctx={canvas,renderer,scene,camera,low,portions,pads,sheets,u,art,quality,shapes,ticks,
+  const ctx={canvas,renderer,scene,camera,low,portions,sheets,u,art,quality,shapes,ticks,
     tick(fn){ticks.push(fn)},
     // Taken out once this frame's have run: a tick may take itself out.
     untick(fn){const i=ticks.indexOf(fn);if(i>=0)ticks[i]=null},

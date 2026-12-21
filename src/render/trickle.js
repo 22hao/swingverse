@@ -61,8 +61,8 @@ function discard() {
   else this.array = null
 }
 const buffers = g => [...Object.values(g.attributes),...g.index ? [g.index] : []]
-// pads: their fields are padded first (render/pad.js).
-export function shed(scene,{keep = () => false,pads = false} = {}) {
+// Their fields are padded first (render/pad.js).
+export function shed(scene,{keep = () => false} = {}) {
   const meshes = []
   scene.traverse(o => { if (drawable(o)) meshes.push(o) })
   const free = o => {
@@ -85,7 +85,7 @@ export function shed(scene,{keep = () => false,pads = false} = {}) {
     if (!list.every(a => ok.get(a))) continue
     if (!g.boundingSphere) g.computeBoundingSphere()
     if (!g.boundingBox) g.computeBoundingBox()
-    if (pads) pad(g,steps)
+    pad(g,steps)
     for (const a of buffers(g).map(bufferOf)) if (!done.has(a) && !isKept(a)) { done.add(a); bytes += a.array.byteLength; a.onUpload(discard) }
   }
   return bytes

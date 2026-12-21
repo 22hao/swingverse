@@ -104,23 +104,21 @@ self.onmessage = async ({data}) => {
         plan:(await planOf(data.base))?.near(tile.i,tile.j) ?? null,water:data.detail === 'mid' || data.detail === 'fine' ? null : (await shoreOf(data.base))?.near(tile.i,tile.j) ?? null})
       // The walls, roofs and roadway join one buffer for all tiles on the
       // page (perf/merged.js), which is written as they come: left as they are.
-      if (data.pads) {
-        // On an Apple card, each layer with an index of 16 bits, in pieces
-        // where it must be (perf/chunks.js): the card holds what it is given.
-        if (result.layers) result.layers = result.layers.flatMap(l => {
-          const out = pieces(l)
-          // Copied from, not sent: its arrays go back now.
-          if (out.length > 1) for (const a of [l.geometry.index,...Object.values(l.geometry.attributes)]) free(a.array)
-          return out
-        })
-        const done = new Map()
-        // The trim and the layers are drawn with the page's own surface
-        // materials (the trim's, a detail's or a sheet's), which read
-        // their fields folded too.
-        const drawn = [result.solid,...(result.layers ?? []).map(l => l.geometry)]
-        for (const g of drawn) if (g) folded(g,done,free,true)
-        for (const g of [result.shade,...drawn]) pad(g,done,null,free)
-      }
+      // Each layer with an index of 16 bits, in pieces where it must be
+      // (perf/chunks.js), and its fields padded (render/pad.js).
+      if (result.layers) result.layers = result.layers.flatMap(l => {
+        const out = pieces(l)
+        // Copied from, not sent: its arrays go back now.
+        if (out.length > 1) for (const a of [l.geometry.index,...Object.values(l.geometry.attributes)]) free(a.array)
+        return out
+      })
+      const done = new Map()
+      // The trim and the layers are drawn with the page's own surface
+      // materials (the trim's, a detail's or a sheet's), which read
+      // their fields folded too.
+      const drawn = [result.solid,...(result.layers ?? []).map(l => l.geometry)]
+      for (const g of drawn) if (g) folded(g,done,free,true)
+      for (const g of [result.shade,...drawn]) pad(g,done,null,free)
       send(id,result,{ms:performance.now()-began,fetch:fetched-began})
     } else if (kind === 'far') {
       far ??= decodeFar(await bytes(data.url))
@@ -140,7 +138,7 @@ self.onmessage = async ({data}) => {
         // of an outline, whose indices are, each tile's box (perf/chunks.js).
         Object.assign(r,data.simple ? squared(r) : boxed(r))
         told(r.walls)
-        if (data.pads) pad(r.decks,undefined,null,free)
+        pad(r.decks,undefined,null,free)
         const leaving = send(id,{region,...r},{part:true},way)
         if (leaving) await leaving
       }

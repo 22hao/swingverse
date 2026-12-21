@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import * as made from '../src/budget.js'
-import {MB,BUILDER,EACH,SHORT,memoryOf,crew,budget} from '../src/budget.js'
+import {MB,BUILDER,EACH,SHORT,lightTier,memoryOf,crew,budget} from '../src/budget.js'
 
 const read = f => readFileSync(new URL(f,import.meta.url),'utf8')
 
@@ -16,7 +16,16 @@ test('a device counts on its tier\'s memory, whatever it tells, and an iPhone or
     assert.equal(memoryOf({memory}),8)
     assert.equal(memoryOf({low:true,coarse:true,memory,gpu:'adreno'}),4)
   }
-  assert.match(read('../src/graphics.js'),/const low=proof\?params\.has\('low'\):\n\s*coarse\|\|navigator\.deviceMemory<=4\|\|mode==='low'/)
+  assert.match(read('../src/graphics.js'),/const low=proof\?params\.has\('low'\):lightTier\(\{coarse,memory:navigator\.deviceMemory,mode\}\)/)
+  // The light tier: held in the hand, 4 GB or less told, or Low chosen.
+  assert.equal(lightTier(),false)
+  assert.equal(lightTier({memory:8,mode:'auto'}),false)
+  assert.equal(lightTier({mode:'high'}),false)
+  assert.equal(lightTier({coarse:true,memory:8}),true)
+  assert.equal(lightTier({memory:4}),true)
+  assert.equal(lightTier({memory:.5}),true)
+  assert.equal(lightTier({memory:8,mode:'low'}),true)
+  assert.equal(lightTier({memory:undefined}),false,'a browser that tells nothing')
   // An iPhone or iPad. A Mac is an Apple card too, and no phone.
   assert.equal(memoryOf({low:true,coarse:true,gpu:'apple'}),2.2)
   assert.equal(memoryOf({coarse:true,gpu:'apple'}),2.2)
@@ -97,7 +106,7 @@ test('nothing a page went through makes the pages after it hold less',() => {
   for (const past of [{step:1},{step:2},{died:1},{died:2},{ended:2},{lost:true},{returned:{run:true}},{arm:0},{pick:'0'}])
     assert.deepEqual(budget({...iphone,...past}),budget(iphone),JSON.stringify(past))
   // The budget keeps no note in the browser, reads none and draws no lot.
-  assert.deepEqual(Object.keys(made).sort(),['BUILDER','EACH','MB','SHORT','budget','crew','memoryOf'])
+  assert.deepEqual(Object.keys(made).sort(),['BUILDER','EACH','MB','SHORT','budget','crew','lightTier','memoryOf'])
   const page = ['../src/budget.js','../src/main.js','../src/island/spare.js','../src/island/reach.js'].map(read).join('\n')
   assert.doesNotMatch(page,/swing-budget|history\(\(\)=>localStorage|past\?\.(step|played)/)
   assert.doesNotMatch(read('../src/budget.js'),/localStorage|Math\.random|screen/)
