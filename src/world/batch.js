@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Matrix3, Matrix4, Mesh, Vector3 } from 'three'
-import { free } from '../render/free.js'
+import { alone, free } from '../render/free.js'
 
 const kinds = Object.fromEntries(
   'plain brick stone paint iron zinc wood tar glass cloth leaf paper asphalt sand ceramic light'
@@ -377,7 +377,8 @@ export class Batch {
   // as it is copied (to the kept chunks, or its arrays to the browser:
   // render/free.js), not held, dead, beside the geometry's until the batch
   // itself is collected. The batch is spent: drawing on it or asking for
-  // its geometry again throws.
+  // its geometry again throws. Either way the geometry's arrays are made
+  // for it here, and nothing else holds them (render/free.js, alone).
   geometry(last = false) {
     const geo = new BufferGeometry(), n = this._count
     // WebGL2 reserves the all-ones index for primitive restart.
@@ -402,7 +403,7 @@ export class Batch {
     geo.setAttribute('surface', new BufferAttribute(surface, 3))
     geo.setAttribute('uv', new BufferAttribute(uv, 2))
     geo.setIndex(new BufferAttribute(index, 1))
-    return geo
+    return alone(geo)
   }
 
   // The batch is not drawn on or read again: its chunks are given back, as

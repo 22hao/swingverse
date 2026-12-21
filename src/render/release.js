@@ -2,7 +2,7 @@ import { StaticDrawUsage } from 'three'
 import { ensureBounds } from './bounds.js'
 import { isKept } from './keep.js'
 import { bufferOf, pad } from './pad.js'
-import { sent } from './free.js'
+import { free, isAlone, sent } from './free.js'
 import { trim } from './budget.js'
 
 // These byte fields are painted once. Traffic, skeletons and pedestrians
@@ -20,17 +20,27 @@ function afterUpload(texture) {
     // A decoded picture cannot be emptied in place: leave its size where
     // the element was, so nothing holds the element.
     else if (image.tagName === 'IMG') texture.source.data = {width: image.width, height: image.height}
-    else image.data = null
+    else {
+      // Its bytes go back with it where nothing else holds them (render/free.js).
+      if (isAlone(texture)) free(image.data)
+      image.data = null
+    }
   }
 }
 
 // A padded copy was made here (staticBatch) and nothing else holds it:
-// its bytes go back at once (render/free.js). Any other array may be read
+// its bytes go back at once (render/free.js). So do all the arrays of a
+// geometry that nothing else holds (its builder says it is alone), and
+// those a padded copy replaces as it is made. Any other array may be read
 // by whoever made it, and is the collector's.
+const still = b => b.version === 0 && b.usage === StaticDrawUsage && !isKept(b)
 function discardArray() {
-  if (this.version !== 0 || this.usage !== StaticDrawUsage || isKept(this)) return
+  if (!still(this)) return
   if (this.isInterleavedBuffer) sent.call(this)
   else this.array = null
+}
+function giveArray() {
+  if (still(this)) sent.call(this)
 }
 
 function staticBatch(mesh, shared) {
@@ -55,9 +65,9 @@ function staticBatch(mesh, shared) {
       a.isInstancedBufferAttribute || shared.has(a) || Object.hasOwn(a, 'onUploadCallback') || isKept(a))) return
   // The renderer may request the sort centre after it has uploaded a mesh.
   ensureBounds(g)
-  const done = new Map()
-  pad(g, done, attributes)
-  for (const a of attributes) bufferOf(done.get(a)).onUpload(discardArray)
+  const done = new Map(), own = isAlone(g)
+  pad(g, done, attributes, own ? free : null)
+  for (const a of attributes) bufferOf(done.get(a)).onUpload(own ? giveArray : discardArray)
   return true
 }
 

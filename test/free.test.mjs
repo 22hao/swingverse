@@ -1,14 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {free,resized,sent,alone} from '../src/render/free.js'
+import {free,resized,sent,alone,isAlone} from '../src/render/free.js'
 import {pad,bufferOf} from '../src/render/pad.js'
+import {keep} from '../src/render/keep.js'
 import {packer,unpacker} from '../src/world/parcel.js'
 import {release} from '../src/render/release.js'
 import {shed} from '../src/render/trickle.js'
 import {Layer} from '../src/island/build.js'
 import {Batch} from '../src/world/batch.js'
 import {chunk} from '../src/island/perf/chunks.js'
+import {pack} from '../src/render/pack.js'
+import {swatches} from '../src/render/swatches.js'
+import {cavities} from '../src/player/occlusion.js'
 
 const MB = 1<<20
 const held = () => process.memoryUsage().arrayBuffers
@@ -303,6 +307,15 @@ test('cut scenery sends the same bytes, and gives back the arrays nothing else h
   }
 })
 
+test('cut scenery keeps the index its owner still writes',() => {
+  const {mesh,own,was} = wide(), g = alone(mesh.geometry)
+  keep(g.index)
+  assert.equal(chunk(new T.Group().add(mesh),{size:2500,triangles:8,free:true}),4)
+  assert.deepEqual([...own.index],was.index,'Written again as the game runs: it stays')
+  own.index.set(was.index.slice(0,6),6)
+  if (moves) for (const name of ['position','normal','color','surface','uv']) assert.equal(own[name].length,0,name)
+})
+
 test('scenery that came padded is not cut, and its copies are not given back',() => {
   const {mesh} = wide(), g = mesh.geometry
   pad(g)
@@ -313,4 +326,76 @@ test('scenery that came padded is not cut, and its copies are not given back',()
     assert.equal(Object.hasOwn(b,'onUploadCallback'),false)
     assert.equal(b.array.length,64,'Made elsewhere: whoever made it may read it')
   }
+})
+
+// The world's material, as pack() asks: one vertex shader for all.
+const world = () => new T.ShaderMaterial({vertexColors:true,vertexShader:'void main(){}',fragmentShader:'void main(){}'})
+const arrays = g => Object.fromEntries([['index',g.index],...Object.entries(g.attributes)].map(([k,a]) => [k,bufferOf(a).array]))
+
+test('a batch\'s geometry is alone, and packing it gives back the arrays the packed ones replace',() => {
+  const made = ironwork().geometry(true), copy = ironwork().geometry()
+  assert(isAlone(made) && isAlone(copy),'made for the last time or not')
+  // The same fields in arrays of the test's own, which their maker may read again.
+  const kept = new T.BufferGeometry().setIndex(copy.index)
+  for (const [k,a] of Object.entries(copy.attributes)) kept.setAttribute(k,a)
+  const scene = new T.Scene(), ctx = {scene,material:world}
+  const first = [made,kept].map(arrays)
+  for (const g of [made,kept]) scene.add(new T.Mesh(g,world()))
+  pack(ctx)
+  for (const g of [made,kept]) {
+    assert(g.attributes.color.array instanceof Uint8Array && g.attributes.surface.isFloat16BufferAttribute && !g.attributes.uv)
+    assert.deepEqual(fields(g),fields(made),'Packed to the same')
+  }
+  for (const k of ['color','surface','uv']) {
+    if (moves) assert.equal(first[0][k].length,0,k+' of the batch\'s own goes back at once')
+    assert(first[1][k].length > 0,k+' of another\'s is left as it was')
+  }
+  for (const k of ['position','normal','index']) assert.equal(arrays(made)[k],first[0][k],k+' is kept')
+  assert(Object.values(arrays(made)).every(a => a.length > 0),'What is drawn is whole')
+})
+
+test('a geometry nothing else holds gives every array back as it reaches the card',{skip:!moves},() => {
+  const ways = [scene => release({scene}),scene => shed(scene)]
+  for (const way of ways) {
+    const scene = new T.Scene(), g = ironwork(40).geometry(true), ctx = {scene,material:world}
+    scene.add(new T.Mesh(g,world()))
+    pack(ctx,{loose:true})
+    const before = arrays(g)
+    way(scene)
+    const start = held()
+    // The fields a padded copy took the place of went back as it was made.
+    for (const k of ['normal','color','surface']) assert.equal(before[k].length,0,k)
+    assert(g.attributes.normal.isInterleavedBufferAttribute)
+    // Each buffer that is let go (the index too, where the whole scene is shed).
+    const then = arrays(g), gone = Object.keys(then).filter(k => k !== 'index' || way === ways[1])
+    const bytes = gone.reduce((sum,k) => sum+then[k].byteLength,0)
+    for (const a of [g.index,...Object.values(g.attributes)]) bufferOf(a).onUploadCallback?.()
+    for (const k of gone) {
+      assert.equal(then[k].length,0,k+' is given back')
+      assert.equal(arrays(g)[k],null)
+    }
+    assert.equal(gone.length,way === ways[1] ? 6 : 5)
+    assert(start-held() >= bytes,`${start-held()} bytes back of ${bytes} sent`)
+  }
+})
+
+test('the weave gives back its full size when cut, and what it keeps as it reaches the card',{skip:!moves},() => {
+  for (const share of [1,.5]) {
+    const start = held(), map = swatches(share), data = map.image.data, full = 512*512*4*map.image.depth
+    if (share < 1) assert(held()-start < full,`${held()-start} bytes held for ${data.byteLength} kept: the full size is ${full}`)
+    const mesh = new T.Mesh(new T.BufferGeometry(),Object.assign(new T.ShaderMaterial(),{uniforms:{weave:{value:map}}}))
+    release({},mesh,{meshes:false})
+    map.source.dataReady = true
+    map.onUpdate()
+    assert.equal(map.image.data,null)
+    assert.equal(data.length,0,'Its bytes went with it')
+  }
+})
+
+test('the costume\'s shade is worked out and its volume given back',{skip:!moves},() => {
+  const g = new T.BoxGeometry(.4,1.2,.3,8,24,6), start = held()
+  cavities(g)
+  assert.equal(g.attributes.occlusion.count,g.attributes.position.count)
+  assert(new Set(g.attributes.occlusion.array).size > 1,'Some of it is in shade')
+  assert(held()-start < MB,`${held()-start} bytes are still held`)
 })

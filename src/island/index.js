@@ -27,7 +27,7 @@ import {pools} from './perf/pool.js'
 import {BATCH,shed,trickle} from '../render/trickle.js'
 import {bufferOf} from '../render/pad.js'
 import {records,weight} from '../render/record.js'
-import {free,sent as discard} from '../render/free.js'
+import {free,isAlone,sent as discard} from '../render/free.js'
 import {gate} from '../gate.js'
 import {byQuarter} from '../render/fault.js'
 import {release as letGo} from '../render/release.js'
@@ -231,8 +231,8 @@ function release(geometry) {
   for (const a of Object.values(geometry.attributes)) bufferOf(a).onUpload(discard)
   geometry.index?.onUpload(discard)
 }
-// The arrays of a worker's geometry that has been copied from and is not
-// drawn itself.
+// The arrays of a geometry nothing else holds that has been copied from, or
+// is built again when wanted, and is not drawn itself.
 const emptied = geometry => { for (const a of [geometry.index,...Object.values(geometry.attributes)]) if (a) free(bufferOf(a).array) }
 
 export async function island(ctx,progress) {
@@ -613,6 +613,8 @@ export async function island(ctx,progress) {
     for (const rings of r.land ?? []) beyond.push(rings)
     for (const c of r.live ?? []) still.push(c)
     const wait = late(l.id,r.near ?? [],CHUNK.triangles)
+    // A late one's first near model is not drawn: its bytes go back now.
+    if (wait) for (const {geometry} of r.near) if (isAlone(geometry)) emptied(geometry)
     const entry = {id:l.id,near:wait ? [] : (r.near ?? []).map(i => place(i,'Island landmark · '+l.id)),
       far:(r.far ?? []).map(i => place(i,'Island landmark far · '+l.id)),colliders:r.colliders ?? []}
     if (wait) Object.assign(entry,{late:l,up:false,bytes:0,parts:[],first:null})

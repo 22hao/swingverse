@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {isKept} from './keep.js'
 import {bufferOf,pad} from './pad.js'
-import {sent} from './free.js'
+import {free as spent,isAlone,sent} from './free.js'
 import {records,weight as told} from './record.js'
 
 // Everything the scene holds reaches the card a batch a frame, before the
@@ -54,7 +54,9 @@ function weight(o,seen,read) {
 // bridge's, by what is in view): it stays, and the vertices it draws from,
 // which nothing writes or reads again, go like any others.
 // A padded copy was made here and nothing else holds it (a mesh that came
-// with one is left alone): its bytes go back at once (render/free.js). Any
+// with one is left alone): its bytes go back at once (render/free.js). So
+// do all the arrays of a geometry that nothing else holds (its builder
+// says it is alone), and those a padded copy replaces as it is made. Any
 // other array may be read by whoever made it, and is the collector's.
 function discard() {
   if (this.isInterleavedBuffer) sent.call(this)
@@ -85,8 +87,9 @@ export function shed(scene,{keep = () => false} = {}) {
     if (!list.every(a => ok.get(a))) continue
     if (!g.boundingSphere) g.computeBoundingSphere()
     if (!g.boundingBox) g.computeBoundingBox()
-    pad(g,steps)
-    for (const a of buffers(g).map(bufferOf)) if (!done.has(a) && !isKept(a)) { done.add(a); bytes += a.array.byteLength; a.onUpload(discard) }
+    const own = isAlone(g)
+    pad(g,steps,null,own ? spent : null)
+    for (const a of buffers(g).map(bufferOf)) if (!done.has(a) && !isKept(a)) { done.add(a); bytes += a.array.byteLength; a.onUpload(own ? sent : discard) }
   }
   return bytes
 }

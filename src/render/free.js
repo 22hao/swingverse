@@ -40,9 +40,11 @@ export function sent() {
 }
 
 // A geometry every array of which is the whole of a store nothing else
-// holds, as one a worker sent is: whoever builds it says so here, and
-// whoever lets its arrays go later (perf/chunks.js) gives them back then.
-// Said of nothing whose arrays its builder, or another geometry, reads.
+// holds, as one a worker sent or a batch made is (or a picture whose bytes
+// are): whoever builds it says so here, and whoever replaces its arrays or
+// lets them go later (render/pack.js, render/trickle.js, render/release.js,
+// perf/chunks.js) gives them back then. Said of nothing whose arrays its
+// builder, or another geometry, reads.
 const lone = new WeakSet()
 export const alone = geometry => { if (geometry) lone.add(geometry); return geometry }
 export const isAlone = geometry => lone.has(geometry)

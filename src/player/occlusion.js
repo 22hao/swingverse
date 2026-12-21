@@ -1,4 +1,5 @@
 import { BufferAttribute } from 'three'
+import { free } from '../render/free.js'
 
 // Approximate ambient visibility once, on the assembled costume. The table
 // stores a thin shell in bind space, including layers hidden from the camera.
@@ -77,4 +78,7 @@ export function cavities(geometry) {
   }
   for(let i=0;i<shade.length;i++)shade[i]=(shade[i]*3+sum[i])/(amount[i]+3)
   geometry.setAttribute('occlusion',new BufferAttribute(shade,1,true))
+  // The volume, fourteen megabytes that only the lines above read, goes
+  // back now, not at the collector's (render/free.js).
+  free(volume)
 }
