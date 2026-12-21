@@ -125,7 +125,7 @@ test('the page reads the device\'s budget once and each thing it sizes reads it 
   assert.match(main,/ctx\.builders=params\.has\('single'\)\?params\.get\('single'\)!=='0'\?1:Infinity:means\.builders/)
   assert.match(city,/let regrow = low \? regrowth\(shop,GROW_AFTER,ctx\.builders \?\? Infinity,stayed\) : null/)
   assert.match(city,/const waits = ctx\.budget\.waiting\n\s*const inbox = gate\(waits\)\n\s*const bases = gate\(waits\/2,inbox\)/)
-  assert.match(main,/if\(island\)sheets\.atMost\(means\.sheets\)\n\s*const ctx=makeStage\(/,'said before the stage paints its own')
+  assert.match(main,/\n  sheets\.atMost\(means\.sheets\)\n\s*const ctx=makeStage\(/,'said in every city, before the stage paints its own')
   assert.match(main,/if\(!proof&&means\.ahead\)sound\.ahead\(\)/)
   assert.equal(main.match(/sound\.ahead\(\)/g).length,1)
   assert.match(city,/const \{most,first\} = crew\(/)
