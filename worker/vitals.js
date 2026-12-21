@@ -53,9 +53,10 @@ const details={
   // told (h and the megabytes), whether it was with the crowd, and whether
   // the page before it was ended too. Last, from a page that had drawn:
   // the heavy thing it was about to do within two seconds of its last word
-  // (src/alive.js, acts), or idle. b0 to b4: from pages of before, which
+  // (src/alive.js, acts), or idle. v and two digits: the release the page
+  // was of (src/alive.js, marked). b0 to b4: from pages of before, which
   // were compared by budget on iPhones and iPads.
-  died:/^(?:manhattan|sunset) (?:start|page|scene|world|frame|input) (?:0|5|10|15|20|30|60|120|300|600)(?: h(?:0|200|300|400|500|600|700|800|1000|1500))?(?: b[0-4])?(?: crowd)?(?: again)?(?: (?:size|tile|light|others|grow|sound|drop|idle))?$/,
+  died:/^(?:manhattan|sunset) (?:start|page|scene|world|frame|input) (?:0|5|10|15|20|30|60|120|300|600)(?: h(?:0|200|300|400|500|600|700|800|1000|1500))?(?: b[0-4]| v[0-9a-f]{2})?(?: crowd)?(?: again)?(?: (?:size|tile|light|others|grow|sound|drop|idle))?$/,
   // The budget a page's device gave it, at its first frame, by city: its
   // megabytes, in bands named by their lower edge, and how far into the
   // streamed city that reached (all of it, or the coarsest kind of part

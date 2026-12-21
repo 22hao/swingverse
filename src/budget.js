@@ -25,10 +25,13 @@
 // its memory once the card has said whose it is (memoryOf).
 //
 // The budget is 230 MB for each GB of memory the page can count on:
-//   8 GB on the full tier and 4 on the light one. A device that tells
-//   less than 4 is counted at 4 all the same: the browser ends fewer than
-//   three in a hundred of an Android phone's pages, and nothing shows
-//   that those with less hold less;
+//   what the device tells, no less than 2 GB and no more than its tier's
+//   figure, 8 on the full tier and 4 on the light one; and its tier's
+//   figure where it tells nothing. A phone that told 2 was counted at 4
+//   for a time, as the browser ends fewer than three in a hundred of an
+//   Android phone's pages. Of the phones with the weakest cards, two in
+//   three of which tell 4 GB or less, it ended one in seven, half of them
+//   while the city was being built and a quarter as it was first drawn;
 //   2.2 GB on an iPhone or iPad. Their browser tells no memory, and gives
 //   a page the same room whatever the device has. It ended four in ten of
 //   their pages in the streamed city while they held far more than this,
@@ -54,8 +57,10 @@ export const SHORT = 512*MB
 // one that tells 4 GB of memory or less, or one whose player chose Low.
 export const lightTier = ({coarse = false,memory,mode} = {}) => coarse || memory <= 4 || mode === 'low'
 
-// The GB of memory a page can count on. gpu: the card's family (vitals.js).
-export const memoryOf = ({low = false,coarse = false,gpu} = {}) => gpu === 'apple' && coarse ? 2.2 : low ? 4 : 8
+// The GB of memory a page can count on. memory: what the browser tells
+// of it, if anything; gpu: the card's family (vitals.js).
+export const memoryOf = ({low = false,coarse = false,memory,gpu} = {}) =>
+  gpu === 'apple' && coarse ? 2.2 : Math.min(low ? 4 : 8,Math.max(2,memory ?? Infinity))
 
 // The builders a tier may start: one fewer than the cores, three at most
 // and two on the light tier, which loads with one. This is known before
@@ -76,9 +81,9 @@ export function crew({low = false,cores} = {}) {
 //   ahead     whether the sounds are decoded while the page loads, and not
 //             at the first touch
 //   asked     whether ?budget chose the bytes
-export function budget({low = false,coarse = false,cores,gpu,ask} = {}) {
+export function budget({low = false,coarse = false,memory,cores,gpu,ask} = {}) {
   const asked = ask != null && ask !== '' && Number(ask) > 0
-  const bytes = Math.round(asked ? Number(ask)*MB : memoryOf({low,coarse,gpu})*EACH)
+  const bytes = Math.round(asked ? Number(ask)*MB : memoryOf({low,coarse,memory,gpu})*EACH)
   const builders = Math.max(1,Math.min(crew({low,cores}).most,Math.floor(bytes/(2*EACH))))
   return Object.freeze({bytes,builders,card:Math.max(0,bytes-builders*BUILDER),waiting:bytes/32,
     sheets:Math.min(1,2**Math.floor(Math.log2(bytes/SHORT))),ahead:bytes >= SHORT,asked})

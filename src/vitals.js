@@ -467,7 +467,7 @@ export function vitals(){
   let shown=-Infinity
   let store=null
   try{store=sessionStorage}catch{/* Storage can be refused. */}
-  const note=store?life({store,city:mapName,cities}):null
+  const note=store?life({store,city:mapName,cities,release:__RELEASE__}):null
   if(note)setInterval(note.beat,beat)
   const report=tally({
     life:note,

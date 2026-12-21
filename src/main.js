@@ -836,7 +836,7 @@ async function start(){
   // is known: the same on every visit, whatever pages before it went
   // through. ?budget=N asks for N MB.
   const touch=gfx.coarse
-  const means=budget({low,coarse:touch,cores:navigator.hardwareConcurrency,gpu:apple?'apple':'',ask:params.get('budget')})
+  const means=budget({low,coarse:touch,memory:navigator.deviceMemory,cores:navigator.hardwareConcurrency,gpu:apple?'apple':'',ask:params.get('budget')})
   // The city's sounds are fetched and decoded from here, behind the scene's
   // own download and waited for by nothing: decoding them takes the most
   // memory the sound ever does, and here the page holds almost none. At the
