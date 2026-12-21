@@ -1,5 +1,4 @@
 import { BufferAttribute, DataUtils, Float16BufferAttribute, StaticDrawUsage } from 'three'
-import { free, isAlone } from './free.js'
 
 // Restrict packing to the unmodified world shader and the original Batch layout.
 // Custom vertex shaders can use UVs even without a map, or encode IDs in surface.
@@ -57,10 +56,6 @@ function packSurface(g, values) {
 // loose: also meshes with a fragment shader of their own; their UVs stay, as
 // their own finish may read them.
 // meshes: only these, which have joined the scene since (default: all of it).
-// The arrays a packed copy takes the place of, and the UVs nothing reads,
-// go back at once where nothing else holds them (render/free.js, alone):
-// they are about as large as all that is kept, and the collector is slow
-// to come while a city loads.
 export function pack(ctx, {loose = false, meshes = null} = {}) {
   const unique = new Map()
   const see = o => {
@@ -71,11 +66,10 @@ export function pack(ctx, {loose = false, meshes = null} = {}) {
   const standard = ctx.material()
   for (const [g, mesh] of unique) {
     if (!mesh || !eligible(mesh, standard, loose)) continue
-    const m = mesh.material, was = {...g.attributes}
+    const m = mesh.material
     if (!loose && !('CARD' in m.defines) && !m.userData.cutoutMap && !m.uniforms.card?.value && !m.map) g.deleteAttribute('uv')
-    packColor(g, was.color.array)
-    packSurface(g, was.surface.array)
-    if (isAlone(g)) for (const name in was) if (g.attributes[name] !== was[name]) free(was[name].array)
+    packColor(g, g.attributes.color.array)
+    packSurface(g, g.attributes.surface.array)
   }
   standard.dispose()
 }

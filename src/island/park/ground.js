@@ -8,7 +8,6 @@
 import {Color,Group,ShapeUtils,Vector2,Mesh,Vector3} from 'three'
 import {Batch} from '../../world/batch.js'
 import {keep} from '../../render/keep.js'
-import {sent} from '../../render/free.js'
 import {TILE} from '../format.js'
 import {parks,contains} from './shapes.js'
 import {plantPark,meadowRings,wallStretches,archBlocks,ARCH,WALL} from './plant.js'
@@ -121,10 +120,9 @@ function canopy(chunks,y,material) {
   const all = geometry.index.array.slice()
   keep(geometry.index)
   geometry.setDrawRange(0,0)
-  // Only the index is written again: the rest is let go once on the card,
-  // its bytes with it, as nothing else holds them (render/free.js).
+  // Only the index is written again: the rest is let go once on the card.
   geometry.computeBoundingSphere()
-  for (const a of Object.values(geometry.attributes)) a.onUpload(sent)
+  for (const a of Object.values(geometry.attributes)) a.onUpload(function () { this.array = null })
   const m = new Mesh(geometry,material)
   m.matrixAutoUpdate = false
   m.castShadow = false

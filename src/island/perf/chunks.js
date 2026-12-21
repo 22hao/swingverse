@@ -354,9 +354,8 @@ export function chunk(root,{size = CHUNK.size,triangles = CHUNK.triangles,each =
     const parts = split(o.geometry,square)
     if (!parts) continue
     // Cut from a geometry that nothing else holds: its arrays are copied
-    // from and not drawn, and go back now. One kept to be written again
-    // (render/keep.js) stays, as its owner still writes it.
-    if (isAlone(o.geometry)) for (const a of [o.geometry.index,...Object.values(o.geometry.attributes)]) if (!isKept(a)) spent(bufferOf(a).array)
+    // from and not drawn, and go back now.
+    if (isAlone(o.geometry)) for (const a of [o.geometry.index,...Object.values(o.geometry.attributes)]) spent(bufferOf(a).array)
     for (const g of parts) {
       g.boundingSphere.radius += margin
       if (free) letGo(g,true)
