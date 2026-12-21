@@ -4,6 +4,7 @@
 // rather than copied.
 import {packer} from '../world/parcel.js'
 import {pad,folded} from '../render/pad.js'
+import {recorded} from '../render/record.js'
 import {free} from '../render/free.js'
 import {keepChunks} from '../world/batch.js'
 import {gate} from '../gate.js'
@@ -12,7 +13,7 @@ import {buildTile,buildBase} from './build.js'
 import {wallFeet} from './far.js'
 import {buildFarCity} from './farCity.js'
 import {farSolids} from './perf/solid.js'
-import {cells,pieces,FAR} from './perf/chunks.js'
+import {cells,pieces,bounds,FAR} from './perf/chunks.js'
 import {heightAt} from './scale.js'
 import {dressers} from './dress/index.js'
 import {landmarks} from './landmarks/index.js'
@@ -135,9 +136,11 @@ self.onmessage = async ({data}) => {
       if (way) ways.set(id,way)
       for (const region of data.regions) {
         const r = buildFarCity(far,data.grid,data.bands,region,feet,!!data.simple)
-        // The boxes' indices, which are never written again, in squares.
-        if (data.simple) Object.assign(r,squared(r))
-        if (data.pads) { pad(r.walls,undefined,null,free); pad(r.decks,undefined,null,free) }
+        // The boxes' indices, which are never written again, in squares;
+        // of an outline, whose indices are, each tile's box (perf/chunks.js).
+        Object.assign(r,data.simple ? squared(r) : boxed(r))
+        told(r.walls)
+        if (data.pads) pad(r.decks,undefined,null,free)
         const leaving = send(id,{region,...r},{part:true},way)
         if (leaving) await leaving
       }
@@ -153,7 +156,9 @@ self.onmessage = async ({data}) => {
       // Sorted by square here, so the page need not (perf/chunks.js, chunk);
       // left as built where the page draws them plain.
       const r = buildFarBlocks(shoreBlocks(),{cell:data.cell,solid:true})
-      send(id,data.plain ? r : {...r,...squared(r)},{ms:performance.now()-began})
+      if (!data.plain) Object.assign(r,squared(r))
+      told(r.walls)
+      send(id,r,{ms:performance.now()-began})
     } else if (kind === 'part') {
       // A part of the scenery that comes as the player nears it (approach.js).
       send(id,{geometry:make(data)},{ms:performance.now()-began})
@@ -178,5 +183,13 @@ function squared({walls,decks}) {
   if (w) out.wallCells = w
   if (d) out.deckCells = d
   return out
+}
+const boxed = ({walls,decks,spans}) => ({
+  wallBoxes:walls && bounds(walls.index.array,walls.attributes.position.array,spans,1),
+  deckBoxes:decks && bounds(decks.index.array,decks.attributes.position.array,spans,3)})
+// The far tier's walls, each told once (render/record.js): its material
+// reads them no other way.
+function told(walls) {
+  if (walls && !recorded(walls,['bay','house'])) throw new Error('far walls that are not faces')
 }
 self.postMessage({ready:true})

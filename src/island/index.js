@@ -26,13 +26,14 @@ import {facadeMaterials} from './facade/materials.js'
 import {pools} from './perf/pool.js'
 import {BATCH,shed,trickle} from '../render/trickle.js'
 import {bufferOf} from '../render/pad.js'
+import {records,weight} from '../render/record.js'
 import {free,sent as discard} from '../render/free.js'
 import {gate} from '../gate.js'
 import {byQuarter} from '../render/fault.js'
 import {release as letGo} from '../render/release.js'
 import {trim} from '../render/budget.js'
 import {lodsOf,reachOf} from './perf/lods.js'
-import {chunk,CHUNK,SQUARE,CELL as SIDE,bounds,written} from './perf/chunks.js'
+import {chunk,CHUNK,SQUARE,CELL as SIDE,written} from './perf/chunks.js'
 import {runner} from './perf/runs.js'
 import {sure,settled} from './perf/sure.js'
 import {grid as colliders} from './perf/grid.js'
@@ -209,10 +210,10 @@ const hired = hiring(staff)
 export const hire = hired.hire, dismiss = hired.dismiss
 
 // Bytes a geometry holds on the graphics card: a buffer that two fields
-// read (render/pad.js, folded) once.
+// read (render/pad.js, folded) once, and its faces told once (render/record.js).
 const bytesOf = g => {
   if (!g) return 0
-  let n = g.index?.array?.byteLength ?? 0
+  let n = (g.index?.array?.byteLength ?? 0)+weight(g)
   for (const b of new Set(Object.values(g.attributes).map(bufferOf))) n += b.array?.byteLength ?? 0
   return n
 }
@@ -369,23 +370,31 @@ export async function island(ctx,progress) {
   const covered = new Uint8Array(grid.cols*grid.rows)
   // The tile cell a far vertex hides with: its own field, or folded into
   // the padding where the fields are padded (render/pad.js, folded; read
-  // in render/wash.vert with FOLDED_CELL).
+  // in render/wash.vert with FOLDED_CELL). A far wall's is in its record.
   const cellDecl = '#ifndef USE_COLOR_ALPHA\nattribute float cell;\n#endif\nuniform sampler2D nearMask;'
   const hide = `{int c=int(cell+.5);if(texelFetch(nearMask,ivec2(c%${grid.cols},c/${grid.cols}),0).r>.5)wp=vec3(0.,-1e5,0.);}`
+  // A far wall is told once (render/record.js): its bay and house are the
+  // record's own eight halves, and each mesh brings its records as it is drawn.
+  const told = 'vec4 bay=vec4(unpackHalf2x16(more.x),unpackHalf2x16(more.y)),house=vec4(unpackHalf2x16(more.z),unpackHalf2x16(more.w));'
   function facade(name,far) {
-    const masked = far
     const m = ctx.material({name,side:T.FrontSide,aerial:air,
       bendDecl:'attribute vec4 bay, house, coat; attribute vec2 family; flat out vec4 vBay, vHouse, vCoat; flat out vec2 vFamily;'+
-        (masked ? '\n'+cellDecl+'\n' : ''),
-      bend:'vBay=bay; vHouse=house; vCoat=coat; vFamily=family;'+(masked ? hide : ''),
-      uniforms:{rooms:{value:rooms},figures:{value:people},...masked ? {nearMask:{value:mask}} : {}},
+        (far ? '\n'+cellDecl+'\n' : ''),
+      bend:(far ? told : '')+'vBay=bay; vHouse=house; vCoat=coat; vFamily=family;'+(far ? hide : ''),
+      uniforms:{rooms:{value:rooms},figures:{value:people},...far ? {nearMask:{value:mask},records:{value:null}} : {}},
       finish:wallFinish()+glazing})
     m.fragmentShader = declarations+m.fragmentShader
     // Lit rooms from all sixteen of the sheet's pictures (uptown/glazing.js),
     // not the city's three: Midtown's walls are seen close and whole.
     m.defines.ROOM_PICTURES = '16.'
     if (far) {
-      m.defines.FOLDED_CELL = 1
+      m.defines.RECORDS = 1
+      const before = m.onBeforeRender
+      m.onBeforeRender = function (renderer,scene,camera,geometry) {
+        before.apply(this,arguments)
+        m.uniforms.records.value = records(geometry)
+        m.uniformsNeedUpdate = true
+      }
       Object.assign(m.defaultAttributeValues,{coat:[1,1,1,0],family:[0,0]})
     }
     return m
@@ -643,7 +652,7 @@ export async function island(ctx,progress) {
   const farMesh = (r,name,spans = null) => {
     const m = mesh(r.walls ?? r.decks,r.walls ? material.farWalls : material.farDecks,name,false)
     if (!m) return null
-    const parts = [{mesh:m,geometry:m.geometry,at:r.walls ? 1 : 3}]
+    const parts = [{mesh:m,geometry:m.geometry,at:r.walls ? 1 : 3,boxes:r.walls ? r.wallBoxes : r.deckBoxes}]
     // The boxes come sorted by square, and draw only those in view: each
     // square its own ground, so the page that draws by reach does too.
     const squares = r.walls ? r.wallCells : r.deckCells
@@ -655,7 +664,7 @@ export async function island(ctx,progress) {
       d.userData.dynamic = false
       if (r.deckCells) runs.attach(d,r.deckCells,null,alone(r.deckCells))
       m.add(d)
-      parts.push({mesh:d,geometry:r.decks,at:3})
+      parts.push({mesh:d,geometry:r.decks,at:3,boxes:r.deckBoxes})
     }
     m.userData.parts = parts
     m.userData.bytes = bytesOf(r.walls)+bytesOf(r.decks)
@@ -664,9 +673,6 @@ export async function island(ctx,progress) {
       const g = part.geometry
       if (!spans) { release(g); continue }
       part.all = g.index.array.slice()
-      // Each tile's box, while the vertices are still at hand: the tiles
-      // are drawn by those in view (uncover).
-      if (broad) part.boxes = bounds(part.all,g.attributes.position.array,spans,part.at)
       g.index.setUsage(T.DynamicDrawUsage)
       for (const a of Object.values(g.attributes)) bufferOf(a).onUpload(discard)
     }

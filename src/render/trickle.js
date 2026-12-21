@@ -2,6 +2,7 @@ import * as T from 'three'
 import {isKept} from './keep.js'
 import {bufferOf,pad} from './pad.js'
 import {sent} from './free.js'
+import {records,weight as told} from './record.js'
 
 // Everything the scene holds reaches the card a batch a frame, before the
 // first frame draws it all at once. A phone that takes the whole island's
@@ -30,7 +31,7 @@ function weight(o,seen,read) {
   const g = o.geometry
   if (!seen.has(g)) {
     seen.add(g)
-    n += g.index?.array?.byteLength ?? 0
+    n += (g.index?.array?.byteLength ?? 0)+told(g)
     for (const b of new Set(Object.values(g.attributes).map(bufferOf))) n += b.array?.byteLength ?? 0
   }
   for (const m of [o.material].flat()) for (const t of read(m)) {
@@ -117,8 +118,9 @@ export async function trickle({renderer,scene},{bytes,count},each) {
   let sent = 0, spare = null
   try {
     for (const list of batches) {
-      for (const o of list) for (const m of [o.material].flat()) for (const t of read(m)) {
-        if (up.has(t)) continue
+      // A geometry's faces told once are a picture too (render/record.js).
+      for (const o of list) for (const t of [...[o.material].flat().flatMap(read),records(o.geometry)]) {
+        if (!t || up.has(t)) continue
         up.add(t)
         renderer.initTexture(t)
       }

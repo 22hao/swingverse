@@ -12,6 +12,7 @@ import {perf} from '../perf.js'
 import {inPortions} from './portions.js'
 import {held} from './held.js'
 import {first} from './open.js'
+import {records} from './record.js'
 
 const prop=value=>({value})
 // The renderer on a canvas, its flat fields read at a face's first corner
@@ -144,6 +145,9 @@ export function makeStage(renderer,{sky,art={},low=false,portions=false,pads=fal
       const proxy=new T.Mesh(o.geometry,unseen)
       proxy.frustumCulled=false
       pass.add(proxy)
+      // Its faces told once go as the texture they are (render/record.js).
+      const told=records(o.geometry)
+      if(told)renderer.initTexture(told)
     }
     try{
       renderer.sortObjects=renderer.autoClear=false
