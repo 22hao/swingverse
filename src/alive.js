@@ -8,8 +8,6 @@
 //   manhattan input 5         its city, its last stage, the seconds since
 //   manhattan input 5 h500    what it held on the graphics card at its last
 //                             word, once it could tell (render/held.js)
-//   manhattan input 5 b1      it was in that arm of the comparison of
-//                             budgets (budget.js, ARMS), b0 the first
 //   manhattan input 5 crowd   it was with everyone else in the city
 //   manhattan input 5 again   the page before it in the tab was ended too
 //   manhattan input 5 tile    in play, the last heavy thing it was about to
@@ -72,7 +70,7 @@ export function life({store,city,cities,wall=Date.now}){
       note.t>=note.at&&t>=note.t&&t-note.t<=recent){
       // A note from before pages told what they held has no band.
       died=note.city+' '+note.stage+' '+lasted.findLast(edge=>note.t-note.at>=Number(edge)*1000)+
-        (helds.includes(note.h)?' h'+note.h:'')+([0,1,2,3,4].includes(note.b)?' b'+note.b:'')+(note.c===1?' crowd':'')+(note.n>0?' again':'')+
+        (helds.includes(note.h)?' h'+note.h:'')+(note.c===1?' crowd':'')+(note.n>0?' again':'')+
         // A note from before pages told their acts has no `a`, and no word of one.
         (typeof note.a!=='string'||!['frame','input'].includes(note.stage)?'':
           acts.includes(note.a)&&Number.isFinite(note.w)&&note.w<=note.t&&note.t-note.w<=near?' '+note.a:' idle')
@@ -80,7 +78,7 @@ export function life({store,city,cities,wall=Date.now}){
       ended=note.n>0?2:1
     }
   }catch{/* No note, or not one of ours. */}
-  let stage='start',at=wall(),shown=true,over=!cities.includes(city),held=null,arm=null
+  let stage='start',at=wall(),shown=true,over=!cities.includes(city),held=null
   // The last act the page was about to make and when ('' and 0: none yet),
   // the one last written and when the note was.
   let doing='',since=0,wrote='',last=-Infinity
@@ -91,7 +89,7 @@ export function life({store,city,cities,wall=Date.now}){
     if(!shown||over)return
     wrote=doing
     last=wall()
-    set(JSON.stringify({city,stage,at,t:last,n:before,h:band(),...(arm===null?{}:{b:arm}),...(crowd()?{c:1}:{}),a:doing,w:since}))
+    set(JSON.stringify({city,stage,at,t:last,n:before,h:band(),...(crowd()?{c:1}:{}),a:doing,w:since}))
   }
   if(over)set(null)
   else write()
@@ -112,11 +110,6 @@ export function life({store,city,cities,wall=Date.now}){
     beat:write,
     // What to ask for the bytes the page holds on the graphics card.
     holds(read){held=read},
-    // The arm of the comparison of budgets the page is in, if any.
-    arm(n){
-      arm=[0,1,2,3,4].includes(n)?n:null
-      write()
-    },
     // One of acts is about to begin: in the note before it does, unless
     // the same one was written less than `often` ms ago.
     act(name){

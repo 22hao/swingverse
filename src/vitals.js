@@ -4,7 +4,7 @@
 // or iPad, which of Apple's screens it has and which Safari (below).
 import {mapName} from './map.js'
 import {life,beat,helds,bandOf} from './alive.js'
-import {CLASSES} from './budget.js'
+import {MB} from './budget.js'
 export const stages=['page','scene','world','frame','input','failed']
 export const families=['apple','adreno','mali','powervr','xclipse','intel','nvidia','amd','software','other','none']
 export const devices=['phone','tablet','desktop']
@@ -22,11 +22,15 @@ export const rated=30
 // page the browser ended is counted with what it held.
 export {helds}
 // What the device gave the page to hold (budget.js), sent once at the first
-// frame with the city (kind `budget`): its class, the same on every visit,
-// or `asked` where ?budget chose.
-export const classes=Object.keys(CLASSES)
+// frame with the city (kind `budget`): the megabytes of its budget, in
+// bands named by their lower edge, and how far into the streamed city that
+// reached by then (island/reach.js, account): all of what the distances ask
+// for, or the coarsest kind of part it held back. `asked` where ?budget
+// chose.
+export const budgets=['0','200','400','800','1600']
+export const fills=['all','fine','mid','base']
 // The browser ends about half the pages an iPhone opens in Manhattan. To
-// tell which iPhones and which browsers, a page of the iphone or ipad class
+// tell which iPhones and which browsers, a page of an iPhone or iPad
 // counts twice more, each time with a city, its screen and its browser:
 //   drew  at its first frame, with its own city
 //   gone  for the page before it in the tab, if the browser ended it, with
@@ -45,7 +49,6 @@ export function safari(agent){
   const version=/Version\/(\d+)/.exec(String(agent??''))
   return !version?'vapp':'v'+(safaris.includes(Number(version[1]))?Number(version[1]):0)
 }
-const apples=['iphone','ipad']
 // Where Auto chose its own start (graphics.js): from the step kept in this
 // browser, from a measure that started lower, or one that left the top.
 export const starts=['kept','lower','top']
@@ -257,7 +260,7 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
         if(cities.includes(city)&&allowed())send({version:1,device,gpu,events:hidden?[['took',city+' '+band+' hidden']]:
           phases.map(p=>['took',city+' '+band+' '+p+' '+spans.findLast(edge=>spent[p]/1000>=Number(edge))])})
         // In a request of its own, for the same reason.
-        if(means&&cities.includes(city)&&allowed())send({version:1,device,gpu,events:[['budget',city+' '+means]]})
+        if(means&&cities.includes(city)&&allowed())send({version:1,device,gpu,events:[['budget',city+' '+means()]]})
         // An iPhone or iPad, with its screen and browser: the same way.
         if(apple&&cities.includes(city)&&allowed())send({version:1,device,gpu,events:[['drew',city+' '+which]]})
         if(saved)save('drawn')
@@ -370,14 +373,19 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
       life?.holds?.(read)
     },
     // The device's budget (budget.js), once its card is known. Counted
-    // once, at the first frame.
-    budget(given){
-      if(!classes.includes(given?.kind))return
-      // An arm of the comparison (budget.js, TRIAL) goes with the class,
-      // and into the page's note that it is alive.
-      means=given.asked?'asked':given.kind+(given.arm==null?'':'-'+given.arm)
-      life?.arm?.(given.arm)
-      apple=apples.includes(given.kind)
+    // once, at the first frame, with what reached() then says of the city:
+    // one of fills, or nothing where no city is streamed. apple: an
+    // iPhone or iPad.
+    budget(given,{apple:touch=false,reached=null}={}){
+      if(!(given?.bytes>=0))return
+      const band=given.asked?null:budgets.findLast(edge=>given.bytes>=Number(edge)*MB)
+      means=()=>{
+        if(!band)return 'asked'
+        let far=null
+        try{far=reached?.()}catch{/* Not told. */}
+        return band+' '+(fills.includes(far)?far:'all')
+      }
+      apple=!!touch
       gone()
     },
     // How Auto started, if it chose: sent with the rate, in a request of

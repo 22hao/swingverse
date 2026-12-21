@@ -32,7 +32,7 @@ import {usernameSection} from './game/routes/username.js'
 import {island,remember,linkedMap,mapName,cities} from './map.js'
 import {multiplayerPanel} from './crowd/panel.js'
 import {invited} from './crowd/rooms.js'
-import {armOf,budget,TRIAL} from './budget.js'
+import {budget} from './budget.js'
 import {splitMode,wideMode} from './island/perf/runs.js'
 import {earlyMode} from './island/perf/early.js'
 import {livePill,courseButton,mapPanel,hold} from './game/live.js'
@@ -569,7 +569,7 @@ function realtime(ctx,game,wardrobe){
 
   let prev=performance.now(),lastStep=prev,pending=0,refresh=false,resize=false,moved=false
   // A streamed city is arriving while it has tiles or layers on their way in.
-  const pace=gfx.pace(ctx.renderer,()=>{resize=true},()=>ctx.island?.pending>0,{still:ctx.still,frees:ctx.frees})
+  const pace=gfx.pace(ctx.renderer,()=>{resize=true},()=>ctx.island?.pending>0)
 
   function fit(){
     const {clientWidth:w,clientHeight:h,width,height}=canvas
@@ -834,52 +834,41 @@ async function start(){
   // light capture build ?pads asks for it.
   const apple=!proof&&family(opened.renderer.getContext())==='apple'
   const pads=portions&&(apple||!!proof&&params.has('pads'))
-  // What this device gives the city to hold (budget.js), now that its card
+  // What this device gives the game to hold (budget.js), now that its card
   // is known: the same on every visit, whatever pages before it went
   // through. ?budget=N asks for N MB.
-  const means=budget({low,coarse:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory,
-    cores:navigator.hardwareConcurrency,gpu:apple?'apple':'',screen:[window.screen.width,window.screen.height],
-    ask:params.get('budget'),pick:params.get('arm'),arm:proof?null:()=>{
-      let store=null
-      try{store=localStorage}catch{/* Storage can be refused. */}
-      return armOf(store)
-    }})
+  const touch=matchMedia('(pointer:coarse)').matches
+  const means=budget({low,coarse:touch,cores:navigator.hardwareConcurrency,gpu:apple?'apple':'',ask:params.get('budget')})
   // The city's sounds are fetched and decoded from here, behind the scene's
   // own download and waited for by nothing: decoding them takes the most
   // memory the sound ever does, and here the page holds almost none. At the
   // first key or tap, where they were decoded before, the city is coming in
-  // round the player and the page holds most. A capture leaves them to its
-  // first key, as it did. An arm of the comparison makes no sound at all,
-  // which is why they wait for the budget: the card is opened as the page
-  // starts, and nothing is downloaded by then.
-  // Not on an iPhone or iPad. There the load lost its graphics twice as
-  // often once the sounds were decoded during it (one page in seventeen, from
-  // one in thirty-five), and one page in ten failed to open where one in
-  // twenty-five had: their sounds are decoded at the first touch again.
-  if(means.silent)sound.silence()
-  else if(!proof&&!TRIAL.includes(means.kind))sound.ahead()
-  // An arm of the comparison sends the island's painted sheets smaller:
-  // said before the stage paints its own and before any reaches the card.
-  if(island&&means.sheets)sheets.atMost(means.sheets)
+  // round the player and the page holds most. They wait for the budget: the
+  // card is opened as the page starts, and nothing is downloaded by then.
+  // A device short of memory leaves them to the first touch, as a capture
+  // does to its first key: an iPhone's load lost its graphics twice as
+  // often once they were decoded during it (one page in seventeen, from one
+  // in thirty-five).
+  if(!proof&&means.ahead)sound.ahead()
+  // A streamed city spends the budget, and its painted sheets go to the
+  // card at the share the budget gives them: said before the stage paints
+  // its own and before any reaches the card. A city built whole has
+  // nothing to hold back, and holds what it is.
+  if(island)sheets.atMost(means.sheets)
   const ctx=makeStage(opened.renderer,{sky,art,low,portions,pads,quality,sheets})
   ctx.budget=means
-  // Counted at the first frame (vitals.js).
-  report?.budget(means)
-  // How many of the city's workers stay in play (island/index.js): one on
-  // an iPhone or iPad. ?single=1 or 0 asks for one or for all.
-  ctx.builders=params.has('single')?params.get('single')!=='0'?1:Infinity:means.workers
-  // An arm of the comparison (budget.js): the load's builder stays, fewer
-  // of its answers wait on the page, and the governor leaves the picture's
-  // size and level alone in play, for good or for its first seconds
-  // (graphics.js, pace).
-  ctx.keep=means.keep
-  ctx.tight=means.tight
-  ctx.still=means.still
-  ctx.frees=means.frees
-  // The bytes of the streamed city the page keeps on the card before it
-  // lets go of what is behind the player (island/spare.js). ?room=N asks
-  // for N MB, and the capture builds keep all unless it or ?budget does.
-  ctx.room=params.has('room')?Number(params.get('room'))*1048576:proof&&!means.asked?0:means.bytes
+  // Counted at the first frame (vitals.js), with how far into the city the
+  // budget reached by then.
+  report?.budget(means,{apple:apple&&touch,reached:()=>ctx.island?.budget.reached})
+  // How many of the city's workers stay in play (island/index.js).
+  // ?single=1 or 0 asks for one or for all.
+  ctx.builders=params.has('single')?params.get('single')!=='0'?1:Infinity:means.builders
+  // What the streamed city may hold on the card with everything else there
+  // (island/index.js, room): the card's part of the budget. ?room=N asks
+  // for N MB of the city itself, and the capture builds keep all unless it
+  // or ?budget does.
+  ctx.card=proof&&!means.asked?null:means.card
+  ctx.room=params.has('room')?Number(params.get('room'))*1048576:0
   holding=()=>({...opened.renderer.info.memory,programs:opened.renderer.info.programs?.length??0})
   // And their bytes (render/held.js): the band they fall in is counted with
   // the frame rate, and with a page the browser ends (vitals.js).
@@ -907,17 +896,16 @@ async function start(){
   }
   // There too, a loss in the load is counted under the step that failed
   // (render/fault.js).
-  const look=report&&apple&&matchMedia('(pointer:coarse)').matches?looker(opened.renderer.getContext(),report):null
+  const look=report&&apple&&touch?looker(opened.renderer.getContext(),report):null
   if(look){
     ctx.step=look
     report.begin('made')
   }
   // How the island draws its squares (island/perf/runs.js).
-  ctx.split=splitMode(params.get('split'),!!opened.renderer.getContext().getExtension('WEBGL_multi_draw'),apple,
-    matchMedia('(pointer:coarse)').matches)
+  ctx.split=splitMode(params.get('split'),!!opened.renderer.getContext().getExtension('WEBGL_multi_draw'),apple,touch)
   // And its wide scenery and the far blocks round the player: on a computer
   // with Apple graphics as they were drawn before (island/perf/runs.js).
-  ctx.wide=wideMode(params.get('wide'),apple,matchMedia('(pointer:coarse)').matches)
+  ctx.wide=wideMode(params.get('wide'),apple,touch)
   const w=canvas.clientWidth,h=canvas.clientHeight
   const factor=proof?1:gfx.nominal(w,h)
   ctx.resize(w*factor,h*factor)
@@ -1004,9 +992,7 @@ async function start(){
     else report?.probe(firstView(render,gl,size,w*factor,h*factor))
     ctx.cut?.()
   }
-  // An arm of the comparison starts at the plainest the tier draws.
-  if(!proof&&means.bare)gfx.barest(w,h)
-  else if(!proof)gfx.measure(()=>game.render(0),ctx.renderer.getContext(),w,h)
+  if(!proof)gfx.measure(()=>game.render(0),ctx.renderer.getContext(),w,h)
   report?.started(gfx.started)
   if(lost)return
   started=true
