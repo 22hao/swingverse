@@ -18,8 +18,8 @@ test('a device counts on its tier\'s memory, whatever it tells, and an iPhone or
   }
   assert.match(read('../src/graphics.js'),/const low=proof\?params\.has\('low'\):\n\s*coarse\|\|navigator\.deviceMemory<=4\|\|mode==='low'/)
   // An iPhone or iPad. A Mac is an Apple card too, and no phone.
-  assert.equal(memoryOf({low:true,coarse:true,gpu:'apple'}),2)
-  assert.equal(memoryOf({coarse:true,gpu:'apple'}),2)
+  assert.equal(memoryOf({low:true,coarse:true,gpu:'apple'}),2.2)
+  assert.equal(memoryOf({coarse:true,gpu:'apple'}),2.2)
   assert.equal(memoryOf({gpu:'apple'}),8)
   assert.equal(memoryOf({low:true,gpu:'apple'}),4)
 })
@@ -32,12 +32,12 @@ test('the budget is so many bytes a GB, and everything sized by the device follo
   assert.deepEqual(of({low:true}),[920,2,600,1,true],'the light tier')
   assert.deepEqual(of({low:true,coarse:true,gpu:'adreno'}),[920,2,600,1,true],'a phone')
   assert.deepEqual(of({low:true,coarse:true,memory:2,gpu:'mali'}),[920,2,600,1,true],'a phone of 2 GB')
-  assert.deepEqual(of({low:true,coarse:true,gpu:'apple'}),[460,1,300,.5,false],'an iPhone or iPad')
+  assert.deepEqual(of({low:true,coarse:true,gpu:'apple'}),[506,1,346,.5,false],'an iPhone or iPad')
   // The same from every field: no device has a line of its own.
   for (const low of [false,true]) for (const coarse of [false,true]) for (const gpu of ['apple','adreno',''])
     for (const cores of [undefined,1,2,4,8,16]) {
       const b = budget({low,coarse,cores,gpu}), who = JSON.stringify({low,coarse,cores,gpu})
-      assert.equal(b.bytes,memoryOf({low,coarse,gpu})*EACH,who)
+      assert.equal(b.bytes,Math.round(memoryOf({low,coarse,gpu})*EACH),who)
       assert.equal(b.card,b.bytes-b.builders*BUILDER,who)
       assert(b.builders >= 1 && b.builders <= crew({low,cores}).most,who)
       assert(b.card > 0 && b.card < b.bytes,who)

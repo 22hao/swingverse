@@ -25,12 +25,12 @@
 //   to Low. One that tells less than 4 is counted at 4 all the same: the
 //   browser ends fewer than three in a hundred of an Android phone's
 //   pages, and nothing shows that those with less hold less;
-//   2 GB on an iPhone or iPad. Their browser tells no memory, and gives a
-//   page the same room whatever the device has. It ended four in ten of
+//   2.2 GB on an iPhone or iPad. Their browser tells no memory, and gives
+//   a page the same room whatever the device has. It ended four in ten of
 //   their pages in the streamed city while they held far more than this,
 //   which turned out to follow how the city was drawn, not what it held
-//   (island/perf/runs.js): so this figure is where they were held while
-//   that was looked for, and is to rise once the count of pages ended
+//   (island/perf/runs.js): they were held at 2 while that was looked for,
+//   and the figure rises a step at a time as the count of pages ended
 //   shows what they keep.
 // ?budget=N asks for N MB whatever the device says.
 // A device holds the same on every visit: what earlier pages went through
@@ -47,7 +47,7 @@ export const EACH = 230*MB
 export const SHORT = 512*MB
 
 // The GB of memory a page can count on. gpu: the card's family (vitals.js).
-export const memoryOf = ({low = false,coarse = false,gpu} = {}) => gpu === 'apple' && coarse ? 2 : low ? 4 : 8
+export const memoryOf = ({low = false,coarse = false,gpu} = {}) => gpu === 'apple' && coarse ? 2.2 : low ? 4 : 8
 
 // The builders a tier may start: one fewer than the cores, three at most
 // and two on the light tier, which loads with one. This is known before

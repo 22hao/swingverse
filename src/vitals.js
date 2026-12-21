@@ -162,6 +162,14 @@ export function describe(error){
   return (hash>>>0).toString(16).padStart(8,'0')+' '+text.slice(0,80)
 }
 
+// What to say of a program the card would not link, which then draws
+// nothing: its material's name, then what the card said of the first of
+// its shaders it faulted, or of the program. The renderer asks each program
+// once, as it is first used, and tells whoever listens.
+export const unlinked=(gl,program,vertex,fragment)=>'Not linked: '+
+  (/#define SHADER_NAME (.+)/.exec(gl.getShaderSource(vertex)??'')?.[1]??'unnamed')+': '+
+  ([gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment),gl.getProgramInfoLog(program)].find(Boolean)??'')
+
 // Why the browser gave no WebGL 2 context at all, from the reason it states
 // with webglcontextcreationerror, in a few fixed words: the reason itself can
 // name the graphics card and its driver.

@@ -22,7 +22,7 @@ import {firstView,atBottom,picked,probe} from './probe.js'
 import {figureShadows} from './player/shade.js'
 import {graphics,returns} from './graphics.js'
 import {looker} from './render/fault.js'
-import {vitals,refusal,family} from './vitals.js'
+import {vitals,refusal,family,unlinked} from './vitals.js'
 import {leaderboard,ownBest,player,follow} from './game/routes/board.js'
 import {savedBest} from './game/routes.js'
 import {closet} from './game/closet.js'
@@ -830,6 +830,8 @@ async function start(){
   }
   lived=true
   report?.opened(opened.tried)
+  // A program the card will not link draws nothing: an error like any other.
+  opened.renderer.debug.onShaderError=(...told)=>{const said=unlinked(...told);console.error(said);report?.error(said)}
   // On an iPhone or iPad vertex fields are padded (render/pad.js). In the
   // light capture build ?pads asks for it.
   const apple=!proof&&family(opened.renderer.getContext())==='apple'

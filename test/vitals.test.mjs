@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,corner,corners,refusal,stages,families,devices,times,rates,cities,rated,starts,steps,sinces,deeds,stills,busies,views,fixeds,settled,phases,spans,budgets,fills,sides,safaris,side,safari} from '../src/vitals.js'
+import {tally,describe,family,corner,corners,unlinked,refusal,stages,families,devices,times,rates,cities,rated,starts,steps,sinces,deeds,stills,busies,views,fixeds,settled,phases,spans,budgets,fills,sides,safaris,side,safari} from '../src/vitals.js'
 import {budget,MB} from '../src/budget.js'
 import {vitals,sweep} from '../worker/vitals.js'
 import {life,key,room,reaches,lasted,beat,recent,helds,bandOf,acts,near,often} from '../src/alive.js'
@@ -1235,4 +1235,22 @@ test('a page counts the corner its card reads a flat field at, once at its first
   // The page reads what the renderer set (render/open.js) by the switch's own numbers.
   const open=readFileSync(new URL('../src/render/open.js',import.meta.url),'utf8')
   assert.match(open,/corner\?\.provokingVertexWEBGL\(corner\.FIRST_VERTEX_CONVENTION_WEBGL\)/)
+})
+
+test('a program the card will not link is told as an error, by its material\'s name',()=>{
+  const vertex='#version 300 es\n#define SHADER_TYPE ShaderMaterial\n#define SHADER_NAME Island far walls\nvoid main(){}'
+  const card=logs=>({getShaderSource:s=>s===vertex?vertex:null,getShaderInfoLog:s=>logs[s]??'',getProgramInfoLog:()=>logs.program??null})
+  const said=unlinked(card({[vertex]:'ERROR: 0:12: no such function',program:'Vertex shader is not compiled.'}),{},vertex,'f')
+  assert.equal(said,'Not linked: Island far walls: ERROR: 0:12: no such function')
+  assert.match(describe(said),/^[\da-f]{8} Not linked: Island far walls: ERROR: 0:12: no such function$/)
+  assert.equal(unlinked(card({f:'ERROR: in the fragment',program:'p'}),{},vertex,'f'),'Not linked: Island far walls: ERROR: in the fragment')
+  assert.equal(unlinked(card({program:'Varyings do not match'}),{},vertex,'f'),'Not linked: Island far walls: Varyings do not match')
+  assert.equal(unlinked(card({}),{},'other','f'),'Not linked: unnamed: ')
+  // The renderer tells the page of each, and the page tells it on.
+  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
+  assert.match(main,/opened\.renderer\.debug\.onShaderError=\(\.\.\.told\)=>\{const said=unlinked\(\.\.\.told\);console\.error\(said\);report\?\.error\(said\)\}/)
+  // The same moment the renderer writes its own line at, and only there.
+  const three=readFileSync(new URL('../node_modules/three/src/renderers/webgl/WebGLProgram.js',import.meta.url),'utf8')
+  assert.match(three,/renderer\.debug\.onShaderError\( gl, program, glVertexShader, glFragmentShader \)/)
+  assert.match(three,/'#define SHADER_NAME ' \+ parameters\.shaderName/)
 })

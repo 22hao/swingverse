@@ -244,14 +244,14 @@ test('every device spends its room by worth, and only a capture that asks for no
 })
 
 test('the account says what the budget is, what it is spent on and what it does not reach',() => {
-  const means = budget({low:true,coarse:true,gpu:'apple',cores:6})
+  const means = budget({ask:460})
   const parts = [part('base','a',0,26,true),part('mid','a',0,20,true),part('fine','a',0,45,true),part('mid','c',250,39,true),part('fine','b',190,60)]
   const room = roomOf(means.card,372*MB,194*MB)
   assert.equal(room,(300-178)*MB)
   const {back} = spend(parts,225*MB,{fixed:64*MB})
   const a = account({budget:means,room:225*MB,held:{base:26*MB,mid:59*MB,fine:45*MB,far:64*MB},
     coming:{parts:1,bytes:5*MB},back,card:{buffers:300*MB,textures:72*MB,total:372*MB}})
-  assert.deepEqual(a.budget,{bytes:460*MB,card:300*MB,builders:1,asked:false})
+  assert.deepEqual(a.budget,{bytes:460*MB,card:300*MB,builders:1,asked:true})
   assert.equal(a.room,225*MB)
   assert.deepEqual(a.spent,{base:26*MB,mid:59*MB,fine:45*MB,far:64*MB})
   assert.equal(a.city,194*MB)
