@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,steps,sinces,deeds,stills,busies,views,fixeds,settled,phases,spans,budgets,fills,sides,safaris,side,safari} from '../src/vitals.js'
+import {tally,describe,family,corner,corners,refusal,stages,families,devices,times,rates,cities,rated,starts,steps,sinces,deeds,stills,busies,views,fixeds,settled,phases,spans,budgets,fills,sides,safaris,side,safari} from '../src/vitals.js'
 import {budget,MB} from '../src/budget.js'
 import {vitals,sweep} from '../worker/vitals.js'
 import {life,key,room,reaches,lasted,beat,recent,helds,bandOf,acts,near,often} from '../src/alive.js'
@@ -87,8 +87,8 @@ test('a page left while loading sends what it reached',async()=>{
 
 test('the frame rate of play goes out once, on its own, after half a minute',async()=>{
   const sent=[]
-  // Where the load's time went is tested on its own below.
-  const report=tally({send:d=>{if(d.events[0][0]!=='took')sent.push(d)},device:'desktop',city:'manhattan',now:()=>4000})
+  // Where the load's time went and the corner the card reads at are tested on their own below.
+  const report=tally({send:d=>{if(!['took','corner'].includes(d.events[0][0]))sent.push(d)},device:'desktop',city:'manhattan',now:()=>4000})
   report.gpu({getExtension:()=>null,getParameter:()=>'Intel(R) Iris(R) Xe Graphics'})
   report.stage('page')
   report.stage('frame')
@@ -1196,4 +1196,43 @@ test('each heavy act is told where it begins',()=>{
   // The audio clock, before it is made or started.
   assert.match(sound,/\n    act\?\.\('sound'\)\n    ctx \?\?= new AudioContext\(/)
   assert.match(main,/\nconst sound=createSound\(\{act:name=>report\?\.act\(name\)\}\)\n/)
+})
+
+test('a page counts the corner its card reads a flat field at, once at its first frame',async()=>{
+  // The card as the page left it: with the switch and set to the first corner, with it and not set, without it.
+  const card=(has,value)=>({getExtension:name=>name==='WEBGL_provoking_vertex'&&has?{}:name==='WEBGL_debug_renderer_info'?{UNMASKED_RENDERER_WEBGL:1}:null,
+    getParameter:name=>name===0x8E4F?value:'Apple GPU'})
+  assert.deepEqual(corners,['first','last'])
+  assert.equal(corner(card(true,0x8E4D)),'first')
+  assert.equal(corner(card(true,0x8E4E)),'last','a switch the page did not set')
+  assert.equal(corner(card(false,0x8E4D)),'last','no switch: the parameter is not asked')
+  assert.equal(corner({getExtension(){throw new Error('lost')}}),'last')
+  assert.equal(corner(null),null,'no card at all')
+  const run=(gl,etc={},about=null)=>{
+    const sent=[]
+    const report=tally({send:d=>sent.push(d),device:'phone',city:'manhattan',now:()=>3000,...etc})
+    if(about)report.budget(budget({low:true,coarse:true,gpu:'apple'}),about)
+    report.gpu(gl)
+    for(const stage of ['page','scene','world','frame','frame','input'])report.stage(stage)
+    return sent.filter(d=>d.events.some(e=>e[0]==='corner'))
+  }
+  assert.deepEqual(run(card(true,0x8E4D)),[{version:1,device:'phone',gpu:'apple',events:[['corner','manhattan first']]}])
+  assert.deepEqual(run(card(false)).map(d=>d.events[0][1]),['manhattan last'])
+  // An iPhone or iPad says its Safari too; a page with no card, or one that may not count, says nothing.
+  const agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
+  assert.deepEqual(run(card(true,0x8E4D),{agent},{apple:true}).map(d=>d.events[0][1]),['manhattan first v18'])
+  assert.deepEqual(run(card(false),{agent,city:'sunset'},{apple:true}).map(d=>d.events[0][1]),['sunset last v18'])
+  assert.deepEqual(run(null),[])
+  assert.deepEqual(run(card(true,0x8E4D),{allowed:()=>false}),[])
+  assert.deepEqual(run(card(true,0x8E4D),{city:'paris'}),[])
+  // The Worker takes each, and nothing else.
+  const {db,rows}=memory()
+  const labels=cities.flatMap(city=>corners.flatMap(c=>[city+' '+c,...['v0','vapp',...safaris.map(v=>'v'+v)].map(v=>city+' '+c+' '+v)]))
+  for(const label of labels)assert.equal((await vitals(post(page([['corner',label]])),db,now,1)).status,204,label)
+  assert.equal(rows().filter(r=>r.kind==='corner').length,labels.length)
+  for(const bad of ['manhattan','first','manhattan middle','manhattan first v14','manhattan first s390 v18','paris first','manhattan first  v18','manhattan first last'])
+    assert.equal((await vitals(post(page([['corner',bad]])),db,now,1)).status,400,bad)
+  // The page reads what the renderer set (render/open.js) by the switch's own numbers.
+  const open=readFileSync(new URL('../src/render/open.js',import.meta.url),'utf8')
+  assert.match(open,/corner\?\.provokingVertexWEBGL\(corner\.FIRST_VERTEX_CONVENTION_WEBGL\)/)
 })

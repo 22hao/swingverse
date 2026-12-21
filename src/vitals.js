@@ -29,6 +29,19 @@ export {helds}
 // chose.
 export const budgets=['0','200','400','800','1600']
 export const fills=['all','fine','mid','base']
+// At which corner of a face the card reads a flat field: the first, where
+// the browser let the page say so (render/open.js, first), else the last.
+// Counted at the first frame with the city, and from an iPhone or iPad
+// with its Safari (below): there the browser writes an index again for
+// every draw of such a field read at the last.
+export const corners=['first','last']
+const FIRST=0x8E4D,PROVOKING=0x8E4F
+export function corner(gl){
+  if(!gl)return null
+  let said=null
+  try{said=gl.getExtension('WEBGL_provoking_vertex')&&gl.getParameter(PROVOKING)}catch{/* Not told. */}
+  return said===FIRST?'first':'last'
+}
 // The browser ends about half the pages an iPhone opens in Manhattan. To
 // tell which iPhones and which browsers, a page of an iPhone or iPad
 // counts twice more, each time with a city, its screen and its browser:
@@ -188,8 +201,9 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
   // What to ask for the bytes the page holds on the graphics card, once
   // there is a renderer.
   let held=null
-  // The device's budget as it is counted, once the page has told it.
-  let means=null
+  // The device's budget as it is counted, once the page has told it, and
+  // the corner its card reads a flat field at, once there is a card.
+  let means=null,reads=null
   // On an iPhone or iPad (apple), the screen and browser the page counts
   // with, and whether the page before it has been counted with them: once
   // the GPU family and the class are both known, in a request of its own
@@ -239,6 +253,7 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
     // The GPU family is known once the renderer exists.
     gpu(gl){
       gpu=family(gl)
+      reads=corner(gl)
       // The page before this one in the tab, ended by the browser: in a
       // request of its own, as above.
       if(!known&&life?.died&&allowed())send({version:1,device,gpu,events:[['died',life.died]]})
@@ -263,6 +278,7 @@ export function tally({send,allowed=()=>true,device='desktop',city=null,now=()=>
         if(means&&cities.includes(city)&&allowed())send({version:1,device,gpu,events:[['budget',city+' '+means()]]})
         // An iPhone or iPad, with its screen and browser: the same way.
         if(apple&&cities.includes(city)&&allowed())send({version:1,device,gpu,events:[['drew',city+' '+which]]})
+        if(reads&&cities.includes(city)&&allowed())send({version:1,device,gpu,events:[['corner',city+' '+reads+(apple?' '+safari(agent):'')]]})
         if(saved)save('drawn')
         if(after&&cities.includes(city)&&allowed())send({version:1,device,gpu,events:[['loss',city+' returned']]})
       }

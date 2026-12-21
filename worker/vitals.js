@@ -63,6 +63,9 @@ const details={
   // (src/budget.js). From pages of before: the device's class, with -0 to
   // -4 for a page in an arm of the comparison there was.
   budget:/^(?:manhattan|sunset) (?:(?:0|200|400|800|1600) (?:all|fine|mid|base)|(?:full|light|phone|small|ipad|iphone)(?:-[0-4])?|asked)$/,
+  // The corner at which a page's card reads a flat field (src/vitals.js,
+  // corner), at its first frame, by city; from an iPhone or iPad with its Safari.
+  corner:/^(?:manhattan|sunset) (?:first|last)(?: v(?:0|15|16|17|18|19|26|27|28|app))?$/,
   // From an iPhone or iPad, to tell which of them and which browsers lose
   // their pages: a page's first frame (drew), and a page the browser ended,
   // told by the page that followed it (gone), each by city, screen and
