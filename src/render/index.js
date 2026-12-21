@@ -11,11 +11,16 @@ import {createQuality} from '../quality.js'
 import {perf} from '../perf.js'
 import {inPortions} from './portions.js'
 import {held} from './held.js'
+import {first} from './open.js'
 
 const prop=value=>({value})
-// The renderer on a canvas. Throws when the canvas has no live context.
-export const makeRenderer=(canvas,powerPreference='high-performance')=>
-  new T.WebGLRenderer({canvas,alpha:false,antialias:false,depth:false,powerPreference,reversedDepthBuffer:true})
+// The renderer on a canvas, its flat fields read at a face's first corner
+// (open.js). Throws when the canvas has no live context.
+export function makeRenderer(canvas,powerPreference='high-performance'){
+  const renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:false,depth:false,powerPreference,reversedDepthBuffer:true})
+  first(renderer.getContext())
+  return renderer
+}
 // sheets: the painted sheets' shares on this page (render/budget.js).
 export function makeStage(renderer,{sky,art={},low=false,portions=false,pads=false,sheets=null,quality=createQuality({tier:low?'low':'high'})}){
   const canvas=renderer.domElement

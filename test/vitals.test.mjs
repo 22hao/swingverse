@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,earlies,steps,sinces,deeds,stills,busies,views,fixeds,settled,phases,spans,classes,sides,safaris,side,safari} from '../src/vitals.js'
+import {tally,describe,family,refusal,stages,families,devices,times,rates,cities,rated,starts,steps,sinces,deeds,stills,busies,views,fixeds,settled,phases,spans,classes,sides,safaris,side,safari} from '../src/vitals.js'
 import {budget,CLASSES} from '../src/budget.js'
 import {vitals,sweep} from '../worker/vitals.js'
 import {life,key,room,reaches,lasted,beat,recent,helds,bandOf,acts,near,often} from '../src/alive.js'
@@ -194,8 +194,7 @@ test('the Worker refuses anything else',async()=>{
     page([['rate','manhattan 12']]),page([['rate','paris 30']]),page([['rate','sunset']]),page([['rate','sunset  30']]),page([['rate','30 sunset']]),
     page([['start','manhattan kept']]),page([['start','manhattan low 30']]),page([['start','paris top 30']]),page([['start','sunset lower 12']]),
     page([['split','view 30']]),
-    page([['early','on']]),page([['early','maybe chosen']]),page([['early','on frame']]),page([['early','off frame 7']]),
-    page([['early','on world 20']]),page([['early','manhattan on chosen']])
+    page([['early','on chosen']]),page([['early','off frame 40']])
   ]
   for(const body of bad)assert.equal((await vitals(post(body),db,now,1)).status,400,JSON.stringify(body))
   assert.equal((await vitals(post('{'),db,now,1)).status,400)
@@ -433,54 +432,6 @@ test('a loss in play in Manhattan on an Android phone says when, after what and 
   for(const detail of all)assert.equal((await vitals(post(page([['loss',detail]])),db,now,1)).status,204,detail)
   for(const detail of ['in 5','in 5 tile 2','in 6 tile 2 above','in 5 tea 2 above','in 5 tile 1 above','in 5 tile 0x5 above','in 5 tile 2 low','in 5 tile 2 above manhattan'])
     assert.equal((await vitals(post(page([['loss',detail]])),db,now,1)).status,400,detail)
-})
-
-test('in Manhattan, the early arm a page drew is counted as drawn, as chosen, at world and at the first frame with its time',async()=>{
-  const {db,rows}=memory()
-  for(const [city,how] of [['manhattan','on'],['manhattan','off'],['manhattan','sideways'],['manhattan',null],['sunset','on']]){
-    const sent=[]
-    let clock=0
-    const report=tally({send:d=>sent.push(d),device:'phone',city,now:()=>clock})
-    // Drawn before the page has a GPU: counted as drawn at once, with no
-    // GPU family, and as chosen once it is known, under it.
-    report.early(how)
-    // Drawn once: a second draw changes nothing.
-    if(earlies.includes(how))report.early(how==='on'?'off':'on')
-    const counted=earlies.includes(how)&&city==='manhattan'
-    assert.deepEqual(sent.map(d=>[d.gpu,d.events]),counted?[['none',[['early',how+' drawn']]]]:[],'only the draw before the GPU family is known')
-    report.gpu({getExtension:()=>null,getParameter:()=>'Mali-G57'})
-    report.stage('page')
-    report.stage('scene')
-    report.stage('world')
-    clock=27000
-    report.stage('frame')
-    report.stage('frame')
-    report.flush()
-    const early=sent.filter(d=>d.events.some(e=>e[0]==='early'))
-    assert.deepEqual(early.map(d=>d.events),counted?[[['early',how+' drawn']],[['early',how+' chosen']],[['early',how+' world']],[['early',how+' frame 40']]]:[],city+' '+how)
-    if(counted)assert.ok(early.slice(1).every(d=>d.gpu!=='none'),'the later counts under the GPU family')
-    // Each in a request of its own, beside the stages.
-    for(const d of sent)assert.equal((await vitals(post(d),db,now,1)).status,204)
-  }
-  assert.deepEqual(rows().filter(r=>r.kind==='early').map(r=>[r.device,r.gpu,r.detail,r.n]),
-    [['phone','mali','off chosen',1],['phone','none','off drawn',1],['phone','mali','off frame 40',1],['phone','mali','off world',1],
-      ['phone','mali','on chosen',1],['phone','none','on drawn',1],['phone','mali','on frame 40',1],['phone','mali','on world',1]])
-  // Nothing in them tells one page from another.
-  for(const r of rows())assert.deepEqual(Object.keys(r),['day','device','gpu','kind','detail','n'])
-})
-
-test('an early arm drawn after the GPU family is known is counted at once',()=>{
-  const sent=[]
-  const report=tally({send:d=>sent.push(d),device:'tablet',city:'manhattan'})
-  report.gpu(null)
-  report.early('off')
-  assert.deepEqual(sent.map(d=>d.events),[[['early','off drawn']],[['early','off chosen']]])
-  const quiet=[]
-  const blocked=tally({send:d=>quiet.push(d),device:'tablet',city:'manhattan',allowed:()=>false})
-  blocked.gpu(null)
-  blocked.early('on')
-  blocked.stage('world')
-  assert.deepEqual(quiet,[])
 })
 
 test('at the first frame, where the load\'s time went goes out once, a phase an event, in seconds',async()=>{

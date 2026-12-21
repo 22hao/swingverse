@@ -31,7 +31,9 @@ import {SQUARE} from './chunks.js'
 // reads, rewrites an index for the card wherever a program has a flat
 // field (the walls': bay, house, coat), and keeps a copy for each range of
 // the index a draw starts at: by view each square is such a range, and
-// each turn of the camera brings new ones.
+// each turn of the camera brings new ones. Where it lets the page say
+// which corner a flat field is read at, none is rewritten (render/open.js,
+// first); it draws by reach all the same until the field has shown that.
 export const splits = ['view','reach']
 export function splitMode(asked,multi,apple = false,coarse = true) {
   if (!multi) return 'reach'
