@@ -772,7 +772,7 @@ function realtime(ctx,game,wardrobe){
   function playSolo(){
     if(online.on)return
     ui.say('Play multiplayer to join the room',3200)
-    if(ui.menu.viewing!=='panel')openCrowd()
+    if(ui.menu.viewing!=='panel')page('crowd')
   }
   if(online.on&&!shy&&!gfx.returned)together(3000)
   else if(invite&&!online.on)setTimeout(playSolo,3000)

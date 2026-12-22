@@ -89,3 +89,11 @@ test('Multiplayer opens its page of the menu straight from play',()=>{
   assert.match(overlay,/extras\[at\]\.open\(panel, home, from, \(\) => invoke\('togglePause'\)\)/)
   assert.match(overlay,/if \(panel\.hidden \|\| origin === 'play'\) return false/)
 })
+
+test('an invite in single player opens the Multiplayer page, by a function main.js has',()=>{
+  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
+  const solo=main.slice(main.indexOf('function playSolo(){'))
+  assert.match(solo.slice(0,solo.indexOf('\n  }')),/page\('crowd'\)/)
+  assert.match(main,/\n  function page\(at\)\{/)
+  assert(!main.includes('openCrowd'))
+})
