@@ -1,4 +1,4 @@
-/* The stub (stub.js): Get Updates and the four links, in one dark band at
+/* The stub (stub.js): Get Updates and the five links, in one dark band at
    the foot of every card that waits for the player. It lays itself out by
    its own width, wherever it is put: a column beside a card on a wide
    screen, a band under it on an upright one, the foot of the loading
@@ -126,9 +126,9 @@
 .stub .signup .done::before {content:'✓';margin-right:.4em;color:var(--stub-sun)}
 .stub .signup .done[hidden] {display:none}
 
-/* The four links: under a dotted line, two to a row in a narrow stub and
-   four in one row in a wider one, each a mark and a short name, the last
-   two read out in full. A thumb's height on a touch screen. */
+/* The five links: under a dotted line, two to a row in a narrow stub,
+   three in a wider one and all in one row in the widest, each a mark and a
+   short name. A thumb's height on a touch screen. */
 .stub .credit {
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
@@ -173,7 +173,10 @@
   .stub .credit a {gap:5px;padding:0 4px}
 }
 @container stub (min-width:400px) {
-  .stub .credit {grid-template-columns:repeat(4,auto);justify-content:space-between}
+  .stub .credit {grid-template-columns:repeat(3,auto);justify-content:space-between}
+}
+@container stub (min-width:560px) {
+  .stub .credit {grid-template-columns:repeat(5,auto)}
 }
 /* Wide: the label beside the field, the small line under the field. */
 @container stub (min-width:520px) {

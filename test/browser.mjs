@@ -50,7 +50,9 @@ assert(first.length,'The build does not hold out/pack.bin')
 // people's small faces. A kind of file not named here fails the test.
 const types={'.js':'text/javascript','.css':'text/css','.woff2':'font/woff2','.woff':'font/woff',
   '.mp3':'audio/mpeg','.webp':'image/webp'}
-const faces=assets.filter(path=>path.endsWith('.webp'))
+// Jelly Games' card (src/jelly/), in a build with JELLY=on, has a picture too.
+const jelly=path=>/^\/assets\/(jelly|panel|cast)-/.test(path)
+const faces=assets.filter(path=>path.endsWith('.webp')&&!jelly(path))
 for(const path of assets){
   assert(Object.hasOwn(types,extname(path)),'Unexpected public asset '+path)
   const disk=readFileSync(join(build,path))
@@ -87,6 +89,9 @@ const rum='/cdn-cgi/rum'
 // with the speakers. Keep the renderer, audio graph and frame clock live.
 function observe(){
   const q=window.qa={progress:[],buffers:new Set(),voices:new Set()}
+  // Where the build has Jelly Games' card, it has been shown: a pause here is
+  // the menu's.
+  localStorage.setItem('swing-jelly','shown')
   const observer=new MutationObserver(()=>{
     const dial=document.getElementById('dawn-progress')
     if(dial)q.progress.push(+dial.getAttribute('aria-valuenow'))
@@ -210,7 +215,7 @@ const crowdAsked=paths=>paths.filter(path=>path==='/crowd'||path===crowdScript)
 // The big map's place names load the first time it opens, which not every
 // visit does: one small script per city, named after it.
 const places=assets.filter(path=>/^\/assets\/(manhattan|sunset)-[\w-]+\.js$/.test(path))
-const later=path=>own.includes(path)||shared.includes(path)||debug.includes(path)||making.includes(path)||crowding.includes(path)||places.includes(path)
+const later=path=>jelly(path)||own.includes(path)||shared.includes(path)||debug.includes(path)||making.includes(path)||crowding.includes(path)||places.includes(path)
 // The scripts the Manhattan visit fetched: a city's own parts load only in
 // that city, so between them the two cities fetch the whole release.
 const fetched=new Set()

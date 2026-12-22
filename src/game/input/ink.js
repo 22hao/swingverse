@@ -34,6 +34,8 @@ const marks = {
   // A small radio, and the same struck through: the music on and off.
   radio: '<path fill-rule="evenodd" d="M2.4 9.6 21.4 8.8l-.3 11.4-18.5.5ZM11 14.8a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm3-2.6h4.6v1.4H14Zm0 3.2h4.6v1.4H14Z"/><path class="line" d="M5.6 8.8 17.8 2.6"/>',
   quiet: '<path fill-rule="evenodd" d="M2.4 9.6 21.4 8.8l-.3 11.4-18.5.5ZM11 14.8a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm3-2.6h4.6v1.4H14Zm0 3.2h4.6v1.4H14Z"/><path class="line" d="M2.6 2.8l18.6 18.4"/>',
+  // Jelly Games: a jelly with two eyes on its plate, a cherry on top.
+  jelly: '<path fill-rule="evenodd" d="M4.6 18.4C4.4 10.6 7 7 12 7s7.7 3.5 7.4 11.3ZM8.3 12.2l.1 2.7 1.7-.1-.1-2.6Zm5.6-.1.1 2.7 1.7-.1-.1-2.6Z"/><circle cx="12.4" cy="4" r="2.3"/><path class="line" d="M1.8 20.6 22.2 20.3"/>',
   // The ways out of a page of the menu: Back to the menu, and an X back to the game.
   back: '<path d="M10.4 4.3 12.6 6 8.3 10.6l12.6-.5.1 3.4-12.8.3 4.6 4.3-2 2.1L2.7 12z"/>',
   close: '<path d="m4.8 3.2 7.4 7.1 7-7.4 2 2.1-6.9 7.4 7 7-2.4 2.3-6.8-7.2-7.2 7.3-2-2.3 6.9-7-7.3-7z"/>',
@@ -53,14 +55,16 @@ export const head = (id, title, direct = false) => `<header><h2 id="${id}">${tit
     : `<button type="button" class="back" data-act="back">${icon('back')}<span>Back</span></button>`)+
   '</div></header>'
 
-// The game's Discord server, one of the stub's four links.
+// The game's Discord server, one of the stub's five links.
 export const DISCORD = 'https://discord.gg/WaTgK5aXce'
+// The author's party games, another, and where their card leads (jelly/).
+export const JELLY = 'https://jellygames.tv/'
 
-// The foot of the pause menu and the race card, a grid of four buttons
+// The foot of the pause menu and the race card, a grid of five buttons
 // read in rows: the game's source on GitHub (Contribute) and its Discord
-// server, then RenderBoy (renderboy.js) and the author, each a mark and a
-// short name; the last two read out in full ("Made with RenderBoy", "Made
-// by @earthtojake"). Each leaves in a tab of its own and is in a gamepad's
+// server, then RenderBoy (renderboy.js), Jelly Games and the author, each a
+// mark and a short name; RenderBoy and the author read out in full ("Made
+// with RenderBoy", "Made by @earthtojake"). Each leaves in a tab of its own and is in a gamepad's
 // reach (data-pad).
 const link = (cls, href, mark, words, said='') => `<a class="${cls}" href="${href}" target="_blank" rel="noopener"${said ? ` aria-label="${said}"` : ''} data-pad>`+
   `${mark}<span>${words}</span></a>`
@@ -69,11 +73,12 @@ export const credit = '<small class="credit">'+
   link('source','https://github.com/earthtojake/swingverse','<svg class="github" aria-hidden="true" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>','Contribute')+
   link('server',DISCORD,icon('discord'),'Discord')+
   renderboy('made',true)+
+  link('party',JELLY,icon('jelly'),'Jelly Games')+
   link('author','https://x.com/earthtojake',X,'earthtojake','Made by @earthtojake')+'</small>'
 
 // The stub (stub.js, stub.css): the same foot on every card that waits for
 // the player, a place for Get Updates in a build that has it, then the
-// four links above.
+// five links above.
 export const stubMarkup = signup => `<footer class="stub">${signup ? '<div class="news"></div>' : ''}${credit}</footer>`
 
 export const ring = `<svg class="rim" aria-hidden="true" viewBox="0 0 80 80">

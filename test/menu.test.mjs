@@ -157,17 +157,18 @@ test('the main page lists no controls: the Controls page has them',()=>{
   assert.match(html,/data-panel="controls"/)
 })
 
-test('the stub ends the card: Get Updates, then four links, each a mark and a short name',()=>{
+test('the stub ends the card: Get Updates, then five links, each a mark and a short name',()=>{
   const line = html.slice(html.indexOf('class="credit"'))
   const links = [...line.matchAll(/<a ([^>]*)>(.*?)<\/a>/g)].map(([,attrs,inner])=>
     [attrs.match(/href="([^"]+)"/)[1],inner.replace(/<[^>]+>/g,''),attrs,inner])
-  // Read in order: Contribute and Discord, then RenderBoy and the author.
+  // Read in order: Contribute and Discord, then RenderBoy, Jelly Games and the author.
   assert.deepEqual(links.map(([href,text])=>[href,text]),
     [['https://github.com/earthtojake/swingverse','Contribute'],['https://discord.gg/WaTgK5aXce','Discord'],
-      ['https://renderboy.dev/?ref=swingverse','RenderBoy'],['https://x.com/earthtojake','earthtojake']])
-  // The last two read out in full.
+      ['https://renderboy.dev/?ref=swingverse','RenderBoy'],['https://jellygames.tv/','Jelly Games'],
+      ['https://x.com/earthtojake','earthtojake']])
+  // RenderBoy and the author read out in full.
   assert.deepEqual(links.map(([,,attrs])=>attrs.match(/aria-label="([^"]+)"/)?.[1]),
-    [undefined,undefined,'Made with RenderBoy','Made by @earthtojake'])
+    [undefined,undefined,'Made with RenderBoy',undefined,'Made by @earthtojake'])
   // Each opens apart from the game, without a hold on it, and a gamepad
   // reaches each. The words name it; its mark is hidden from a screen reader.
   for (const [,,attrs,inner] of links) {
@@ -180,8 +181,8 @@ test('the stub ends the card: Get Updates, then four links, each a mark and a sh
   assert(!line.includes('class="discord"'))
   // The stub's own look (stub.css): a dark ink band, the label in the
   // heading face in the sun's colour, a field 16px or more so a phone does
-  // not zoom, Join and the links a thumb's height, the links two to a row
-  // and four in a row once the stub is 400 pixels wide, wherever it is.
+  // not zoom, Join and the links a thumb's height, the links two to a row,
+  // three once the stub is 400 pixels wide and all five at 560, wherever it is.
   const stub = readFileSync(new URL('../src/game/input/stub.css',import.meta.url),'utf8')
   const block = selector => stub.match(new RegExp('^'+selector.replace(/[.[\]="()]/g,'\\$&')+' \\{([^}]+)\\}','m'))?.[1] ?? ''
   assert.match(block('.stub'),/container:stub \/ inline-size;/)
@@ -192,7 +193,8 @@ test('the stub ends the card: Get Updates, then four links, each a mark and a sh
   assert.match(block('.stub form.signup button'),/min-height:44px;/)
   assert.match(block('.stub .credit'),/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
   assert.match(stub,/@media \(pointer:coarse\) \{\n  \.stub \.credit a \{height:44px\}\n\}/)
-  assert.match(stub,/@container stub \(min-width:400px\) \{\n  \.stub \.credit \{grid-template-columns:repeat\(4,auto\)/)
+  assert.match(stub,/@container stub \(min-width:400px\) \{\n  \.stub \.credit \{grid-template-columns:repeat\(3,auto\)/)
+  assert.match(stub,/@container stub \(min-width:560px\) \{\n  \.stub \.credit \{grid-template-columns:repeat\(5,auto\)/)
 })
 
 // The stub, built from one place, is on two cards only: the pause menu's

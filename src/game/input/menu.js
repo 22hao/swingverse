@@ -4,7 +4,7 @@
 // (the courses and the big map), Controls and Restart; a row under them,
 // shown only with a course from a link on or a test run of the builder;
 // and the settings as a row of round switches. Then the stub, Get Updates
-// and the four links (ink.js, stub.js), under the page on an upright
+// and the five links (ink.js, stub.js), under the page on an upright
 // screen and beside it on a wide one (controls.css). Plain markup, kept
 // apart from the page so it can be read and tested.
 import { icon, stubMarkup } from './ink.js'

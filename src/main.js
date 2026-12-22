@@ -225,6 +225,9 @@ function realtime(ctx,game,wardrobe){
   const looking=()=>lookOf(wardrobe)
   const stats=playStats(looking)
   const {state,race}=game
+  // Jelly Games' card (jelly/), in a build that has it, once loaded, and the
+  // seconds of play on this visit, which it asks for.
+  let jelly=null,played=0
   // One record per race attempt, beside the play counts and under their switch.
   const attempts=raceAttempts(stats,race,()=>({course:chosen.version,physics:chosen.physics,input:ui.device,
     assist:assist.on,tier:low?'low':'high',veteran:!!savedBest()}),looking)
@@ -606,6 +609,7 @@ function realtime(ctx,game,wardrobe){
       boundary:game.motor.action.boundary,quality:quality.mode,board:board.available})
     sound.update(game.listen())
     radio?.sync()
+    if(__JELLY__)jelly?.sync(state.paused)
     pending=0;lastStep=prev=performance.now()
     refresh=true
   }
@@ -678,6 +682,7 @@ function realtime(ctx,game,wardrobe){
         moved=true
         report?.stage('input')
       }
+      if(__JELLY__&&moved)played+=beat
       const look=ui.look(beat)
       look.span=due-n
       game.step(input,look)
@@ -776,6 +781,25 @@ function realtime(ctx,game,wardrobe){
   }
   if(online.on&&!shy&&!gfx.returned)together(3000)
   else if(invite&&!online.on)setTimeout(playSolo,3000)
+  // Jelly Games' card, once on a device and never in play (jelly/index.js).
+  // It greets no one who came by a link to a course or a room, or whose
+  // page came back from losing its graphics: they are on their way already.
+  if(__JELLY__&&!proof){
+    const plain=!linkedMap()&&!invite&&!gfx.returned
+    import('./jelly/index.js').then(m=>{
+      jelly=m.jelly({
+        facts:()=>({played,run:running(),hidden:document.hidden,framed:!!document.getElementById('open-full'),
+          arriving:race.titled&&!state.paused&&!trip&&!courses?.current,
+          menu:ui.menu.viewing==='menu'&&!radio?.open}),
+        show(card){
+          ui.menu.offer(card,'jelly')
+          page('jelly')
+        }})
+      jelly.sync(state.paused)
+      // Its moment is once the loading screen has faded.
+      if(plain)inSight(()=>jelly.arrive(Promise.allSettled(screen.getAnimations().map(fade=>fade.finished))))
+    }).catch(()=>{})
+  }
 }
 
 // The sound, made with the page. Nothing of it plays before a key or tap.

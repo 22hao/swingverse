@@ -166,6 +166,8 @@ To move the game to a new address, serve it at both (add the new one to `routes`
 
 Built with `SIGNUP=on`, the game shows a **Get Updates** form in the pause menu and on the results card, which sends the email address, where in the game it was entered and the anonymous play ID to api.earthtojake.com, to send news about new things the author makes.
 
+Built with `JELLY=on`, the game tells players once of the author's party games, Jelly Games, with a card that opens the site in a new tab. It comes up once on a device and never in play: as someone who has played on an earlier visit arrives, before their first move, or as the pause menu opens, with no run under way, for them or for someone who has played for a minute ([`index.js`](src/jelly/index.js)). The card and its picture, 40 KB, are fetched only then, and that it has been shown is kept in the browser. Its words are in [`card.js`](src/jelly/card.js), and its address in [`ink.js`](src/game/input/ink.js): the foot of the pause menu and the results card links there in every build.
+
 ### Play counts
 
 The game can report anonymous session totals (active time, swings, jumps, distance and so on) to `/play` on first movement, every 30 seconds of play and when play stops. A random browser ID lasts 90 days, and the Worker hashes both IDs before storage. There are no positions, keystrokes or network addresses, and no endpoint reads them back row by row: the only figures read back are three counts: how many browsers have played and how many have started a race, for the race leaderboard, and the number playing now (below).
@@ -287,7 +289,7 @@ npx wrangler d1 execute swing-play --remote --command "INSERT OR IGNORE INTO rac
 
 ## License
 
-Code and the paintings in `art/` are released under the [MIT License](LICENSE). The island's tiles in `data/island/` are derived from NYC Open Data, published by the City of New York under its [Terms of Use](https://opendata.cityofnewyork.us/overview/#termsofuse) (see [`data/island`](data/island)). The Renderpeople models are not included and remain under their publisher's license. The refused words in [`words.js`](src/game/routes/words.js) are a shortened selection, with additions, from the [List of Dirty, Naughty, Obscene, and Otherwise Bad Words](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words) by Shutterstock, used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Code and the paintings in `art/` are released under the [MIT License](LICENSE). Jelly Games' wordmark and characters, in [`src/jelly/`](src/jelly), are not: they remain that site's. The island's tiles in `data/island/` are derived from NYC Open Data, published by the City of New York under its [Terms of Use](https://opendata.cityofnewyork.us/overview/#termsofuse) (see [`data/island`](data/island)). The Renderpeople models are not included and remain under their publisher's license. The refused words in [`words.js`](src/game/routes/words.js) are a shortened selection, with additions, from the [List of Dirty, Naughty, Obscene, and Otherwise Bad Words](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words) by Shutterstock, used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Kai's head is built from the [ICT Face Model](https://github.com/ICT-VGL/ICT-FaceKit) (ICT-FaceKit), used under its MIT License:
 

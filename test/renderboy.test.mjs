@@ -59,8 +59,8 @@ test('loading shows the link under the percentage, and play in the corner',()=>{
   }
 })
 
-test('the cards say Contribute, Discord, RenderBoy and the author\'s name, the last two read out in full',()=>{
-  assert.equal(text(credit),'ContributeDiscordRenderBoyearthtojake')
+test('the cards say Contribute, Discord, RenderBoy, Jelly Games and the author\'s name, RenderBoy and the author read out in full',()=>{
+  assert.equal(text(credit),'ContributeDiscordRenderBoyJelly Gamesearthtojake')
   assert(credit.includes(renderboy('made',true)))
   assert.match(renderboy('made',true),/^<a class="renderboy made" href="[^"]+" target="_blank" rel="noopener" aria-label="Made with RenderBoy" data-pad>/)
   assert(renderboy('made',true).includes('data-pad>'+LOGO+'<span>RenderBoy</span></a>'))

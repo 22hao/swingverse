@@ -1,8 +1,8 @@
 // The stub: the same foot on every card that waits for the player (the
 // pause card, the results card and the leaderboard, a course's finish and
 // published cards). Get Updates, in a build that has
-// it, then the four links (ink.js): the game's source, its Discord server,
-// RenderBoy and the author. A dark ink band torn off the card along a line
+// it, then the five links (ink.js): the game's source, its Discord server,
+// RenderBoy, Jelly Games and the author. A dark ink band torn off the card along a line
 // of holes, the same parts in the same order wherever it shows, and never
 // on the play screen itself (stub.css).
 import './stub.css'

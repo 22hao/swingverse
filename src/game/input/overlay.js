@@ -119,7 +119,8 @@ export function overlay(on, state, invoke, canPulse=false) {
   const tiles = Object.fromEntries([...root.querySelectorAll('.actions [data-panel]')].map(b=>[b.dataset.panel,b]))
   const entry = tiles.entry, panel = get('article.panel')
   const extras = {}
-  let origin = 'menu', showing = 'entry'
+  // `had`: what had the focus as the page came up.
+  let origin = 'menu', showing = 'entry', had = null
   function swatch() {
     if (extras.entry) entry.querySelector('.swatch').style.background = extras.entry.swatch?.() || ''
   }
@@ -134,6 +135,7 @@ export function overlay(on, state, invoke, canPulse=false) {
     if (!extras[at]) return
     origin = from
     showing = at
+    if (__JELLY__) had = document.activeElement
     panel.replaceChildren()
     panel.dataset.page = at
     view('panel')
@@ -141,11 +143,12 @@ export function overlay(on, state, invoke, canPulse=false) {
     if (!panel.contains(document.activeElement)) panel.focus({preventScroll:true})
   }
   // A page's Back: to the results it came from, else the main page, with
-  // the focus on the page's tile.
+  // the focus on the page's tile, or, for a page with none (jelly/), on what
+  // had it before.
   function home() {
     if (!menu.open || panel.hidden) return false
     if (origin === 'race') view('race')
-    else view('menu', tiles[showing] || leaders)
+    else view('menu', __JELLY__ && !tiles[showing] ? had : tiles[showing] || leaders)
     origin = 'menu'
     swatch()
     return true

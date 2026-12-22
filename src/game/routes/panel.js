@@ -105,7 +105,7 @@ export function racePanel({host,board:own,view,device,outfits}) {
   const list = get('.list ol'), state = get('.list .state'), pinned = get('.mine'), scroller = get('.list')
   const unsent = get('.unsent'), count = get('.board .count'), all = get('.board .everyone')
   // The stub under the results (the board has none): Get Updates, in a
-  // build that has it, and the four links (input/stub.js).
+  // build that has it, and the five links (input/stub.js).
   const signup = __SIGNUP__ ? fill(get(':scope > .stub'), 'results') : null
   const rename = get('.board .rename'), renameField = rename.elements.name
   let result, data, loading, tab = shown[0], origin = 'menu'

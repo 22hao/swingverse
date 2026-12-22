@@ -262,7 +262,11 @@ export default defineConfig(({command,mode})=>{
       // is built in only with SIGNUP=on, posting to SIGNUP_URL. Without it the
       // form and its words are left out of the build.
       __SIGNUP__:signup,
-      __SIGNUP_URL__:JSON.stringify(signup?process.env.SIGNUP_URL||'https://api.earthtojake.com/subscribe':'')
+      __SIGNUP_URL__:JSON.stringify(signup?process.env.SIGNUP_URL||'https://api.earthtojake.com/subscribe':''),
+      // Jelly Games' card, shown once on a device (src/jelly/), is built in
+      // only with JELLY=on. Without it the card, its picture and the lines that
+      // bring it up are left out of the build.
+      __JELLY__:process.env.JELLY==='on'
     },
     // The people's portraits stay files, fetched when the Character panel shows them.
     build:{target:'es2022',outDir:'out/'+target,chunkSizeWarningLimit:6000,
